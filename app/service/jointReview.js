@@ -60,6 +60,20 @@ class JointReviewService extends Service {
     return scope;
   }
 
+  async getProjectStandardMatrix(projectId, standardVersionId, query = {}) {
+    const result = await this.repository.listProjectStandardMatrix({
+      projectId,
+      standardVersionId,
+      search: String(query.search || '').trim().slice(0, 100),
+      chapterCode: String(query.chapterCode || '').trim().slice(0, 100),
+      status: String(query.status || '').trim(),
+      chapterPage: Number.parseInt(query.chapterPage, 10) || 1,
+      chapterPageSize: String(query.chapterPageSize || '1'),
+    });
+    if (!result) this.ctx.throw(404, '项目规范不存在');
+    return result;
+  }
+
   async scan(query = {}) {
     const scope = this.normalizeScope(query);
     const [ definitions, scopedObjects, allObjects, coverage ] = await Promise.all([

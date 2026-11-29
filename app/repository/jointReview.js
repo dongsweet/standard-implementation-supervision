@@ -5,6 +5,112 @@ class JointReviewRepository {
     this.pool = pool;
   }
 
+  async listProjectStandardMatrix({ projectId, standardVersionId, chapterCode = '', search = '', status = '', chapterPage = 1, chapterPageSize = '1' }) {
+    const version = await this.pool.query(`
+      SELECT sv.id AS standard_version_id, sv.version, s.code AS standard_code,
+             s.name AS standard_name, p.id AS project_id, p.name AS project_name
+      FROM project_standard_versions psv
+      JOIN standard_versions sv ON sv.id = psv.standard_version_id
+      JOIN standards s ON s.id = sv.standard_id
+      JOIN projects p ON p.id = psv.project_id
+      WHERE psv.project_id = $1 AND psv.standard_version_id = $2`, [ projectId, standardVersionId ]);
+    if (!version.rowCount) return null;
+    const params = [ projectId, standardVersionId ];
+    const predicates = [ 'psi.project_id = $1', 'si.standard_version_id = $2' ];
+    if (chapterCode) {
+      params.push(chapterCode);
+      predicates.push(`psi.chapter_code_snapshot = $${params.length}`);
+    }
+    if (search) {
+      params.push(`%${search}%`);
+      predicates.push(`(psi.standard_number_snapshot ILIKE $${params.length}
+        OR psi.item_code_snapshot ILIKE $${params.length}
+        OR COALESCE(psi.title_snapshot, '') ILIKE $${params.length}
+        OR COALESCE(psi.content_snapshot, '') ILIKE $${params.length}
+        OR COALESCE(psi.explanation_snapshot, '') ILIKE $${params.length})`);
+    }
+    if ([ 'satisfied', 'partially_satisfied', 'not_satisfied', 'unassessed' ].includes(status)) {
+      params.push(status);
+      predicates.push(`COALESCE(psa.status, 'unassessed') = $${params.length}`);
+    }
+    const where = predicates.join(' AND ');
+    const chapterOptionsResult = await this.pool.query(`
+      SELECT DISTINCT psi.chapter_code_snapshot AS code,
+             COALESCE(sc.name, psi.chapter_code_snapshot) AS name,
+             COALESCE(sc.sort_order, 0) AS sort_order
+      FROM project_standard_items psi
+      JOIN standard_items si ON si.id = psi.standard_item_id
+      LEFT JOIN standard_chapters sc ON sc.id = si.chapter_id
+      WHERE psi.project_id = $1 AND si.standard_version_id = $2
+      ORDER BY sort_order, psi.chapter_code_snapshot`, [ projectId, standardVersionId ]);
+    const chaptersResult = await this.pool.query(`
+      SELECT psi.chapter_code_snapshot AS code, sc.id AS chapter_id,
+             COALESCE(sc.name, psi.chapter_code_snapshot) AS name,
+             COALESCE(sc.sort_order, 0) AS sort_order, count(*)::integer AS item_count
+      FROM project_standard_items psi
+      JOIN standard_items si ON si.id = psi.standard_item_id
+      LEFT JOIN standard_chapters sc ON sc.id = si.chapter_id
+      LEFT JOIN project_standard_answers psa ON psa.project_id = psi.project_id
+        AND psa.standard_item_id = psi.standard_item_id AND psa.cloud_center_id IS NULL
+      WHERE ${where}
+      GROUP BY psi.chapter_code_snapshot, sc.id, sc.name, sc.sort_order
+      ORDER BY COALESCE(sc.sort_order, 0), psi.chapter_code_snapshot`, params);
+    const pageSize = [ '1', '2', '5', '10', '20', 'all' ].includes(String(chapterPageSize)) ? String(chapterPageSize) : '1';
+    const normalizedSize = pageSize === 'all' ? Math.max(1, chaptersResult.rows.length) : Number(pageSize);
+    const pageCount = Math.max(1, Math.ceil(chaptersResult.rows.length / normalizedSize));
+    const page = Math.min(Math.max(Number(chapterPage) || 1, 1), pageCount);
+    const chapters = chaptersResult.rows.slice((page - 1) * normalizedSize, page * normalizedSize);
+    const chapterCodes = chapters.map(chapter => chapter.code);
+    let items = { rows: [] };
+    if (chapterCodes.length) {
+      const dataParams = [ ...params, chapterCodes ];
+      items = await this.pool.query(`
+        SELECT psi.standard_item_id, psi.standard_number_snapshot, psi.item_code_snapshot,
+               psi.title_snapshot AS title, psi.explanation_snapshot, psi.content_snapshot,
+               psi.chapter_code_snapshot, psi.heading_path_snapshot,
+               COALESCE(psa.clause_assignment, '') AS clause_assignment,
+               COALESCE(psa.assignment_details, '[]'::jsonb) AS assignment_details,
+               COALESCE(psa.applicability, 'unspecified') AS applicability,
+               COALESCE(psa.status, 'unassessed') AS answer_status,
+               COALESCE(psa.compliance_description, '') AS compliance_description,
+               COALESCE(psa.actual_evidence, '') AS actual_evidence,
+               COALESCE(psa.pending_evidence, '') AS pending_evidence,
+               COALESCE(psa.answer_notes, '') AS answer_notes,
+               COALESCE(jsonb_agg(DISTINCT jsonb_build_object(
+                 'id', d.id, 'planNumber', d.plan_number, 'objectName', d.object_name,
+                 'masterObjectName', o.canonical_name, 'masterCategory', oc.name,
+                 'objectCategory', d.object_category, 'checkMethod', d.check_method,
+                 'description', d.description, 'frequency', d.frequency, 'accessMode', d.access_mode,
+                 'centers', (SELECT array_agg(dc.center_name ORDER BY dc.center_name)
+                             FROM supervision_definition_centers dc WHERE dc.definition_id = d.id)
+               )) FILTER (WHERE d.id IS NOT NULL), '[]'::jsonb) AS supervision_plans
+        FROM project_standard_items psi
+        JOIN standard_items si ON si.id = psi.standard_item_id
+        LEFT JOIN project_standard_answers psa ON psa.project_id = psi.project_id
+          AND psa.standard_item_id = psi.standard_item_id AND psa.cloud_center_id IS NULL
+        LEFT JOIN supervision_definition_standard_items dsi ON dsi.standard_item_id = psi.standard_item_id
+        LEFT JOIN supervision_definitions d ON d.id = dsi.definition_id AND d.status = 'active'
+        LEFT JOIN supervision_objects o ON o.id = d.canonical_object_id
+        LEFT JOIN supervision_object_categories oc ON oc.id = o.category_id
+        WHERE ${where} AND psi.chapter_code_snapshot = ANY($${dataParams.length}::text[])
+        GROUP BY psi.standard_item_id, psi.standard_number_snapshot, psi.item_code_snapshot,
+                 psi.title_snapshot, psi.explanation_snapshot, psi.content_snapshot,
+                 psi.chapter_code_snapshot, psi.heading_path_snapshot, psa.clause_assignment,
+                 psa.assignment_details, psa.applicability, psa.status, psa.compliance_description,
+                 psa.actual_evidence, psa.pending_evidence, psa.answer_notes
+        ORDER BY psi.standard_number_snapshot`, dataParams);
+    }
+    return {
+      project: version.rows[0], chapters, items: items.rows,
+      chapterOptions: chapterOptionsResult.rows,
+      pagination: { page, pageSize, pageCount, totalChapters: chaptersResult.rows.length,
+        firstChapter: chaptersResult.rows.length ? (page - 1) * normalizedSize + 1 : 0,
+        lastChapter: Math.min(page * normalizedSize, chaptersResult.rows.length),
+        totalItems: chaptersResult.rows.reduce((sum, chapter) => sum + chapter.item_count, 0) },
+      filters: { chapterCode, search, status },
+    };
+  }
+
   async listDefinitionContexts({ definitionId = '', objectId = '', standardItemId = '', projectId = '' } = {}) {
     const conditions = [ `d.status = 'active'` ];
     const values = [];

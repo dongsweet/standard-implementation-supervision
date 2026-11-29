@@ -64,6 +64,41 @@ class ProjectController extends Controller {
     });
   }
 
+  async standardMatrixOverview() {
+    const currentProject = this.ctx.state.currentProject;
+    if (!currentProject) {
+      await this.ctx.render('projects/overview-empty', { title: '标准联合核对', csrf: this.ctx.csrf });
+      return;
+    }
+    requireProject(this.ctx, currentProject.id);
+    const overview = await this.ctx.service.project.getProjectAnswerOverview(currentProject.id);
+    await this.ctx.render('projects/standard-matrix-overview', {
+      title: '标准联合核对',
+      ...overview,
+      csrf: this.ctx.csrf,
+    });
+  }
+
+  async standardMatrix() {
+    const currentProject = this.ctx.state.currentProject;
+    if (!currentProject) {
+      await this.ctx.render('projects/overview-empty', { title: '标准联合核对', csrf: this.ctx.csrf });
+      return;
+    }
+    requireProject(this.ctx, currentProject.id);
+    const detail = await this.ctx.service.jointReview.getProjectStandardMatrix(
+      currentProject.id,
+      this.ctx.params.standardVersionId,
+      this.ctx.query,
+    );
+    await this.ctx.render('projects/standard-matrix', {
+      title: `标准联合核对 · ${detail.project.standard_code} · ${detail.project.version}`,
+      ...detail,
+      currentProject,
+      csrf: this.ctx.csrf,
+    });
+  }
+
   async create() {
     requireGlobalWrite(this.ctx);
     await this.ctx.service.project.createProject(this.ctx.request.body || {});

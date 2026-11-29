@@ -47,6 +47,8 @@ module.exports = app => {
   router.get('/project-overview', controller.project.overview);
   router.get('/chapter-answers', controller.project.answers);
   router.get('/chapter-answers/:standardVersionId', controller.project.standardAnswers);
+  router.get('/standard-joint-check', controller.project.standardMatrixOverview);
+  router.get('/standard-joint-check/:standardVersionId', controller.project.standardMatrix);
   router.get('/standards', controller.standardCatalog.index);
   router.post('/standards', controller.standardCatalog.createStandard);
   router.post('/standards/import', controller.standardCatalog.importStandard);
