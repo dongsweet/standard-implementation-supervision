@@ -247,6 +247,8 @@ test('provides context links to the joint review workbench from plans, objects, 
   assert.match(planView, /detailJointReviewLink/);
   assert.match(planView, /\/joint-reviews\?definitionId=/);
   assert.match(objectView, /\/joint-reviews\?objectId=/);
+  assert.match(objectView, /href="\/supervision-definitions\?objectId=<%= encodeURIComponent\(row\.id\) %>"/);
+  assert.doesNotMatch(objectView, /href="\/supervision-definitions\?search=<%= encodeURIComponent\(row\.canonical_name\) %>"/);
   assert.match(standardView, /\/joint-reviews\?standardItemId=/);
   assert.match(jointView, /规则先生成候选/);
   assert.match(jointView, /AI 提供辅助判断/);
