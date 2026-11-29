@@ -21,6 +21,13 @@
     .standard-item-tooltip-label { color:#6c757d; }
     .standard-item-tooltip-value { overflow-wrap:anywhere; white-space:pre-wrap; }
     [data-standard-item-detail] { cursor:help; }
+    :root { --bs-backdrop-bg: transparent; --bs-backdrop-opacity: 1; }
+    .modal-backdrop { background-color: transparent !important; }
+    .modal.show .modal-dialog { will-change: transform; }
+    .modal.show .modal-header { cursor: move; touch-action: none; user-select: none; }
+    .modal.show .modal-header button, .modal.show .modal-header a, .modal.show .modal-header input,
+    .modal.show .modal-header select, .modal.show .modal-header textarea, .modal.show .modal-header [role="button"] { cursor: default; touch-action: auto; }
+    body.modal-dragging, body.modal-dragging * { user-select: none !important; }
     @media (max-width:575.98px) { .app-content-header,.app-content { padding-left:.75rem; padding-right:.75rem; } }
   </style>
 </head>
@@ -141,6 +148,72 @@
       const confirmElement = document.getElementById('appConfirmModal');
       const confirmModal = bootstrap.Modal.getOrCreateInstance(confirmElement);
       const confirmButton = document.getElementById('appConfirmModalSubmit');
+
+      const modalPositions = new WeakMap();
+      const clamp = (value, minimum, maximum) => Math.min(Math.max(value, minimum), maximum);
+      document.addEventListener('show.bs.modal', event => {
+        const dialog = event.target.querySelector('.modal-dialog');
+        if (!dialog) return;
+        dialog.style.transform = '';
+        modalPositions.set(dialog, { x: 0, y: 0 });
+      });
+      document.addEventListener('hidden.bs.modal', event => {
+        const dialog = event.target.querySelector('.modal-dialog');
+        if (!dialog) return;
+        dialog.style.transform = '';
+        modalPositions.delete(dialog);
+      });
+      document.addEventListener('pointerdown', event => {
+        const header = event.target.closest('.modal.show .modal-header');
+        if (!header || event.target.closest('button, a, input, select, textarea, [role="button"], [contenteditable="true"]')) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        const modal = header.closest('.modal');
+        const dialog = modal?.querySelector('.modal-dialog');
+        if (!dialog) return;
+        const position = modalPositions.get(dialog) || { x: 0, y: 0 };
+        const rect = dialog.getBoundingClientRect();
+        const start = {
+          pointerId: event.pointerId,
+          clientX: event.clientX,
+          clientY: event.clientY,
+          x: position.x,
+          y: position.y,
+          baseLeft: rect.left - position.x,
+          baseTop: rect.top - position.y,
+          width: rect.width,
+        };
+        try { header.setPointerCapture(event.pointerId); } catch {}
+        event.preventDefault();
+        document.body.classList.add('modal-dragging');
+
+        const onPointerMove = moveEvent => {
+          if (moveEvent.pointerId !== start.pointerId) return;
+          const x = clamp(
+            start.x + moveEvent.clientX - start.clientX,
+            72 - start.baseLeft - start.width,
+            window.innerWidth - 72 - start.baseLeft,
+          );
+          const y = clamp(
+            start.y + moveEvent.clientY - start.clientY,
+            8 - start.baseTop,
+            window.innerHeight - 56 - start.baseTop,
+          );
+          dialog.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+        };
+        const onPointerUp = upEvent => {
+          if (upEvent.pointerId !== start.pointerId) return;
+          header.removeEventListener('pointermove', onPointerMove);
+          header.removeEventListener('pointerup', onPointerUp);
+          header.removeEventListener('pointercancel', onPointerUp);
+          try { header.releasePointerCapture(start.pointerId); } catch {}
+          const matrix = new DOMMatrixReadOnly(getComputedStyle(dialog).transform);
+          modalPositions.set(dialog, { x: matrix.m41, y: matrix.m42 });
+          document.body.classList.remove('modal-dragging');
+        };
+        header.addEventListener('pointermove', onPointerMove);
+        header.addEventListener('pointerup', onPointerUp);
+        header.addEventListener('pointercancel', onPointerUp);
+      });
 
       window.showAppNotice = (message, title = '提示') => {
         document.getElementById('appNoticeModalTitle').textContent = title;
