@@ -154,12 +154,18 @@
       document.addEventListener('show.bs.modal', event => {
         const dialog = event.target.querySelector('.modal-dialog');
         if (!dialog) return;
+        dialog.style.transition = '';
         dialog.style.transform = '';
         modalPositions.set(dialog, { x: 0, y: 0 });
+      });
+      document.addEventListener('shown.bs.modal', event => {
+        const dialog = event.target.querySelector('.modal-dialog');
+        if (dialog) dialog.style.transition = 'none';
       });
       document.addEventListener('hidden.bs.modal', event => {
         const dialog = event.target.querySelector('.modal-dialog');
         if (!dialog) return;
+        dialog.style.transition = '';
         dialog.style.transform = '';
         modalPositions.delete(dialog);
       });
