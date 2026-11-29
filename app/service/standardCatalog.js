@@ -183,8 +183,9 @@ class StandardCatalogService extends Service {
   async updateItem(itemId, payload, actorId) {
     const itemCode = String(payload.itemCode || '').trim();
     const content = String(payload.content || '').trim();
+    const explanation = String(payload.explanation || '').trim();
     if (!itemCode) this.ctx.throw(400, '标准项编号不能为空');
-    if (!content) this.ctx.throw(400, '标准内容不能为空');
+    if (!content && !explanation) this.ctx.throw(400, '标准内容或条款说明不能为空');
     if (itemCode.length > 100) this.ctx.throw(400, '标准项编号不能超过100个字符');
     if (String(payload.title || '').trim().length > 500) this.ctx.throw(400, '标准项标题不能超过500个字符');
     try {
@@ -192,7 +193,7 @@ class StandardCatalogService extends Service {
         itemId,
         itemCode,
         title: String(payload.title || '').trim() || null,
-        explanation: String(payload.explanation || '').trim() || null,
+        explanation: explanation || null,
         content,
         actorId,
       });

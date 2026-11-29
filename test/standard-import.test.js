@@ -110,7 +110,9 @@ test('accepts a heading explanation row without a separate standard content cell
   assert.equal(result.itemCount, 1);
   assert.equal(result.chapters[0].items[0].itemCode, '6.1.1');
   assert.equal(result.chapters[0].items[0].explanation, '云服务商应：');
-  assert.equal(result.chapters[0].items[0].content, '云服务商应：');
+  assert.equal(result.chapters[0].items[0].content, '');
+  assert.equal(result.chapters[0].items[0].explanation, '云服务商应：');
+  assert.notEqual(result.chapters[0].items[0].content, result.chapters[0].items[0].explanation);
 });
 
 test('infers a missing parent explanation from a prefixed first child clause', () => {
@@ -122,6 +124,7 @@ test('infers a missing parent explanation from a prefixed first child clause', (
   assert.equal(result.itemCount, 3);
   assert.equal(result.chapters[0].items[0].itemCode, '7.1.1');
   assert.equal(result.chapters[0].items[0].explanation, '云服务商应：');
+  assert.equal(result.chapters[0].items[0].content, '');
   assert.equal(result.chapters[0].items[1].itemCode, '7.1.1 a)');
   assert.equal(result.chapters[0].items[1].content, '在边界上对通信进行监控；');
 });

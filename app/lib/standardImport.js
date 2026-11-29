@@ -155,14 +155,14 @@ function completeParentExplanations(chapters) {
       const existingParent = byCode.get(parentKey);
       if (existingParent) {
         if (!existingParent.explanation) existingParent.explanation = explanation;
-        if (!existingParent.content) existingParent.content = explanation;
+        if (existingParent.content === explanation) existingParent.content = null;
         continue;
       }
       const parent = {
         itemCode: parentCode,
         title: item.title || null,
         explanation,
-        content: explanation,
+        content: '',
         ...(item.headingPath?.length ? { headingPath: item.headingPath } : {}),
       };
       additions.push({ item, parent });
@@ -205,14 +205,11 @@ function parseStandardRows(sheets, options = {}) {
       const value = field => header.map[field] >= 0 ? cellText(row[header.map[field]]) : '';
       const itemCode = value('itemCode');
       const explanation = value('explanation');
-      // A heading-level explanation can be supplied as its own row. Keep the
-      // explanation field and use it as the required searchable content so
-      // the row remains importable without pretending it is an a)/b) clause.
-      const content = value('content') || explanation;
-      if (!itemCode && !content) continue;
+      const content = value('content');
+      if (!itemCode && !content && !explanation) continue;
       const sourceRow = rowIndex + 1;
       if (!itemCode) throw importError('工作表“' + sheet.name + '”第' + sourceRow + '行缺少标准项编号');
-      if (!content) throw importError('工作表“' + sheet.name + '”第' + sourceRow + '行缺少标准内容');
+      if (!content && !explanation) throw importError('工作表“' + sheet.name + '”第' + sourceRow + '行缺少标准内容或条款说明');
       const normalizedItemCode = itemCode.normalize('NFKC').toUpperCase();
       if (itemCodes.has(normalizedItemCode)) {
         if (!allowDuplicateItemCodes) throw importError('工作簿中标准项编号重复：' + itemCode);
@@ -256,7 +253,7 @@ function parseStandardRows(sheets, options = {}) {
         itemCode,
         title: value('itemTitle') || null,
         ...(explanation ? { explanation } : {}),
-        content,
+        content: content || '',
         ...(headingPath.length ? { headingPath } : {}),
       });
     }
