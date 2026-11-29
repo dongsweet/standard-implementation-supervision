@@ -40,6 +40,13 @@ function requireGlobalRead(ctx) {
   if (!hasGlobalRole(ctx.state.roles || [], GLOBAL_READ)) ctx.throw(403, '无权访问此功能');
 }
 
+function requireAuditRead(ctx) {
+  const roles = ctx.state.roles || [];
+  if (!hasGlobalRole(roles, new Set([ 'system_admin', 'audit_admin', 'security_admin' ]))) {
+    ctx.throw(403, '无权查看审计日志');
+  }
+}
+
 function requireGlobalWrite(ctx) {
   if (!hasGlobalRole(ctx.state.roles || [], GLOBAL_WRITE)) ctx.throw(403, '无权执行此操作');
 }
@@ -70,6 +77,7 @@ module.exports = {
   hasGlobalRole,
   hasRole,
   requireGlobalRead,
+  requireAuditRead,
   requireGlobalWrite,
   requireSystemAdmin,
   requireProject,

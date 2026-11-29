@@ -16,7 +16,7 @@ class UserController extends Controller {
 
   async create() {
     requireSystemAdmin(this.ctx);
-    await this.ctx.service.user.createUser(this.ctx.request.body || {});
+    await this.ctx.service.user.createUser(this.ctx.request.body || {}, this.ctx.session.userId);
     this.ctx.redirect('/users?notice=' + encodeURIComponent('用户已创建'));
   }
 
@@ -29,13 +29,13 @@ class UserController extends Controller {
 
   async resetPassword() {
     requireSystemAdmin(this.ctx);
-    await this.ctx.service.user.resetPassword(this.ctx.params.userId, this.ctx.request.body.password);
+    await this.ctx.service.user.resetPassword(this.ctx.params.userId, this.ctx.request.body.password, this.ctx.session.userId);
     this.ctx.redirect('/users?notice=' + encodeURIComponent('用户密码已重置'));
   }
 
   async replaceRoles() {
     requireSystemAdmin(this.ctx);
-    await this.ctx.service.user.replaceGlobalRoles(this.ctx.params.userId, this.ctx.request.body.globalRoles);
+    await this.ctx.service.user.replaceGlobalRoles(this.ctx.params.userId, this.ctx.request.body.globalRoles, this.ctx.session.userId);
     this.ctx.redirect('/users?notice=' + encodeURIComponent('全局角色已更新'));
   }
 }

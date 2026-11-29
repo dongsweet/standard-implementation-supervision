@@ -46,7 +46,7 @@
       <div class="col-md-4"><label class="form-label" for="newUsername">用户名</label><input class="form-control" id="newUsername" name="username" required autocomplete="off"></div>
       <div class="col-md-4"><label class="form-label" for="newDisplayName">显示名称</label><input class="form-control" id="newDisplayName" name="displayName" required></div>
       <div class="col-md-4"><label class="form-label" for="newPassword">初始密码</label><input class="form-control" id="newPassword" type="password" name="password" minlength="12" required autocomplete="new-password"><div class="form-text">至少 12 位。</div></div>
-      <div class="col-12"><label class="form-label" for="newGlobalRole">全局角色</label><select class="form-select" id="newGlobalRole" name="globalRoles"><option value="">无全局角色</option><% roles.filter(role => role.scope === 'global').forEach(role => { %><option value="<%= role.code %>"><%= role.name %></option><% }) %></select></div>
+      <div class="col-12"><label class="form-label">全局角色（可多选）</label><div class="d-flex flex-wrap gap-3"><% roles.filter(role => role.scope === 'global').forEach(role => { %><div class="form-check"><input class="form-check-input" type="checkbox" name="globalRoles" value="<%= role.code %>" id="new-<%= role.code %>"><label class="form-check-label" for="new-<%= role.code %>"><%= role.name %></label></div><% }) %></div><div class="form-text">没有选择时，账号可以先建立，之后再补充分配角色。</div></div>
     </div>
     <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">创建用户</button></div>
   </form>

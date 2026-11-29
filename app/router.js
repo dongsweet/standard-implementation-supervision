@@ -88,6 +88,7 @@ module.exports = app => {
   router.get('/projects/:projectId/data-imports/:jobId', controller.projectWorkbookImport.review);
   router.post('/projects/:projectId/data-imports/:jobId/apply', controller.projectWorkbookImport.apply);
   router.get('/settings', controller.systemSetting.index);
+  router.get('/audit-logs', controller.auditLog.index);
   router.post('/settings/ai', controller.systemSetting.saveAi);
   router.post('/settings/ai/test', controller.systemSetting.testAi);
   router.get('/users', controller.user.index);

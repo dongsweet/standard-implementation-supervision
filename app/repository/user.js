@@ -17,7 +17,7 @@ class UserRepository {
     return result.rows;
   }
 
-  async createUser({ username, displayName, passwordHash, globalRoleCodes = [] }) {
+  async createUser({ username, displayName, passwordHash, globalRoleCodes = [], actorId = null }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -31,6 +31,11 @@ class UserRepository {
           SELECT $1, id FROM roles WHERE code = $2 AND scope = 'global'
           ON CONFLICT DO NOTHING`, [ created.rows[0].id, roleCode ]);
       }
+      await client.query(`
+        INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+        VALUES ($1, 'create_user', 'user', $2, $3::jsonb)`, [
+        actorId, created.rows[0].id, JSON.stringify({ username, displayName, globalRoleCodes }),
+      ]);
       await client.query('COMMIT');
       return created.rows[0];
     } catch (error) {
@@ -41,21 +46,33 @@ class UserRepository {
     }
   }
 
-  async setActive(userId, isActive) {
+  async setActive(userId, isActive, actorId = null) {
     const result = await this.pool.query(`
       UPDATE users SET is_active = $2, updated_at = now() WHERE id = $1
       RETURNING id, username, display_name, is_active`, [ userId, isActive ]);
+    if (result.rows[0]) {
+      await this.pool.query(`
+        INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+        VALUES ($1, 'set_user_active', 'user', $2, $3::jsonb)`, [
+        actorId, userId, JSON.stringify({ isActive }),
+      ]);
+    }
     return result.rows[0] || null;
   }
 
-  async resetPassword(userId, passwordHash) {
+  async resetPassword(userId, passwordHash, actorId = null) {
     const result = await this.pool.query(`
       UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1
       RETURNING id`, [ userId, passwordHash ]);
+    if (result.rows[0]) {
+      await this.pool.query(`
+        INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+        VALUES ($1, 'reset_user_password', 'user', $2, '{}'::jsonb)`, [ actorId, userId ]);
+    }
     return result.rows[0] || null;
   }
 
-  async replaceGlobalRoles(userId, roleCodes) {
+  async replaceGlobalRoles(userId, roleCodes, actorId = null) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -68,6 +85,11 @@ class UserRepository {
           SELECT $1, id FROM roles WHERE code = $2 AND scope = 'global'
           ON CONFLICT DO NOTHING`, [ userId, roleCode ]);
       }
+      await client.query(`
+        INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+        VALUES ($1, 'replace_global_roles', 'user', $2, $3::jsonb)`, [
+        actorId, userId, JSON.stringify({ roleCodes }),
+      ]);
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
