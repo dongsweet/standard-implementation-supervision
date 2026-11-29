@@ -96,6 +96,9 @@ test('renders the standard implementation review with inline answer, plan, and e
   assert.match(html, /action="\/projects\/project-1\/answers\/item-1"/);
   assert.match(html, /id="matrixPlanModal"/);
   assert.match(html, /id="matrixPlanForm"/);
+  assert.match(html, /id="matrixReferenceResult"/);
+  assert.match(html, /id="matrixReferenceMaterials"/);
+  assert.match(html, /planForm\.querySelector\('\[name="scope"\]'\)\.value = plan\?\.scope/);
   assert.match(html, /action="\/standard-joint-check\/version-1\/projects\/project-1\/standard-items\/item-1\/review-note"/);
   assert.doesNotMatch(html, /href="\/chapter-answers\/version-1\?chapterCode=1">编辑应答/);
 });
