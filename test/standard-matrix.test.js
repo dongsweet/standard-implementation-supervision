@@ -29,11 +29,12 @@ test('loads chapter-paged standard, answer, and active supervision plan matrix',
         { code: '2', chapter_id: 'chapter-2', name: '第二章', sort_order: 2, item_count: 1 },
       ], rowCount: 2 };
       if (statement.startsWith('SELECT psi.standard_item_id')) return { rows: [ {
-        standard_item_id: 'item-1', standard_number_snapshot: 'STD-1-001', item_code_snapshot: '1.1',
+        standard_item_id: 'item-1', chapter_id: 'chapter-2', standard_number_snapshot: 'STD-1-001', item_code_snapshot: '1.1',
         title: '检查项', explanation_snapshot: '', content_snapshot: '检查内容', chapter_code_snapshot: '2',
-        heading_path_snapshot: [], clause_assignment: '', assignment_details: [], applicability: 'applicable',
-        answer_status: 'satisfied', compliance_description: '', actual_evidence: '', pending_evidence: '',
-        answer_notes: '', supervision_plans: [ { id: 'plan-1', planNumber: 1, objectName: '业务系统', centers: [ '统一运维中心' ] } ],
+        heading_path_snapshot: [], is_key: true, clause_assignment: '', assignment_details: [], applicability: 'applicable',
+        answer_status: 'satisfied', compliance_description: '', expected_evidence: '', actual_evidence: '', pending_evidence: '',
+        answer_notes: '', review_note: '专家意见', review_note_updated_at: null, review_note_updated_by: '专家',
+        supervision_plans: [ { id: 'plan-1', planNumber: 1, objectName: '业务系统', centers: [ '统一运维中心' ], standardItemIds: [ 'item-1' ] } ],
       } ], rowCount: 1 };
       throw new Error('Unexpected query: ' + statement);
     },
@@ -57,24 +58,63 @@ test('loads chapter-paged standard, answer, and active supervision plan matrix',
   assert.deepEqual(itemQuery.values[4], [ '2' ]);
 });
 
-test('renders the standard matrix with compact answer details and inspection object links', { skip: !ejs }, async () => {
+test('renders the standard implementation review with inline answer, plan, and expert-note controls', { skip: !ejs }, async () => {
   const html = await ejs.renderFile(path.join(__dirname, '../app/view/projects/standard-matrix.ejs'), {
-    project: { project_name: '项目甲', standard_version_id: 'version-1', standard_code: 'STD-1', standard_name: '标准甲', version: '2025' },
+    project: { project_id: 'project-1', project_name: '项目甲', standard_version_id: 'version-1', standard_code: 'STD-1', standard_name: '标准甲', version: '2025' },
     currentProject: { id: 'project-1' },
     filters: { search: '', chapterCode: '', status: '' },
     pagination: { page: 1, pageSize: '1', pageCount: 1, totalChapters: 1, firstChapter: 1, lastChapter: 1, totalItems: 1 },
     chapterOptions: [ { code: '1', name: '第一章' } ],
     chapters: [ { code: '1', name: '第一章', item_count: 1 } ],
     items: [ {
-      standard_number_snapshot: 'STD-1-001', item_code_snapshot: '1.1', title: '条款标题',
+      standard_item_id: 'item-1', standard_number_snapshot: 'STD-1-001', item_code_snapshot: '1.1', title: '条款标题',
       explanation_snapshot: '', content_snapshot: '标准内容', chapter_code_snapshot: '1',
-      answer_status: 'satisfied', applicability: 'applicable', assignment_details: [],
+      answer_status: 'satisfied', applicability: 'applicable', assignment_details: [], is_key: true,
       clause_assignment: '', compliance_description: '制度已落实', actual_evidence: '', answer_notes: '',
-      supervision_plans: [ { planNumber: 12, objectName: '业务系统', masterObjectName: '业务平台', masterCategory: '应用系统', centers: [ '云中心' ], checkMethod: '证据材料核查', frequency: '每年一次', description: '检查制度和记录' } ],
+      expected_evidence: '制度文件', review_note: '请专家确认适用范围', review_note_updated_by: '核对人',
+      assignment_form: { hasStructuredControls: false, controls: [] },
+      supervision_plans: [ { id: 'plan-1', planNumber: 12, objectName: '业务系统', masterObjectName: '业务平台', masterCategory: '应用系统', centers: [ '云中心' ], checkLayer: '管理层面', checkMethod: '证据材料核查', frequency: '每年一次', description: '检查制度和记录', standardItemIds: [ 'item-1' ] } ],
     } ],
+    canEditAnswer: true,
+    canEditPlan: true,
+    objectOptions: [ { id: 'object-1', canonical_name: '业务系统', object_category: '应用系统', aliases: [] } ],
+    checkMethodOptions: [ '证据材料核查' ],
+    centerOptions: [ '云中心' ],
+    checkLayerOptions: [ '管理层面' ],
+    frequencyOptions: [ '每年一次' ],
+    csrf: 'test-token',
   });
+  assert.match(html, /标准落实会审/);
   assert.match(html, /业务平台/);
   assert.match(html, /证据材料核查/);
   assert.match(html, /制度已落实/);
-  assert.match(html, /\/chapter-answers\/version-1\?chapterCode=1/);
+  assert.match(html, /请专家确认适用范围/);
+  assert.match(html, /编辑应答/);
+  assert.match(html, /编辑检查/);
+  assert.match(html, /新增检查/);
+  assert.match(html, /核对备注/);
+  assert.match(html, /action="\/projects\/project-1\/answers\/item-1"/);
+  assert.match(html, /action="\/standard-joint-check\/version-1\/plans"/);
+  assert.match(html, /action="\/standard-joint-check\/version-1\/projects\/project-1\/standard-items\/item-1\/review-note"/);
+  assert.doesNotMatch(html, /href="\/chapter-answers\/version-1\?chapterCode=1">编辑应答/);
+});
+
+test('does not show edit controls to a read-only reviewer', { skip: !ejs }, async () => {
+  const html = await ejs.renderFile(path.join(__dirname, '../app/view/projects/standard-matrix.ejs'), {
+    project: { project_id: 'project-1', project_name: '项目甲', standard_version_id: 'version-1', standard_code: 'STD-1', standard_name: '标准甲', version: '2025' },
+    filters: { search: '', chapterCode: '', status: '' },
+    pagination: { page: 1, pageSize: '1', pageCount: 1, totalChapters: 1, firstChapter: 1, lastChapter: 1, totalItems: 1 },
+    chapterOptions: [], chapters: [ { code: '1', name: '第一章', item_count: 1 } ],
+    items: [ {
+      standard_item_id: 'item-1', standard_number_snapshot: 'STD-1-001', item_code_snapshot: '1.1',
+      content_snapshot: '标准内容', chapter_code_snapshot: '1', answer_status: 'unassessed',
+      applicability: 'unspecified', assignment_details: [], supervision_plans: [],
+    } ],
+    canEditAnswer: false, canEditPlan: false, objectOptions: [], checkMethodOptions: [],
+    centerOptions: [], checkLayerOptions: [], frequencyOptions: [], csrf: 'test-token',
+  });
+  assert.match(html, /标准落实会审/);
+  assert.doesNotMatch(html, />编辑应答</);
+  assert.doesNotMatch(html, />新增检查</);
+  assert.doesNotMatch(html, />核对备注</);
 });

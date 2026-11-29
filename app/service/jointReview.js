@@ -306,6 +306,19 @@ class JointReviewService extends Service {
     };
   }
 
+  async saveStandardItemReviewNote(projectId, standardItemId, payload, userId) {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuid.test(String(projectId || '')) || !uuid.test(String(standardItemId || ''))) {
+      this.ctx.throw(400, '项目或标准项编号格式无效');
+    }
+    const note = String(payload.note || '').trim();
+    if (!note) this.ctx.throw(400, '请填写专家核对备注');
+    if (note.length > 2000) this.ctx.throw(400, '专家核对备注不能超过 2000 个字符');
+    const result = await this.repository.saveStandardItemReviewNote({ projectId, standardItemId, note, userId });
+    if (!result) this.ctx.throw(404, '标准项不属于当前项目');
+    return result;
+  }
+
   async list(query = {}) {
     const scope = this.normalizeScope(query);
     const reviewType = REVIEW_TYPES.has(String(query.reviewType || '')) ? String(query.reviewType) : '';

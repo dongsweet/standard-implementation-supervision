@@ -228,6 +228,22 @@ class SupervisionDefinitionController extends Controller {
     this.ctx.redirect('/supervision-definitions?notice=' + encodeURIComponent('监督定义已创建'));
   }
 
+  async createFromJointCheck() {
+    requireGlobalWrite(this.ctx);
+    const payload = this.ctx.request.body || {};
+    const definitionId = String(payload.definitionId || '').trim();
+    if (definitionId) {
+      await this.ctx.service.supervisionDefinition.update(definitionId, payload, this.ctx.session.userId);
+    } else {
+      await this.ctx.service.supervisionDefinition.create(payload, this.ctx.session.userId);
+    }
+    const requestedReturnTo = String(payload.returnTo || '');
+    const returnTo = requestedReturnTo.startsWith('/standard-joint-check/') && !requestedReturnTo.startsWith('//')
+      ? requestedReturnTo
+      : `/standard-joint-check/${this.ctx.params.standardVersionId}`;
+    this.ctx.redirect(returnTo + (returnTo.includes('?') ? '&' : '?') + 'notice=' + encodeURIComponent(definitionId ? '检查方案已更新' : '检查方案已新增'));
+  }
+
   async update() {
     requireGlobalWrite(this.ctx);
     await this.ctx.service.supervisionDefinition.update(this.ctx.params.definitionId, this.ctx.request.body || {}, this.ctx.session.userId);

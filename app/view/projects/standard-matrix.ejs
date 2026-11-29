@@ -8,12 +8,256 @@ const chapterPageUrl = page => buildUrl({ chapterPage: page });
 const answerStatus = status => ({ satisfied: '符合', partially_satisfied: '部分符合', not_satisfied: '不符合', unassessed: '未标记' }[status] || '未标记');
 const applicability = value => ({ applicable: '适用', not_applicable: '不适用', unspecified: '未标记' }[value] || '未标记');
 const detailValue = detail => detail.type === 'selection' ? (Array.isArray(detail.selectedValues) && detail.selectedValues.length ? detail.selectedValues.join('；') : (detail.value || '未选择')) : (detail.value || '待填写');
+const returnTo = buildUrl({});
+const csrfValue = typeof csrf === 'undefined' ? '' : csrf;
+const allowAnswerEdit = typeof canEditAnswer === 'undefined' ? false : canEditAnswer;
+const allowPlanEdit = typeof canEditPlan === 'undefined' ? false : canEditPlan;
+const planObjectOptions = typeof objectOptions === 'undefined' ? [] : objectOptions;
+const planMethodOptions = typeof checkMethodOptions === 'undefined' ? [] : checkMethodOptions;
+const planCenterOptions = typeof centerOptions === 'undefined' ? [] : centerOptions;
+const planLayerOptions = typeof checkLayerOptions === 'undefined' ? [] : checkLayerOptions;
+const planFrequencyOptions = typeof frequencyOptions === 'undefined' ? [] : frequencyOptions;
 %>
 <style>
-.matrix-table { min-width: 112rem; table-layout: fixed; } .matrix-table th,.matrix-table td { vertical-align:top; padding:.65rem .75rem; } .matrix-col-item{width:22%}.matrix-col-answer{width:25%}.matrix-col-plan{width:38%}.matrix-col-action{width:7%}.matrix-copy{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.matrix-plan{border-left:3px solid var(--bs-primary);padding-left:.65rem;margin-bottom:.8rem}.matrix-plan:last-child{margin-bottom:0}.matrix-empty{color:var(--bs-secondary-color);font-size:.9rem}
+.object-category-combobox { position:relative; }.object-category-combobox-input { padding-right:2.5rem; background:#fff; }.object-category-combobox-toggle { position:absolute; top:1px; right:1px; bottom:1px; width:2.25rem; border:0; background:transparent; color:#6c757d; }.object-category-combobox-menu { position:absolute; z-index:1090; top:calc(100% + 4px); left:0; right:0; max-height:15rem; overflow-y:auto; background:#fff; border:1px solid #d8dee6; border-radius:.25rem; box-shadow:0 .5rem 1rem rgba(0,0,0,.12); padding:.25rem 0; }
+.matrix-table { min-width: 118rem; table-layout: fixed; } .matrix-table th,.matrix-table td { vertical-align:top; padding:.7rem .75rem; } .matrix-col-item{width:21%}.matrix-col-answer{width:22%}.matrix-col-plan{width:29%}.matrix-col-review{width:19%}.matrix-col-action{width:9%}.matrix-copy{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.matrix-plan{border-left:3px solid var(--bs-primary);padding-left:.65rem;margin-bottom:.75rem}.matrix-plan:last-child{margin-bottom:0}.matrix-empty{color:var(--bs-secondary-color);font-size:.9rem}.matrix-review-note{min-height:5.5rem}.matrix-toolbar-button{white-space:nowrap}.matrix-object-chip{max-width:100%;white-space:normal;text-align:left}.matrix-answer-editor .assignment-editor{max-height:20rem;overflow-y:auto}.matrix-standard-picker{position:relative}.matrix-standard-results{position:absolute;z-index:1090;left:0;right:0;max-height:14rem;overflow-y:auto}.matrix-plan-form .tab-pane{padding-top:1rem}.matrix-action-stack{display:flex;flex-direction:column;gap:.4rem;align-items:stretch}
 </style>
-<div class="d-flex flex-wrap align-items-center gap-2 mb-3"><span class="text-secondary">当前项目：<strong><%= project.project_name %></strong>　标准：<strong><%= project.standard_code %> · <%= project.standard_name %></strong>　版本：<strong><%= project.version %></strong></span><div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="/standard-joint-check">返回标准列表</a><a class="btn btn-sm btn-outline-secondary" href="/chapter-answers/<%= project.standard_version_id %>">进入章节应答</a></div></div>
+<div class="d-flex flex-wrap align-items-start gap-2 mb-3"><div><h2 class="h4 mb-1">标准落实会审</h2><div class="text-secondary">当前项目：<strong><%= project.project_name %></strong>　标准：<strong><%= project.standard_code %> · <%= project.standard_name %></strong>　版本：<strong><%= project.version %></strong></div><div class="small text-secondary mt-1">按标准项并列核对项目应答、检查方案与专家意见；编辑在当前页完成。</div></div><div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="/standard-joint-check">返回标准列表</a></div></div>
 <div class="card mb-3"><div class="card-body"><form method="get" action="/standard-joint-check/<%= project.standard_version_id %>" class="row g-2 align-items-end"><div class="col-lg-4"><label class="form-label small mb-1">搜索标准项</label><input class="form-control form-control-sm" name="search" value="<%= filters.search %>" placeholder="编号、标题、正文或说明"></div><div class="col-lg-3"><label class="form-label small mb-1">按章筛选</label><select class="form-select form-select-sm" name="chapterCode"><option value="">全部章节</option><% (chapterOptions || []).forEach(chapter => { %><option value="<%= chapter.code %>" <%= filters.chapterCode === String(chapter.code) ? 'selected' : '' %>><%= chapter.code %> · <%= chapter.name %></option><% }) %></select></div><div class="col-lg-2"><label class="form-label small mb-1">应答状态</label><select class="form-select form-select-sm" name="status"><option value="">全部</option><option value="unassessed" <%= filters.status === 'unassessed' ? 'selected' : '' %>>未标记</option><option value="satisfied" <%= filters.status === 'satisfied' ? 'selected' : '' %>>符合</option><option value="partially_satisfied" <%= filters.status === 'partially_satisfied' ? 'selected' : '' %>>部分符合</option><option value="not_satisfied" <%= filters.status === 'not_satisfied' ? 'selected' : '' %>>不符合</option></select></div><div class="col-lg-2"><label class="form-label small mb-1">每页章节</label><select class="form-select form-select-sm" name="chapterPageSize"><% [['1','1章'],['2','2章'],['5','5章'],['10','10章'],['20','20章'],['all','全部']].forEach(option => { %><option value="<%= option[0] %>" <%= pagination.pageSize === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %></select></div><div class="col-lg-1 d-flex gap-1"><button class="btn btn-sm btn-primary" type="submit">查找</button><a class="btn btn-sm btn-outline-secondary" href="/standard-joint-check/<%= project.standard_version_id %>">重置</a></div></form><div class="small text-secondary mt-3">当前显示第 <%= pagination.firstChapter %>–<%= pagination.lastChapter %> 章，共 <%= pagination.totalChapters %> 章、<%= pagination.totalItems %> 项（按章节分页）</div></div></div>
-<% (chapters || []).forEach(chapter => { const chapterItems = items.filter(item => item.chapter_code_snapshot === chapter.code); %><div class="card mb-3"><div class="card-header d-flex align-items-center"><h2 class="card-title h6 mb-0"><%= chapter.code %> · <%= chapter.name %></h2><span class="badge text-bg-light ms-2"><%= chapter.item_count %> 项</span></div><div class="table-responsive"><table class="table table-hover matrix-table mb-0"><colgroup><col class="matrix-col-item"><col class="matrix-col-answer"><col class="matrix-col-plan"><col class="matrix-col-action"></colgroup><thead><tr><th>标准项</th><th>项目应答</th><th>检查方案与检查对象</th><th>操作</th></tr></thead><tbody>
-<% chapterItems.forEach(item => { %><tr><td><strong><%= item.standard_number_snapshot %></strong><div class="small text-secondary"><%= item.item_code_snapshot %></div><% if (item.title) { %><div class="mt-1"><%= item.title %></div><% } %><details class="mt-2"><summary class="small text-secondary">查看规范内容</summary><div class="matrix-copy small mt-2"><%= [item.explanation_snapshot,item.content_snapshot].filter(Boolean).join('\n') || '-' %></div></details></td><td><div><span class="badge <%= item.answer_status === 'satisfied' ? 'text-bg-success' : item.answer_status === 'partially_satisfied' ? 'text-bg-warning' : item.answer_status === 'not_satisfied' ? 'text-bg-danger' : 'text-bg-secondary' %>"><%= answerStatus(item.answer_status) %></span> <span class="badge text-bg-light"><%= applicability(item.applicability) %></span></div><% if (Array.isArray(item.assignment_details) && item.assignment_details.filter(detail => detail.selected !== false).length) { %><div class="small mt-2"><strong>赋值/选择</strong><% item.assignment_details.filter(detail => detail.selected !== false).forEach(detail => { %><div><span class="text-secondary"><%= detail.label || detail.type %>：</span><%= detailValue(detail) %></div><% }) %></div><% } else if (item.clause_assignment) { %><div class="small mt-2"><span class="text-secondary">赋值：</span><%= item.clause_assignment %></div><% } %><% if (item.compliance_description || item.actual_evidence || item.answer_notes) { %><details class="mt-2"><summary class="small text-secondary">查看应答详情</summary><div class="matrix-copy small mt-2"><% if (item.compliance_description) { %><div><strong>符合性：</strong><%= item.compliance_description %></div><% } %><% if (item.actual_evidence) { %><div><strong>证据：</strong><%= item.actual_evidence %></div><% } %><% if (item.answer_notes) { %><div><strong>备注：</strong><%= item.answer_notes %></div><% } %></div></details><% } %></td><td><% if (Array.isArray(item.supervision_plans) && item.supervision_plans.length) { item.supervision_plans.forEach(plan => { %><div class="matrix-plan"><div><strong><%= plan.planNumber || '未编号方案' %></strong>　<%= plan.objectName || '未填写对象' %></div><div class="small text-secondary"><% if (plan.masterObjectName) { %>归一对象：<%= plan.masterObjectName %>；<% } %><% if (plan.masterCategory) { %>分类：<%= plan.masterCategory %>；<% } %><% if (plan.centers && plan.centers.length) { %>检查中心：<%= plan.centers.join('、') %><% } %></div><div class="small mt-1"><%= plan.checkMethod || '未填写检查方法' %><% if (plan.frequency) { %> · <%= plan.frequency %><% } %></div><% if (plan.description) { %><details class="mt-1"><summary class="small text-secondary">查看检查说明</summary><div class="matrix-copy small mt-1"><%= plan.description %></div></details><% } %></div><% }) } else { %><span class="matrix-empty">未关联检查方案</span><% } %></td><td><a class="btn btn-sm btn-outline-primary" href="/chapter-answers/<%= project.standard_version_id %>?chapterCode=<%= encodeURIComponent(item.chapter_code_snapshot) %>">编辑应答</a></td></tr><% }) %><% if (!chapterItems.length) { %><tr><td colspan="4" class="text-center text-secondary py-4">本章节暂无符合筛选的标准项。</td></tr><% } %></tbody></table></div></div><% }) %>
+<% (chapters || []).forEach(chapter => { const chapterItems = items.filter(item => item.chapter_code_snapshot === chapter.code); %><div class="card mb-3"><div class="card-header d-flex align-items-center"><h2 class="card-title h6 mb-0"><%= chapter.code %> · <%= chapter.name %></h2><span class="badge text-bg-light ms-2"><%= chapter.item_count %> 项</span></div><div class="table-responsive"><table class="table table-hover matrix-table mb-0"><colgroup><col class="matrix-col-item"><col class="matrix-col-answer"><col class="matrix-col-plan"><col class="matrix-col-review"><col class="matrix-col-action"></colgroup><thead><tr><th>标准项</th><th>项目应答</th><th>检查方案与检查对象</th><th>专家核对</th><th>操作</th></tr></thead><tbody>
+<% chapterItems.forEach(item => { %><tr data-matrix-standard-item="<%= item.standard_item_id %>" data-standard-number="<%= item.standard_number_snapshot %>" data-item-code="<%= item.item_code_snapshot %>"><td><td><strong><%= item.standard_number_snapshot %></strong><div class="small text-secondary"><%= item.item_code_snapshot %></div><% if (item.title) { %><div class="mt-1"><%= item.title %></div><% } %><details class="mt-2"><summary class="small text-secondary">查看规范内容</summary><div class="matrix-copy small mt-2"><%= [item.explanation_snapshot,item.content_snapshot].filter(Boolean).join('\n') || '-' %></div></details></td><td><div><span class="badge <%= item.answer_status === 'satisfied' ? 'text-bg-success' : item.answer_status === 'partially_satisfied' ? 'text-bg-warning' : item.answer_status === 'not_satisfied' ? 'text-bg-danger' : 'text-bg-secondary' %>"><%= answerStatus(item.answer_status) %></span> <span class="badge text-bg-light"><%= applicability(item.applicability) %></span></div><% if (Array.isArray(item.assignment_details) && item.assignment_details.filter(detail => detail.selected !== false).length) { %><div class="small mt-2"><strong>赋值/选择</strong><% item.assignment_details.filter(detail => detail.selected !== false).forEach(detail => { %><div><span class="text-secondary"><%= detail.label || detail.type %>：</span><%= detailValue(detail) %></div><% }) %></div><% } else if (item.clause_assignment) { %><div class="small mt-2"><span class="text-secondary">赋值：</span><%= item.clause_assignment %></div><% } %><% if (item.compliance_description || item.actual_evidence || item.answer_notes) { %><details class="mt-2"><summary class="small text-secondary">查看应答详情</summary><div class="matrix-copy small mt-2"><% if (item.compliance_description) { %><div><strong>符合性：</strong><%= item.compliance_description %></div><% } %><% if (item.actual_evidence) { %><div><strong>证据：</strong><%= item.actual_evidence %></div><% } %><% if (item.answer_notes) { %><div><strong>备注：</strong><%= item.answer_notes %></div><% } %></div></details><% } %></td><td><% if (Array.isArray(item.supervision_plans) && item.supervision_plans.length) { item.supervision_plans.forEach(plan => { %><div class="matrix-plan"><div class="d-flex align-items-start gap-2"><div class="flex-grow-1"><strong><%= String(plan.planNumber || '').padStart(3, '0') || '未编号' %></strong>　<%= plan.objectName || '未填写对象' %></div><% if (allowPlanEdit) { %><button class="btn btn-sm btn-outline-primary matrix-toolbar-button" type="button" data-plan="<%= encodeURIComponent(JSON.stringify(plan)) %>" onclick="openMatrixPlanEditor(event, this)">编辑检查</button><% } %></div><div class="small text-secondary"><% if (plan.masterObjectName) { %>归一对象：<%= plan.masterObjectName %>；<% } %><% if (plan.masterCategory) { %>分类：<%= plan.masterCategory %>；<% } %><% if (plan.centers && plan.centers.length) { %>适用机构：<%= plan.centers.join('、') %><% } %></div><div class="small mt-1"><%= plan.checkMethod || '未填写检查方法' %><% if (plan.frequency) { %> · <%= plan.frequency %><% } %></div><% if (plan.description) { %><details class="mt-1"><summary class="small text-secondary">查看检查说明</summary><div class="matrix-copy small mt-1"><%= plan.description %></div></details><% } %></div><% }) } else { %><span class="matrix-empty">尚未建立检查方案，可在当前页新增。</span><% } %></td><td><% if (item.review_note) { %><div class="matrix-copy small"><%= item.review_note %></div><div class="small text-secondary mt-1"><%= item.review_note_updated_by || '已保存' %><% if (item.review_note_updated_at) { %> · <%= new Date(item.review_note_updated_at).toLocaleString('zh-CN') %><% } %></div><% } else { %><span class="matrix-empty">尚无专家核对备注</span><% } %></td><td><div class="matrix-action-stack"><% if (allowAnswerEdit) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#matrixAnswerModal-<%= item.standard_item_id %>">编辑应答</button><% } %><% if (allowPlanEdit) { %><button class="btn btn-sm btn-outline-primary" type="button" data-item-id="<%= item.standard_item_id %>" data-standard-number="<%= item.standard_number_snapshot %>" data-item-code="<%= item.item_code_snapshot %>" onclick="openMatrixNewPlan(this)">新增检查</button><% } %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#matrixReviewNoteModal-<%= item.standard_item_id %>">核对备注</button></div></td></tr><% }) %><% if (!chapterItems.length) { %><tr><td colspan="5" class="text-center text-secondary py-4">本章节暂无符合筛选的标准项。</td></tr><% } %></tbody></table></div></div><% }) %>
+<% items.forEach(item => { const answerForm = item.assignment_form || { hasStructuredControls: false, controls: [] }; %>
+<% if (allowAnswerEdit) { %><div class="modal fade" id="matrixAnswerModal-<%= item.standard_item_id %>" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content matrix-answer-editor">
+  <form method="post" action="/projects/<%= project.project_id %>/answers/<%= item.standard_item_id %>" data-answer-form><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnTo %>">
+    <div class="modal-header"><div><h2 class="modal-title fs-5">编辑项目应答 · <%= item.item_code_snapshot %></h2><div class="small text-secondary"><%= item.standard_number_snapshot %> · <%= item.title || '未填写标题' %></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+    <div class="modal-body"><div class="border rounded p-3 mb-3 bg-body-tertiary"><% if (item.explanation_snapshot) { %><div class="answer-item-explanation"><span class="answer-item-explanation-label">说明：</span><span><%= item.explanation_snapshot %></span></div><% } %><% if (item.content_snapshot && item.content_snapshot !== item.explanation_snapshot) { %><div class="matrix-copy"><%= item.content_snapshot %></div><% } %></div><div class="row g-3">
+      <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="isKey" value="true" id="matrixIsKey-<%= item.standard_item_id %>" <%= item.is_key ? 'checked' : '' %>><label class="form-check-label" for="matrixIsKey-<%= item.standard_item_id %>">重点项</label></div></div>
+      <% if (answerForm.hasStructuredControls) { %><div class="col-12"><label class="form-label">占位符赋值</label><div class="assignment-editor border rounded p-3 bg-body-tertiary" data-assignment-editor><% answerForm.controls.forEach(control => { %><% if (control.kind === 'selection') { %><div class="assignment-selection mb-3" data-role="selection-control" data-selection-key="<%= control.key %>" data-placeholder="<%= control.placeholder %>"><div class="form-label mb-2">选择项 <span class="text-secondary small">可多选</span></div><% control.options.forEach(option => { %><div class="assignment-choice"><div class="form-check"><input class="form-check-input" type="checkbox" data-role="selection-option" data-value="<%= option.value %>" data-label="<%= option.label %>" data-assignment-label="<%= option.assignmentLabel %>" data-assignment-placeholder="<%= option.assignmentPlaceholder %>" data-assignment-key="<%= option.assignmentPlaceholderId %>" <%= option.selected ? 'checked' : '' %>><label class="form-check-label"><%= option.label %></label></div><% if (option.assignmentPlaceholder) { %><div class="assignment-branch ms-4 mt-1 mb-2" data-role="assignment-branch"><label class="form-label small mb-1"><%= option.assignmentLabel %> 的赋值</label><input class="form-control form-control-sm" data-role="assignment-value" data-label="<%= option.assignmentLabel %>" data-placeholder="<%= option.assignmentPlaceholder %>" data-assignment-key="<%= option.assignmentPlaceholderId %>" value="<%= option.assignmentValue %>" placeholder="请填写<%= option.assignmentLabel %>" required></div><% } %></div><% }) %></div><% } else { %><div class="assignment-standalone mb-2" data-role="standalone-assignment"><label class="form-label small mb-1"><%= control.label %></label><input class="form-control form-control-sm" data-role="standalone-value" data-label="<%= control.label %>" data-placeholder="<%= control.placeholder %>" data-assignment-key="<%= control.key %>" value="<%= control.value %>" placeholder="请填写<%= control.label %>"></div><% } %><% }) %></div><input type="hidden" name="assignmentDetails" data-role="assignment-details"></div><% } %>
+      <div class="col-md-6"><label class="form-label">制度符合性描述</label><textarea class="form-control" name="complianceDescription" rows="3"><%= item.compliance_description %></textarea></div>
+      <div class="col-md-6"><label class="form-label">所需证据</label><textarea class="form-control" name="expectedEvidence" rows="3"><%= item.expected_evidence || '' %></textarea></div>
+      <div class="col-md-6"><label class="form-label">适用性</label><select class="form-select" name="applicability"><option value="unspecified" <%= item.applicability === 'unspecified' ? 'selected' : '' %>>未标记</option><option value="applicable" <%= item.applicability === 'applicable' ? 'selected' : '' %>>适用</option><option value="not_applicable" <%= item.applicability === 'not_applicable' ? 'selected' : '' %>>不适用</option></select></div>
+      <div class="col-md-6"><label class="form-label">符合性</label><select class="form-select" name="status"><option value="unassessed" <%= item.answer_status === 'unassessed' ? 'selected' : '' %>>未标记</option><option value="satisfied" <%= item.answer_status === 'satisfied' ? 'selected' : '' %>>符合</option><option value="partially_satisfied" <%= item.answer_status === 'partially_satisfied' ? 'selected' : '' %>>部分符合</option><option value="not_satisfied" <%= item.answer_status === 'not_satisfied' ? 'selected' : '' %>>不符合</option></select></div>
+      <div class="col-12"><label class="form-label">实际证据</label><textarea class="form-control" name="actualEvidence" rows="2"><%= item.actual_evidence %></textarea></div>
+      <div class="col-12"><label class="form-label">应答备注</label><textarea class="form-control" name="answerNotes" rows="3"><%= item.answer_notes %></textarea></div>
+    </div></div>
+    <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存应答</button></div>
+  </form>
+</div></div></div>
+<% } %><div class="modal fade" id="matrixReviewNoteModal-<%= item.standard_item_id %>" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form method="post" action="/standard-joint-check/<%= project.standard_version_id %>/projects/<%= project.project_id %>/standard-items/<%= item.standard_item_id %>/review-note"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnTo %>"><div class="modal-header"><div><h2 class="modal-title fs-5">专家核对备注</h2><div class="small text-secondary"><%= item.standard_number_snapshot %> · <%= item.item_code_snapshot %></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div><div class="modal-body"><label class="form-label" for="reviewNote-<%= item.standard_item_id %>">核对记录</label><textarea class="form-control matrix-review-note" id="reviewNote-<%= item.standard_item_id %>" name="note" maxlength="2000" required placeholder="记录与专家核对时的疑问、解释或待确认事项"><%= item.review_note || '' %></textarea><div class="form-text">仅用于记录与专家沟通，不改变标准、项目应答或检查方案。</div></div><div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存核对备注</button></div></form></div></div></div>
+<% }) %>
+<% if (allowPlanEdit) { %><div class="modal fade" id="matrixPlanModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content"><form id="matrixPlanForm" class="matrix-plan-form" method="post" action=""><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value=""><input type="hidden" name="scope" value=""><input type="hidden" id="matrixPlanMethod" name="checkMethod"><input type="hidden" id="matrixPlanStandardItems" name="standardItemIds">
+  <div class="modal-header"><div><h2 class="modal-title fs-5" id="matrixPlanModalLabel">编辑检查方案</h2><div class="small text-secondary" id="matrixPlanContext"></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+  <div class="modal-body p-0"><ul class="nav nav-tabs px-4 pt-3" role="tablist"><li class="nav-item"><button class="nav-link active" type="button" data-bs-toggle="tab" data-bs-target="#matrixPlanBasic">基本信息</button></li><li class="nav-item"><button class="nav-link" type="button" data-bs-toggle="tab" data-bs-target="#matrixPlanRequirement">检查要求</button></li></ul><div class="tab-content px-4 pb-3">
+    <section class="tab-pane fade show active" id="matrixPlanBasic"><div class="row g-3">
+      <div class="col-md-8"><label class="form-label" for="matrixObjectName">检查对象</label><input class="form-control" id="matrixObjectName" name="objectName" list="matrixObjectOptions" required maxlength="500" autocomplete="off"><div class="form-text">选择“检查对象”中的规范对象。</div></div>
+      <div class="col-md-4"><label class="form-label" for="matrixObjectCategory">对象分类</label><div class="object-category-combobox" id="matrixObjectCategoryCombobox"><input class="form-control object-category-combobox-input" id="matrixObjectCategory" name="objectCategory" type="search" autocomplete="off" placeholder="输入分类名称筛选对象" role="combobox" aria-expanded="false" aria-controls="matrixObjectCategoryMenu"><button class="object-category-combobox-toggle" id="matrixObjectCategoryToggle" type="button" aria-label="展开对象分类候选">&#9662;</button><div class="object-category-combobox-menu d-none" id="matrixObjectCategoryMenu" role="listbox"></div></div></div>
+      <div class="col-md-4"><label class="form-label" for="matrixCheckLayer">检查层面</label><input class="form-control" id="matrixCheckLayer" name="checkLayer" list="matrixCheckLayerOptions" autocomplete="off"></div>
+      <div class="col-md-4"><label class="form-label" for="matrixRecognizedObject">是否公认对象</label><select class="form-select" id="matrixRecognizedObject" name="recognizedObject"><option value="">未指定</option><option value="true">是</option><option value="false">否</option></select></div>
+      <div class="col-md-4"><label class="form-label" for="matrixPriority">重点项</label><select class="form-select" id="matrixPriority" name="priority"><option value="">未指定</option><option>重点项</option><option>非重点项</option></select></div>
+      <div class="col-12"><label class="form-label d-block">适用机构</label><div class="d-flex flex-wrap gap-2" id="matrixCenters"><% planCenterOptions.forEach((centerOption, index) => { %><input class="btn-check" type="checkbox" name="centers" id="matrixCenter<%= index %>" value="<%= centerOption %>" autocomplete="off"><label class="btn btn-outline-secondary" for="matrixCenter<%= index %>"><%= centerOption %></label><% }) %></div></div>
+    </div></section>
+    <section class="tab-pane fade" id="matrixPlanRequirement"><div class="row g-3">
+      <div class="col-12"><label class="form-label d-block">检查方法</label><div class="d-flex flex-wrap gap-2" id="matrixCheckMethods"><% planMethodOptions.forEach((method, index) => { %><input class="btn-check" type="checkbox" id="matrixMethod<%= index %>" value="<%= method %>" autocomplete="off"><label class="btn btn-outline-secondary" for="matrixMethod<%= index %>"><%= method %></label><% }) %></div><div class="form-text">可多选；保存时合并为检查方法。</div></div>
+      <div class="col-md-6"><label class="form-label" for="matrixFrequency">执行频率</label><input class="form-control" id="matrixFrequency" name="frequency" list="matrixFrequencyOptions" autocomplete="off"></div>
+      <div class="col-md-6"><label class="form-label" for="matrixAccessMode">远程/现场</label><select class="form-select" id="matrixAccessMode" name="accessMode"><option value="">未指定</option><option value="远程">远程</option><option value="现场">现场</option><option value="远程+现场">远程+现场</option></select></div>
+      <div class="col-12"><label class="form-label" for="matrixDescription">检查描述</label><textarea class="form-control" id="matrixDescription" name="description" rows="4" required maxlength="5000"></textarea></div>
+      <div class="col-12"><label class="form-label" for="matrixSteps">检查步骤</label><textarea class="form-control" id="matrixSteps" name="steps" rows="3"></textarea></div>
+      <div class="col-12"><label class="form-label" for="matrixNotes">方案备注</label><textarea class="form-control" id="matrixNotes" name="notes" rows="3" maxlength="2000"></textarea></div>
+    </div></section>
+  </div></div>
+  <div class="modal-footer"><span class="small text-secondary me-auto" id="matrixPlanStandardLabel"></span><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存检查方案</button></div>
+</form></div></div></div>
+<datalist id="matrixObjectOptions"><% planObjectOptions.forEach(option => { %><option value="<%= option.canonical_name %>" data-object-id="<%= option.id %>" data-category="<%= option.object_category || '' %>" data-aliases="<%= (option.aliases || []).join('、') %>"></option><% }) %></datalist><datalist id="matrixCheckLayerOptions"><% planLayerOptions.forEach(value => { %><option value="<%= value %>"></option><% }) %></datalist><datalist id="matrixFrequencyOptions"><% planFrequencyOptions.forEach(value => { %><option value="<%= value %>"></option><% }) %></datalist><% } %>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const returnTo = <%- JSON.stringify(returnTo).replace(/</g, '\\u003c') %>;
+  const standardVersionId = <%- JSON.stringify(project.standard_version_id).replace(/</g, '\\u003c') %>;
+  const planObjectOptions = <%- JSON.stringify(planObjectOptions || []).replace(/</g, '\\u003c') %>;
+  const planModal = document.getElementById('matrixPlanModal');
+  const planForm = document.getElementById('matrixPlanForm');
+  const planModalInstance = planModal ? bootstrap.Modal.getOrCreateInstance(planModal) : null;
+
+  document.querySelectorAll('[data-assignment-editor]').forEach(editor => {
+    const refresh = () => editor.querySelectorAll('[data-role="selection-option"]').forEach(option => {
+      const branch = option.closest('.assignment-choice')?.querySelector('[data-role="assignment-branch"]');
+      if (!branch) return;
+      branch.classList.toggle('d-none', !option.checked);
+      const input = branch.querySelector('[data-role="assignment-value"]');
+      if (input) {
+        input.disabled = !option.checked;
+        input.required = option.checked;
+      }
+    });
+    editor.querySelectorAll('[data-role="selection-option"]').forEach(option => option.addEventListener('change', refresh));
+    refresh();
+  });
+
+  document.querySelectorAll('form[data-answer-form]').forEach(form => {
+    form.addEventListener('submit', event => {
+      const details = [];
+      const missing = Array.from(form.querySelectorAll('[data-role="assignment-branch"]:not(.d-none) [data-role="assignment-value"]'))
+        .find(input => !input.value.trim());
+      if (missing) {
+        event.preventDefault();
+        missing.focus();
+        missing.reportValidity();
+        return;
+      }
+      form.querySelectorAll('[data-role="selection-control"]').forEach(control => {
+        const options = Array.from(control.querySelectorAll('[data-role="selection-option"]:checked'));
+        if (!options.length) return;
+        details.push({
+          type: 'selection', label: '选择', placeholder: control.dataset.placeholder,
+          placeholderId: control.dataset.selectionKey, parentSelectionId: null, selected: true,
+          selectedValues: options.map(option => option.dataset.value), value: options[0].dataset.value,
+        });
+        for (const option of options) {
+          const input = option.closest('.assignment-choice')?.querySelector('[data-role="assignment-branch"] [data-role="assignment-value"]');
+          if (!input) continue;
+          details.push({
+            type: 'assignment', label: input.dataset.label, placeholder: input.dataset.placeholder,
+            placeholderId: input.dataset.assignmentKey, parentSelectionId: control.dataset.selectionKey,
+            selected: true, value: input.value.trim(),
+          });
+        }
+      });
+      form.querySelectorAll('[data-role="standalone-value"]').forEach(input => {
+        if (!input.value.trim()) return;
+        details.push({
+          type: 'assignment', label: input.dataset.label, placeholder: input.dataset.placeholder,
+          placeholderId: input.dataset.assignmentKey, parentSelectionId: null, selected: true,
+          value: input.value.trim(),
+        });
+      });
+      const target = form.querySelector('[data-role="assignment-details"]');
+      if (target) target.value = JSON.stringify(details);
+    });
+  });
+
+  function setCategorySuggestions(query = '') {
+    const menu = document.getElementById('matrixObjectCategoryMenu');
+    if (!menu) return;
+    const needle = String(query || '').trim().toLowerCase();
+    const names = [...new Set(planObjectOptions.map(option => option.object_category).filter(Boolean))]
+      .filter(name => !needle || name.toLowerCase().includes(needle));
+    menu.innerHTML = '';
+    for (const name of names) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'dropdown-item';
+      button.textContent = name;
+      button.addEventListener('click', () => {
+        document.getElementById('matrixObjectCategory').value = name;
+        menu.classList.add('d-none');
+      });
+      menu.appendChild(button);
+    }
+    menu.classList.toggle('d-none', !names.length);
+  }
+
+  function syncObject() {
+    const value = document.getElementById('matrixObjectName')?.value.trim() || '';
+    const option = planObjectOptions.find(item => item.canonical_name === value);
+    if (option?.object_category) document.getElementById('matrixObjectCategory').value = option.object_category;
+    return option || null;
+  }
+
+  function setMethods(value) {
+    const methods = new Set(String(value || '').split(/[、,，；;\/]+/u).map(item => item.trim()).filter(Boolean));
+    document.querySelectorAll('#matrixCheckMethods input[type="checkbox"]').forEach(input => {
+      input.checked = methods.has(input.value);
+      if (input.checked) methods.delete(input.value);
+    });
+    document.getElementById('matrixPlanMethod').value = [...methods].join('、');
+  }
+
+  function configurePlanEditor(plan, standardItem) {
+    if (!planForm) return;
+    const editing = Boolean(plan?.id);
+    document.getElementById('matrixPlanModalLabel').textContent = editing ? '编辑检查方案' : '新增检查方案';
+    document.getElementById('matrixPlanContext').textContent = plan ? `方案 ${String(plan.planNumber || '').padStart(3, '0')} · ${plan.objectName}` : '检查将关联当前标准项';
+    planForm.action = `/standard-joint-check/${encodeURIComponent(standardVersionId)}/plans`;
+    planForm.dataset.definitionId = editing ? plan.id : '';
+    planForm.querySelector('[name="_csrf"]').value = <%- JSON.stringify(csrfValue).replace(/</g, '\\u003c') %>;
+    document.getElementById('matrixObjectName').value = plan?.objectName || '';
+    document.getElementById('matrixObjectCategory').value = plan?.objectCategory || '';
+    document.getElementById('matrixCheckLayer').value = plan?.checkLayer || '';
+    document.getElementById('matrixRecognizedObject').value = plan?.recognizedObject === null || plan?.recognizedObject === undefined ? '' : String(Boolean(plan.recognizedObject));
+    document.getElementById('matrixPriority').value = plan?.priority || '';
+    document.querySelectorAll('#matrixCenters input[type="checkbox"]').forEach(input => {
+      input.checked = (plan?.centers || []).includes(input.value);
+    });
+    setMethods(plan?.checkMethod || '');
+    document.getElementById('matrixFrequency').value = plan?.frequency || '';
+    document.getElementById('matrixAccessMode').value = plan?.accessMode || '';
+    document.getElementById('matrixDescription').value = plan?.description || '';
+    document.getElementById('matrixSteps').value = plan?.steps || '';
+    document.getElementById('matrixNotes').value = plan?.notes || '';
+    document.querySelectorAll('#matrixCenters input[type="checkbox"]').forEach(input => {
+      if (!editing && input.value === '总部') input.checked = true;
+    });
+    const ids = editing ? (plan.standardItemIds || []) : [ standardItem.standard_item_id ];
+    document.getElementById('matrixPlanStandardItems').value = ids.join(',');
+    document.getElementById('matrixPlanStandardLabel').textContent = `关联标准项：${standardItem.standard_number_snapshot} ${standardItem.item_code_snapshot || ''}`;
+    planForm.dataset.returnTo = returnTo;
+  }
+
+  window.openMatrixPlanEditor = (event, button) => {
+    event?.preventDefault();
+    const plan = JSON.parse(decodeURIComponent(button.dataset.plan || ''));
+    configurePlanEditor(plan, { standard_item_id: (plan.standardItemIds || [])[0] || '', standard_number_snapshot: '', item_code_snapshot: '' });
+    planModalInstance?.show();
+  };
+
+  window.openMatrixNewPlan = button => {
+    configurePlanEditor(null, {
+      standard_item_id: button.dataset.itemId,
+      standard_number_snapshot: button.dataset.standardNumber || '',
+      item_code_snapshot: button.dataset.itemCode || '',
+    });
+    planModalInstance?.show();
+  };
+
+  document.getElementById('matrixObjectName')?.addEventListener('change', syncObject);
+  document.getElementById('matrixObjectCategory')?.addEventListener('focus', () => setCategorySuggestions(document.getElementById('matrixObjectCategory').value));
+  document.getElementById('matrixObjectCategory')?.addEventListener('input', event => setCategorySuggestions(event.target.value));
+  document.getElementById('matrixObjectCategoryToggle')?.addEventListener('click', () => {
+    const menu = document.getElementById('matrixObjectCategoryMenu');
+    if (menu) setCategorySuggestions(document.getElementById('matrixObjectCategory')?.value || '');
+    menu?.classList.toggle('d-none');
+  });
+
+  planForm?.addEventListener('submit', event => {
+    const selectedMethods = [...document.querySelectorAll('#matrixCheckMethods input:checked')].map(input => input.value);
+    const extra = document.getElementById('matrixPlanMethod').value;
+    document.getElementById('matrixPlanMethod').value = [...new Set([ ...selectedMethods, ...String(extra || '').split('、').filter(Boolean) ])].join('、');
+    const ids = [ ...new Set(document.getElementById('matrixPlanStandardItems').value.split(',').map(value => value.trim()).filter(Boolean)) ];
+    const standardItemsInput = document.getElementById('matrixPlanStandardItems');
+    standardItemsInput.removeAttribute('name');
+    planForm.querySelectorAll('input[name="standardItemIds"][data-generated]').forEach(input => input.remove());
+    let anchor = standardItemsInput;
+    ids.forEach(id => {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'standardItemIds';
+      input.value = id;
+      input.dataset.generated = 'true';
+      anchor.after(input);
+      anchor = input;
+    });
+    planForm.querySelector('[name="returnTo"]').value = returnTo;
+    const editInput = planForm.querySelector('[name="definitionId"]') || document.createElement('input');
+    if (planForm.dataset.definitionId) {
+      editInput.type = 'hidden';
+      editInput.name = 'definitionId';
+      editInput.value = planForm.dataset.definitionId;
+      if (!editInput.parentNode) planForm.appendChild(editInput);
+    } else if (editInput.parentNode) {
+      editInput.remove();
+    }
+  });
+
+  planModal?.addEventListener('shown.bs.modal', () => document.getElementById('matrixObjectName')?.focus());
+});
+</script>
 <% if (pagination.pageCount > 1 && pagination.pageSize !== 'all') { %><div class="card"><div class="card-footer d-flex flex-wrap align-items-center gap-2"><span class="small text-secondary">第 <%= pagination.page %> / <%= pagination.pageCount %> 页</span><nav class="ms-auto" aria-label="章节分页"><ul class="pagination pagination-sm mb-0"><li class="page-item <%= pagination.page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= pagination.page <= 1 ? '#' : chapterPageUrl(pagination.page - 1) %>">上一页</a></li><% for (let page = 1; page <= pagination.pageCount; page += 1) { %><li class="page-item <%= page === pagination.page ? 'active' : '' %>"><a class="page-link" href="<%= chapterPageUrl(page) %>"><%= page %></a></li><% } %><li class="page-item <%= pagination.page >= pagination.pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= pagination.page >= pagination.pageCount ? '#' : chapterPageUrl(pagination.page + 1) %>">下一页</a></li></ul></nav></div></div><% } %>

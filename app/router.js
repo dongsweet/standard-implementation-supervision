@@ -75,6 +75,8 @@ module.exports = app => {
   router.post('/projects/:projectId', controller.project.update);
   router.get('/projects/:projectId/answer-template', controller.project.downloadAnswerTemplate);
   router.post('/projects/:projectId/answers/:standardItemId', controller.project.saveAnswer);
+  router.post('/standard-joint-check/:standardVersionId/plans', controller.supervisionDefinition.createFromJointCheck);
+  router.post('/standard-joint-check/:standardVersionId/projects/:projectId/standard-items/:standardItemId/review-note', controller.project.saveStandardItemReviewNote);
   router.post('/projects/:projectId/members', controller.project.addMember);
   router.post('/projects/:projectId/members/:userId/delete', controller.project.removeMember);
   router.post('/projects/:projectId/manager', controller.project.setManager);

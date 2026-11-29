@@ -65,24 +65,36 @@ class JointReviewRepository {
     if (chapterCodes.length) {
       const dataParams = [ ...params, chapterCodes ];
       items = await this.pool.query(`
-        SELECT psi.standard_item_id, psi.standard_number_snapshot, psi.item_code_snapshot,
+        SELECT psi.standard_item_id, si.chapter_id, psi.standard_number_snapshot, psi.item_code_snapshot,
                psi.title_snapshot AS title, psi.explanation_snapshot, psi.content_snapshot,
                psi.chapter_code_snapshot, psi.heading_path_snapshot,
+               COALESCE(psa.is_key, false) AS is_key,
                COALESCE(psa.clause_assignment, '') AS clause_assignment,
                COALESCE(psa.assignment_details, '[]'::jsonb) AS assignment_details,
                COALESCE(psa.applicability, 'unspecified') AS applicability,
                COALESCE(psa.status, 'unassessed') AS answer_status,
                COALESCE(psa.compliance_description, '') AS compliance_description,
+               COALESCE(psa.expected_evidence, '') AS expected_evidence,
                COALESCE(psa.actual_evidence, '') AS actual_evidence,
                COALESCE(psa.pending_evidence, '') AS pending_evidence,
                COALESCE(psa.answer_notes, '') AS answer_notes,
+               COALESCE(review_note.note, '') AS review_note,
+               review_note.updated_at AS review_note_updated_at,
+               review_user.display_name AS review_note_updated_by,
                COALESCE(jsonb_agg(DISTINCT jsonb_build_object(
                  'id', d.id, 'planNumber', d.plan_number, 'objectName', d.object_name,
                  'masterObjectName', o.canonical_name, 'masterCategory', oc.name,
-                 'objectCategory', d.object_category, 'checkMethod', d.check_method,
-                 'description', d.description, 'frequency', d.frequency, 'accessMode', d.access_mode,
+                 'objectCategory', d.object_category, 'checkLayer', d.check_layer,
+                 'checkMethod', d.check_method, 'description', d.description, 'steps', d.steps,
+                 'frequency', d.frequency, 'accessMode', d.access_mode, 'priority', d.priority,
+                 'scope', d.scope, 'recognizedObject', d.recognized_object,
+                 'referenceResult', d.reference_result, 'referenceMaterials', d.reference_materials,
+                 'notes', d.notes,
                  'centers', (SELECT array_agg(dc.center_name ORDER BY dc.center_name)
-                             FROM supervision_definition_centers dc WHERE dc.definition_id = d.id)
+                             FROM supervision_definition_centers dc WHERE dc.definition_id = d.id),
+                 'standardItemIds', (SELECT jsonb_agg(linked_dsi.standard_item_id ORDER BY linked_dsi.standard_item_id)
+                                     FROM supervision_definition_standard_items linked_dsi
+                                     WHERE linked_dsi.definition_id = d.id)
                )) FILTER (WHERE d.id IS NOT NULL), '[]'::jsonb) AS supervision_plans
         FROM project_standard_items psi
         JOIN standard_items si ON si.id = psi.standard_item_id
@@ -92,12 +104,16 @@ class JointReviewRepository {
         LEFT JOIN supervision_definitions d ON d.id = dsi.definition_id AND d.status = 'active'
         LEFT JOIN supervision_objects o ON o.id = d.canonical_object_id
         LEFT JOIN supervision_object_categories oc ON oc.id = o.category_id
+        LEFT JOIN standard_item_review_notes review_note
+          ON review_note.project_id = psi.project_id AND review_note.standard_item_id = psi.standard_item_id
+        LEFT JOIN users review_user ON review_user.id = review_note.updated_by
         WHERE ${where} AND psi.chapter_code_snapshot = ANY($${dataParams.length}::text[])
-        GROUP BY psi.standard_item_id, psi.standard_number_snapshot, psi.item_code_snapshot,
+        GROUP BY psi.standard_item_id, si.chapter_id, psi.standard_number_snapshot, psi.item_code_snapshot,
                  psi.title_snapshot, psi.explanation_snapshot, psi.content_snapshot,
-                 psi.chapter_code_snapshot, psi.heading_path_snapshot, psa.clause_assignment,
+                 psi.chapter_code_snapshot, psi.heading_path_snapshot, psa.is_key, psa.clause_assignment,
                  psa.assignment_details, psa.applicability, psa.status, psa.compliance_description,
-                 psa.actual_evidence, psa.pending_evidence, psa.answer_notes
+                 psa.expected_evidence, psa.actual_evidence, psa.pending_evidence, psa.answer_notes,
+                 review_note.note, review_note.updated_at, review_user.display_name
         ORDER BY psi.standard_number_snapshot`, dataParams);
     }
     return {
@@ -109,6 +125,25 @@ class JointReviewRepository {
         totalItems: chaptersResult.rows.reduce((sum, chapter) => sum + chapter.item_count, 0) },
       filters: { chapterCode, search, status },
     };
+  }
+
+  async saveStandardItemReviewNote({ projectId, standardItemId, note, userId }) {
+    const allowed = await this.pool.query(`
+      SELECT 1 FROM project_standard_items
+      WHERE project_id = $1 AND standard_item_id = $2
+      LIMIT 1`, [ projectId, standardItemId ]);
+    if (!allowed.rowCount) return null;
+    const query = await this.pool.query(`
+      INSERT INTO standard_item_review_notes (project_id, standard_item_id, note, updated_by)
+      VALUES ($1, $2, $3, $4)
+      ON CONFLICT (project_id, standard_item_id) DO UPDATE SET
+        note = EXCLUDED.note,
+        updated_by = EXCLUDED.updated_by,
+        updated_at = now()
+      RETURNING project_id, standard_item_id, note, updated_by, updated_at`, [
+      projectId, standardItemId, note, userId || null,
+    ]);
+    return query.rows[0] || null;
   }
 
   async listDefinitionContexts({ definitionId = '', objectId = '', standardItemId = '', projectId = '' } = {}) {

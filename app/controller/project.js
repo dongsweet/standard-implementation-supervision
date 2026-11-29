@@ -2,6 +2,7 @@
 
 const Controller = require('egg').Controller;
 const { buildProjectAnswerWorkbook } = require('../lib/projectAnswerTemplate');
+const { buildAssignmentForm } = require('../lib/answerAssignment');
 const { canWriteProject, requireGlobalWrite, requireProject, requireProjectAdmin } = require('../lib/authorization');
 
 class ProjectController extends Controller {
@@ -67,13 +68,13 @@ class ProjectController extends Controller {
   async standardMatrixOverview() {
     const currentProject = this.ctx.state.currentProject;
     if (!currentProject) {
-      await this.ctx.render('projects/overview-empty', { title: '标准联合核对', csrf: this.ctx.csrf });
+      await this.ctx.render('projects/overview-empty', { title: '标准落实会审', csrf: this.ctx.csrf });
       return;
     }
     requireProject(this.ctx, currentProject.id);
     const overview = await this.ctx.service.project.getProjectAnswerOverview(currentProject.id);
     await this.ctx.render('projects/standard-matrix-overview', {
-      title: '标准联合核对',
+      title: '标准落实会审',
       ...overview,
       csrf: this.ctx.csrf,
     });
@@ -82,7 +83,7 @@ class ProjectController extends Controller {
   async standardMatrix() {
     const currentProject = this.ctx.state.currentProject;
     if (!currentProject) {
-      await this.ctx.render('projects/overview-empty', { title: '标准联合核对', csrf: this.ctx.csrf });
+      await this.ctx.render('projects/overview-empty', { title: '标准落实会审', csrf: this.ctx.csrf });
       return;
     }
     requireProject(this.ctx, currentProject.id);
@@ -91,10 +92,26 @@ class ProjectController extends Controller {
       this.ctx.params.standardVersionId,
       this.ctx.query,
     );
+    const canEditPlan = (this.ctx.state.roles || []).some(role =>
+      !role.projectId && [ 'system_admin', 'security_admin' ].includes(role.code));
+    let planEditor = {
+      objectOptions: [], checkMethodOptions: [], centerOptions: [],
+      checkLayerOptions: [], frequencyOptions: [],
+    };
+    if (canEditPlan) {
+      planEditor = await this.ctx.service.supervisionDefinition.list();
+    }
+    detail.items = (detail.items || []).map(item => {
+      const source = [ item.explanation_snapshot, item.content_snapshot ].filter(Boolean).join('\n');
+      return { ...item, assignment_form: buildAssignmentForm(source, item.assignment_details || []) };
+    });
     await this.ctx.render('projects/standard-matrix', {
-      title: `标准联合核对 · ${detail.project.standard_code} · ${detail.project.version}`,
+      title: `标准落实会审 · ${detail.project.standard_code} · ${detail.project.version}`,
       ...detail,
+      ...planEditor,
       currentProject,
+      canEditAnswer: canWriteProject(this.ctx.state.roles || [], currentProject.id),
+      canEditPlan,
       csrf: this.ctx.csrf,
     });
   }
@@ -222,7 +239,33 @@ class ProjectController extends Controller {
     const returnTo = requestedReturnTo.startsWith('/') && !requestedReturnTo.startsWith('//')
       ? requestedReturnTo
       : `/projects/${this.ctx.params.projectId}`;
-    this.ctx.redirect(returnTo + (returnTo.includes('?') ? '&' : '?') + 'notice=' + encodeURIComponent('章节应答已保存'));
+    const notice = requestedReturnTo.startsWith('/standard-joint-check/')
+      ? '项目应答已保存'
+      : '章节应答已保存';
+    this.ctx.redirect(returnTo + (returnTo.includes('?') ? '&' : '?') + 'notice=' + encodeURIComponent(notice));
+  }
+
+  standardMatrixReturnTo(requestedReturnTo, standardVersionId = '') {
+    const value = String(requestedReturnTo || '');
+    if (value.startsWith('/standard-joint-check/') && !value.startsWith('//')) return value;
+    if (standardVersionId) return `/standard-joint-check/${standardVersionId}`;
+    return '/standard-joint-check';
+  }
+
+  async saveStandardItemReviewNote() {
+    const { projectId, standardItemId } = this.ctx.params;
+    requireProject(this.ctx, projectId, true);
+    await this.ctx.service.jointReview.saveStandardItemReviewNote(
+      projectId,
+      standardItemId,
+      this.ctx.request.body || {},
+      this.ctx.session.userId,
+    );
+    const returnTo = this.standardMatrixReturnTo(
+      (this.ctx.request.body || {}).returnTo,
+      this.ctx.params.standardVersionId,
+    );
+    this.ctx.redirect(returnTo + (returnTo.includes('?') ? '&' : '?') + 'notice=' + encodeURIComponent('专家核对备注已保存'));
   }
 }
 
