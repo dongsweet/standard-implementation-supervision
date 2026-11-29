@@ -93,6 +93,14 @@ test('renders the standard implementation review with inline answer, plan, and e
   assert.match(html, /编辑检查/);
   assert.match(html, /新增检查/);
   assert.match(html, /核对备注/);
+  assert.match(html, /\.matrix-col-item\{width:14%\}/);
+  assert.match(html, /\.matrix-col-answer\{width:27%\}/);
+  assert.match(html, /\.matrix-col-plan\{width:35%\}/);
+  assert.match(html, /\.matrix-col-review\{width:12%\}/);
+  assert.match(html, /\.matrix-col-action\{width:12%\}/);
+  assert.match(html, /<details class="mt-2" open><summary class="small text-secondary">规范内容<\/summary>/);
+  assert.match(html, /<details class="mt-2" open><summary class="small text-secondary">应答详情<\/summary>/);
+  assert.match(html, /<strong>所需证据：<\/strong>制度文件/);
   assert.match(html, /action="\/projects\/project-1\/answers\/item-1"/);
   assert.match(html, /id="matrixPlanModal"/);
   assert.match(html, /id="matrixPlanForm"/);
