@@ -19,6 +19,9 @@ test('keeps the compact answer table inside the viewport without horizontal navi
   assert.match(view, /\.answer-item-number \{ display:block; font-family:var\(--bs-font-monospace\); line-height:1\.35; overflow-wrap:anywhere;/);
   assert.match(view, /\.answer-item-code \{ display:block; margin-top:\.2rem;/);
   assert.match(view, /@media \(max-width: 575\.98px\) \{[\s\S]*\.answer-filter-form \{ grid-template-columns: 1fr; \}/);
+  assert.match(view, /id="answerApplicability" name="applicability"/);
+  assert.match(view, /applicability: filters\.applicability/);
+  assert.match(view, /\.answer-filter-actions \.btn \{ height:1\.75rem;/);
   assert.match(view, /<div class="answer-page-shell">/);
   assert.match(view, /class="card-footer answer-chapter-pagination"><div class="answer-filter-footer">/);
   assert.doesNotMatch(view, /<label class="form-label small mb-1" for="answerSort">/);

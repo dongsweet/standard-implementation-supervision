@@ -239,7 +239,8 @@ test('filters, sorts, and paginates project standard answers', async () => {
   });
   const result = await repository.getProjectStandardAnswers({
     projectId: 'project-1', standardVersionId: 'version-1', search: '账号', chapterCode: '',
-    status: 'not_satisfied', sortBy: 'status', sortDirection: 'desc', chapterPage: 2, chapterPageSize: '1',
+    status: 'not_satisfied', applicability: 'not_applicable',
+    sortBy: 'status', sortDirection: 'desc', chapterPage: 2, chapterPageSize: '1',
   });
   assert.equal(result.pagination.totalChapters, 3);
   assert.equal(result.pagination.page, 2);
@@ -248,5 +249,8 @@ test('filters, sorts, and paginates project standard answers', async () => {
   assert.equal(result.chapters[0].code, '7');
   const dataQuery = queries[3];
   assert.match(dataQuery.statement, /ORDER BY COALESCE\(sc\.sort_order, 0\)/);
-  assert.match(dataQuery.statement, /ANY\(\$5::text\[\]\)/);
+  assert.match(dataQuery.statement, /COALESCE\(psa\.status, 'unassessed'\) = \$4/);
+  assert.match(dataQuery.statement, /COALESCE\(psa\.applicability, 'unspecified'\) = \$5/);
+  assert.match(dataQuery.statement, /ANY\(\$6::text\[\]\)/);
+  assert.equal(result.filters.applicability, 'not_applicable');
 });

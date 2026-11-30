@@ -244,7 +244,7 @@ class ProjectRepository {
     };
   }
 
-  async getProjectStandardAnswers({ projectId, standardVersionId, search = '', chapterCode = '', status = '', sortBy = 'standardNumber', sortDirection = 'asc', chapterPage = 1, chapterPageSize = '1' }) {
+  async getProjectStandardAnswers({ projectId, standardVersionId, search = '', chapterCode = '', status = '', applicability = '', sortBy = 'standardNumber', sortDirection = 'asc', chapterPage = 1, chapterPageSize = '1' }) {
     const versionResult = await this.pool.query(`
       SELECT sv.id AS standard_version_id, sv.version, s.code AS standard_code,
              s.name AS standard_name, s.standard_type, p.id AS project_id, p.name AS project_name
@@ -291,6 +291,10 @@ class ProjectRepository {
     if ([ 'satisfied', 'partially_satisfied', 'not_satisfied', 'unassessed' ].includes(status)) {
       params.push(status);
       predicates.push(`COALESCE(psa.status, 'unassessed') = $${params.length}`);
+    }
+    if ([ 'applicable', 'not_applicable', 'unspecified' ].includes(applicability)) {
+      params.push(applicability);
+      predicates.push(`COALESCE(psa.applicability, 'unspecified') = $${params.length}`);
     }
     const where = predicates.join(' AND ');
     const chapterResult = await this.pool.query(`
@@ -371,7 +375,12 @@ class ProjectRepository {
         totalChapters: filteredChapters.length,
         totalItems,
       },
-      filters: { search, chapterCode, status, sortBy: validSorts[sortBy] ? sortBy : 'standardNumber', sortDirection: direction.toLowerCase() },
+      filters: {
+      search, chapterCode, status,
+      applicability: [ 'applicable', 'not_applicable', 'unspecified' ].includes(applicability) ? applicability : '',
+      sortBy: validSorts[sortBy] ? sortBy : 'standardNumber',
+      sortDirection: direction.toLowerCase(),
+    },
     };
   }
 

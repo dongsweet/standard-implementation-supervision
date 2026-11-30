@@ -7,6 +7,7 @@ const buildUrl = overrides => {
     search: filters.search,
     chapterCode: filters.chapterCode,
     status: filters.status,
+    applicability: filters.applicability,
     sortBy: filters.sortBy,
     sortDirection: filters.sortDirection,
     chapterPage: pagination.page,
@@ -68,10 +69,11 @@ const assignmentDisplayValue = detail => {
   .answer-heading-toggle-icon { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 1px solid var(--bs-border-color); border-radius: .25rem; font-weight: 700; }
   .answer-heading-group-count { margin-left: auto; color: var(--bs-secondary-color); font-size: .82rem; }
   .answer-chapter-pagination .pagination { margin-bottom: 0; }
-  .answer-filter-form { display:grid; grid-template-columns:minmax(13rem,1.6fr) minmax(11rem,1.1fr) minmax(9rem,.9fr) minmax(7rem,.7fr) minmax(8rem,.8fr) auto; gap:.45rem; align-items:start; }
+  .answer-filter-form { display:grid; grid-template-columns:minmax(12rem,1.45fr) minmax(10rem,1.05fr) minmax(8rem,.82fr) minmax(7rem,.72fr) minmax(7rem,.72fr) minmax(7rem,.72fr) auto; gap:.4rem; align-items:end; }
   .answer-filter-form > .filter-field { min-width: 0; }
   .answer-filter-form .form-label { white-space: nowrap; }
-  .answer-filter-actions { display:flex; gap:.35rem; align-items:center; min-height:2.1rem; }
+  .answer-filter-actions { display:flex; gap:.3rem; align-items:flex-end; }
+  .answer-filter-actions .btn { height:1.75rem; padding:.18rem .5rem; }
   .answer-filter-footer { display:flex; align-items:center; gap:.75rem; min-width:0; width:100%; }
   .answer-filter-footer nav { margin-left:auto; min-width:0; }
   .answer-filter-footer .pagination { flex-wrap:nowrap; margin:0; }
@@ -102,6 +104,7 @@ const assignmentDisplayValue = detail => {
       <div class="filter-field filter-search"><label class="form-label small mb-1" for="answerSearch">搜索条款</label><input class="form-control form-control-sm" id="answerSearch" name="search" value="<%= filters.search %>" placeholder="编号、标题、正文或说明"></div>
       <div class="filter-field"><label class="form-label small mb-1" for="answerChapter">按章筛选</label><select class="form-select form-select-sm" id="answerChapter" name="chapterCode"><option value="">全部章节</option><% chapterOptions.forEach(chapter => { %><option value="<%= chapter.code %>" <%= filters.chapterCode === String(chapter.code) ? 'selected' : '' %>><%= chapter.code %> · <%= chapter.name %></option><% }) %></select></div>
       <div class="filter-field"><label class="form-label small mb-1" for="answerStatus">应答范围</label><select class="form-select form-select-sm" id="answerStatus" name="status"><option value="">全部标准项</option><option value="unassessed" <%= filters.status === 'unassessed' ? 'selected' : '' %>>待应答</option><option value="satisfied" <%= filters.status === 'satisfied' ? 'selected' : '' %>>符合</option><option value="partially_satisfied" <%= filters.status === 'partially_satisfied' ? 'selected' : '' %>>部分符合</option><option value="not_satisfied" <%= filters.status === 'not_satisfied' ? 'selected' : '' %>>不符合</option></select></div>
+      <div class="filter-field"><label class="form-label small mb-1" for="answerApplicability">适用性</label><select class="form-select form-select-sm" id="answerApplicability" name="applicability"><option value="">全部</option><option value="applicable" <%= filters.applicability === 'applicable' ? 'selected' : '' %>>适用</option><option value="not_applicable" <%= filters.applicability === 'not_applicable' ? 'selected' : '' %>>不适用</option><option value="unspecified" <%= filters.applicability === 'unspecified' ? 'selected' : '' %>>未标记</option></select></div>
       <div class="filter-field"><label class="form-label small mb-1" for="answerPageSize">每页章节</label><select class="form-select form-select-sm" id="answerPageSize" name="chapterPageSize"><% [ ['1','1章'], ['2','2章'], ['5','5章'], ['10','10章'], ['20','20章'], ['all','全部'] ].forEach(option => { %><option value="<%= option[0] %>" <%= pagination.pageSize === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %></select></div>
       <div class="filter-field"><label class="form-label small mb-1" for="answerHeadingDepth">标题分组</label><select class="form-select form-select-sm" id="answerHeadingDepth"><option value="0">不分组</option><option value="3">到第2级标题</option><option value="4" selected>到第3级标题</option><option value="5">到第4级标题</option><option value="6">到第5级标题</option></select></div>
       <div class="answer-filter-actions"><button class="btn btn-sm btn-primary" type="submit">查找</button><a class="btn btn-sm btn-outline-secondary" href="/chapter-answers/<%= project.standard_version_id %>">重置</a></div>

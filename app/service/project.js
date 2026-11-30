@@ -55,6 +55,7 @@ class ProjectService extends Service {
       search: String(query.search || '').trim().slice(0, 100),
       chapterCode: String(query.chapterCode || '').trim().slice(0, 100),
       status: String(query.status || '').trim(),
+      applicability: String(query.applicability || '').trim(),
       sortBy: String(query.sortBy || 'standardNumber').trim(),
       sortDirection: String(query.sortDirection || 'asc').trim(),
       chapterPage: Number.parseInt(query.chapterPage, 10) || 1,
