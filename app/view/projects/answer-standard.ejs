@@ -42,7 +42,9 @@ const assignmentDisplayValue = detail => {
 <style>
   .answer-page-shell, .answer-page-shell > .card, .answer-items-table-wrap { min-width: 0; max-width: 100%; }
   .answer-items-table-wrap { overflow-x: auto; overscroll-behavior-inline: contain; -webkit-overflow-scrolling: touch; }
-  .answer-items-table { width: max-content; min-width: 96rem; table-layout: fixed; }
+  .answer-items-table { width: 96rem; min-width: 96rem; table-layout: fixed; }
+  .answer-items-table .answer-item-row > td:last-child { position:sticky; right:0; z-index:2; background:var(--bs-body-bg); box-shadow:-1px 0 0 var(--bs-border-color); }
+  .answer-items-table thead th:last-child { position:sticky; right:0; z-index:3; background:var(--bs-tertiary-bg); box-shadow:-1px 0 0 var(--bs-border-color); }
   .answer-items-table th, .answer-items-table td { padding: .7rem .8rem; vertical-align: top; }
   .answer-items-table .answer-col-number { width: 9.5%; }
   .answer-items-table .answer-col-code { width: 5%; }
@@ -53,7 +55,7 @@ const assignmentDisplayValue = detail => {
   .answer-items-table .answer-col-evidence { width: 8%; }
   .answer-items-table .answer-col-compliance-description { width: 24%; }
   .answer-items-table .answer-col-action { width: 5.5%; }
-  .answer-items-table thead th { white-space: nowrap; font-size: .9rem; }
+  .answer-items-table thead th { white-space: normal; overflow-wrap: anywhere; font-size: .9rem; }
   .answer-item-number, .answer-item-code { white-space: nowrap; }
   .answer-item-copy { line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
   .answer-item-explanation { margin-bottom: .45rem; padding: .35rem .6rem; border-left: 3px solid var(--bs-info); background: var(--bs-tertiary-bg); line-height: 1.55; }
@@ -105,7 +107,7 @@ const assignmentDisplayValue = detail => {
     </form>
     <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
       <div class="small text-secondary">当前显示第 <%= pagination.firstChapter %>–<%= pagination.lastChapter %> 章，共 <%= pagination.totalChapters %> 章、<%= pagination.totalItems %> 项<% if (filters.search || filters.status || filters.chapterCode) { %>（筛选后）<% } %></div>
-      <div class="d-flex gap-2"><button class="btn btn-sm btn-outline-secondary" id="collapseAnswerGroups" type="button">全部收起</button><button class="btn btn-sm btn-outline-secondary" id="expandAnswerGroups" type="button">全部展开</button></div>
+      <div class="d-flex gap-2"><button class="btn btn-sm btn-outline-secondary" id="collapseAnswerGroups" type="button">全部收起</button><button class="btn btn-sm btn-outline-secondary" id="expandAnswerGroups" type="button">全部展开</button><button class="btn btn-sm btn-outline-primary" id="scrollAnswerActions" type="button">查看操作列</button></div>
     </div>
   </div>
   <% if (pagination.pageCount > 1 && pagination.pageSize !== 'all') { %>
@@ -267,6 +269,12 @@ const assignmentDisplayValue = detail => {
       });
       const target = form.querySelector('[data-role="assignment-details"]');
       if (target) target.value = JSON.stringify(details);
+    });
+  });
+
+  document.getElementById('scrollAnswerActions')?.addEventListener('click', () => {
+    document.querySelectorAll('.answer-items-table-wrap').forEach(wrapper => {
+      wrapper.scrollTo({ left: wrapper.scrollWidth, behavior: 'smooth' });
     });
   });
 
