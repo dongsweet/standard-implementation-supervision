@@ -7,6 +7,11 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '../app/view');
 
+test('passes project management capability to the project overview template', () => {
+  const controller = fs.readFileSync(path.join(__dirname, '../app/controller/project.js'), 'utf8');
+  assert.match(controller, /canManageProject: canManageProject\(this\.ctx\.state\.roles \|\| \[\], currentProject\.id\)/);
+});
+
 test('keeps the compact answer table inside the viewport without horizontal navigation', () => {
   const view = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
   assert.match(view, /\.answer-page-shell, \.answer-page-shell > \.card, \.answer-items-table-wrap \{ min-width: 0; max-width: 100%; \}/);

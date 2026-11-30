@@ -33,6 +33,7 @@ class ProjectController extends Controller {
       title: '项目总览',
       ...detail,
       versionsInProject: detail.versions,
+      canManageProject: canManageProject(this.ctx.state.roles || [], currentProject.id),
       csrf: this.ctx.csrf,
       isOverview: true,
     });
