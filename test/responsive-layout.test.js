@@ -29,6 +29,12 @@ test('keeps PDF review actions on one desktop row with readable button widths', 
   assert.equal((view.match(/class="col-12 col-xl-5 d-flex justify-content-end gap-2"/g) || []).length, 0);
 });
 
+test('removes joint-review entry buttons from the chapter answer overview', () => {
+  const view = fs.readFileSync(path.join(root, 'projects/answer-overview.ejs'), 'utf8');
+  assert.doesNotMatch(view, />标准联合核对</);
+  assert.doesNotMatch(view, />联合核对</);
+});
+
 test('keeps the compact answer table inside the viewport without horizontal navigation', () => {
   const view = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
   assert.match(view, /\.answer-page-shell, \.answer-page-shell > \.card, \.answer-items-table-wrap \{ min-width: 0; max-width: 100%; \}/);

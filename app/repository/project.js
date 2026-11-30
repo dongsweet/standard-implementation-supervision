@@ -894,13 +894,18 @@ class ProjectRepository {
     const result = await this.pool.query(`
       SELECT psi.standard_number_snapshot, psi.item_code_snapshot,
              psi.chapter_code_snapshot, si.chapter_id,
+             psi.response_requirement_snapshot AS response_requirement,
              s.code AS standard_code, s.name AS standard_name, sv.version AS standard_version
       FROM project_standard_items psi
       JOIN standard_items si ON si.id = psi.standard_item_id
       JOIN standard_versions sv ON sv.id = si.standard_version_id
       JOIN standards s ON s.id = sv.standard_id
+      JOIN standard_chapters sc ON sc.id = si.chapter_id
       WHERE psi.project_id = $1
-      ORDER BY s.name, s.code, sv.version, psi.chapter_code_snapshot, psi.standard_number_snapshot`,
+        AND psi.response_requirement_snapshot = 'required'
+      ORDER BY s.name, s.code, sv.version,
+        COALESCE(sc.sort_order, 0), sc.code,
+        psi.standard_number_snapshot`,
     [ projectId ]);
     return result.rows;
   }

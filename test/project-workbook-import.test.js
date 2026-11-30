@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseProjectRows, parseAnswerWorkbookRows, parseStatus, splitEvidence } = require('../app/lib/projectWorkbookImport');
+const { parseProjectRows, parseAnswerWorkbookRows, parseApplicability, parseAnswerStatus, parseStatus, splitEvidence } = require('../app/lib/projectWorkbookImport');
 const { ProjectWorkbookImportRepository } = require('../app/repository/projectWorkbookImport');
 const { parseSubmittedAssignmentText } = require('../app/lib/answerAssignment');
 let ExcelJS;
@@ -38,6 +38,7 @@ test('generates blank answer sheets grouped by readable standard name', { skip: 
   ]);
   assert.equal(summary.getCell('A3').value, '31168-2023-06042');
   assert.equal(summary.getCell('B3').value, '6.8.2 b)');
+  assert.match(workbook.getWorksheet('填写说明').getCell('B12').value, /不会清空项目中的现有值/);
   assert.deepEqual(
     [ 3, 4, 5, 6, 7, 8, 9 ].map(column => summary.getRow(3).getCell(column).value || ''),
     [ '', '', '', '', '', '', '' ]
@@ -46,6 +47,24 @@ test('generates blank answer sheets grouped by readable standard name', { skip: 
   const otherSummary = workbook.getWorksheet('其他安全规范');
   assert.equal(otherSummary.getCell('A3').value, 'OTHER-2026-001');
   assert.equal(otherSummary.getCell('B3').value, '1.1');
+});
+
+test('answer template omits items marked not required', { skip: !ExcelJS }, async () => {
+  const buffer = await buildProjectAnswerWorkbook({ rows: [
+    {
+      standardNumber: 'STD-1-001', clauseNumber: '1.1', response_requirement: 'required',
+      standard_code: 'STD', standard_name: '标准甲', standard_version: '2026',
+    },
+    {
+      standardNumber: 'STD-1-002', clauseNumber: '1.2', response_requirement: 'not_required',
+      standard_code: 'STD', standard_name: '标准甲', standard_version: '2026',
+    },
+  ] });
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer);
+  const sheet = workbook.getWorksheet('标准甲');
+  assert.equal(sheet.getCell('A3').value, 'STD-1-001');
+  assert.equal(sheet.rowCount, 3);
 });
 
 test('parses human-readable response text into structured selection and assignment details', () => {
@@ -106,6 +125,13 @@ test('reads the current answer headers', () => {
   assert.equal(result.rows[0].providerAssignment, '应答赋值A');
   assert.equal(result.rows[0].complianceDescription, '制度符合性描述A');
   assert.equal(Object.hasOwn(result.rows[0], 'expectedEvidence'), false);
+});
+
+test('leaves blank partial-import status fields unset instead of resetting them', () => {
+  assert.equal(parseApplicability(''), null);
+  assert.equal(parseAnswerStatus(''), null);
+  assert.equal(parseApplicability('未标记'), 'unspecified');
+  assert.equal(parseAnswerStatus('未标记'), 'unassessed');
 });
 
 test('normalizes simple status and skips default empty evidence', () => {
@@ -356,10 +382,13 @@ test('writes assignment details, implementation requirements, and real evidence 
   assert.equal(JSON.parse(answerWrite.values[4])[0].selected, true);
   assert.equal(answerWrite.values[5], '制定统一要求。');
   assert.equal(answerWrite.values[6], '《采购管理规范》');
-  assert.equal(answerWrite.values[7], 'unspecified');
-  assert.equal(answerWrite.values[8], 'unassessed');
-  assert.equal(answerWrite.values[12], true);
+  assert.equal(answerWrite.values[7], null);
+  assert.equal(answerWrite.values[8], null);
+  assert.equal(answerWrite.values[12], false);
   assert.doesNotMatch(answerWrite.statement, /expected_evidence/);
+  assert.match(answerWrite.statement, /is_key = CASE WHEN \$13 THEN EXCLUDED\.is_key ELSE project_standard_answers\.is_key END/);
+  assert.match(answerWrite.statement, /applicability = COALESCE\(EXCLUDED\.applicability, project_standard_answers\.applicability\)/);
+  assert.match(answerWrite.statement, /status = COALESCE\(EXCLUDED\.status, project_standard_answers\.status\)/);
   assert.equal(result.matchedCount, 1);
   assert.equal(result.evidenceCount, 1);
   assert.equal(result.cloudAnswerCount, 0);

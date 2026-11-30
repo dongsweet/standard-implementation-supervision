@@ -401,13 +401,13 @@ class ProjectWorkbookImportRepository {
       for (const row of matches) {
         const hasGlobalData = row.sourceKind === 'answer'
           ? Boolean(row.assignmentText || (row.assignmentDetails && row.assignmentDetails.length) || row.complianceDescription
-            || row.actualEvidence || row.answerNotes || row.isKey !== null
-            || row.applicability !== 'unspecified' || row.answerStatus !== 'unassessed'
+            || row.actualEvidence || row.answerNotes || (row.isKey !== null && row.isKey !== undefined)
+            || row.applicability != null || row.answerStatus != null
             || row.pendingEvidence || row.problem || row.responsible)
           : Boolean(row.level || (row.isKey !== null && row.isKey !== undefined) || row.providerAssignment
           || row.assignmentText || (row.assignmentDetails && row.assignmentDetails.length) || row.complianceDescription
-          || row.actualEvidence || row.answerNotes || row.applicability !== 'unspecified'
-          || row.answerStatus !== 'unassessed' || row.pendingEvidence || row.problem || row.responsible);
+          || row.actualEvidence || row.answerNotes || row.applicability != null
+          || row.answerStatus != null || row.pendingEvidence || row.problem || row.responsible);
         if (hasGlobalData) {
           const globalAnswer = await client.query(`
             INSERT INTO project_standard_answers
@@ -417,13 +417,13 @@ class ProjectWorkbookImportRepository {
             VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12)
             ON CONFLICT (project_id, standard_item_id) WHERE cloud_center_id IS NULL
             DO UPDATE SET
-              is_key = CASE WHEN $13 THEN project_standard_answers.is_key ELSE EXCLUDED.is_key END,
+              is_key = CASE WHEN $13 THEN EXCLUDED.is_key ELSE project_standard_answers.is_key END,
               clause_assignment = COALESCE(EXCLUDED.clause_assignment, project_standard_answers.clause_assignment),
               assignment_details = CASE WHEN jsonb_array_length(EXCLUDED.assignment_details) > 0 THEN EXCLUDED.assignment_details ELSE project_standard_answers.assignment_details END,
               compliance_description = COALESCE(EXCLUDED.compliance_description, project_standard_answers.compliance_description),
               actual_evidence = COALESCE(EXCLUDED.actual_evidence, project_standard_answers.actual_evidence),
-              applicability = EXCLUDED.applicability,
-              status = EXCLUDED.status,
+              applicability = COALESCE(EXCLUDED.applicability, project_standard_answers.applicability),
+              status = COALESCE(EXCLUDED.status, project_standard_answers.status),
               answer_notes = COALESCE(EXCLUDED.answer_notes, project_standard_answers.answer_notes),
               pending_evidence = COALESCE(EXCLUDED.pending_evidence, project_standard_answers.pending_evidence),
               responsible_text = COALESCE(EXCLUDED.responsible_text, project_standard_answers.responsible_text),
@@ -431,9 +431,9 @@ class ProjectWorkbookImportRepository {
             RETURNING id`, [
             projectId, row.standardItemId, Boolean(row.isKey), row.providerAssignment || row.assignmentText || null,
             JSON.stringify(row.assignmentDetails || []), row.complianceDescription || null,
-            row.actualEvidence || null, row.applicability || 'unspecified', row.answerStatus || 'unassessed',
+            row.actualEvidence || null, row.applicability ?? null, row.answerStatus ?? null,
             row.answerNotes || null, row.pendingEvidence || null, row.responsible || null,
-            row.sourceKind === 'answer',
+            row.isKey !== null && row.isKey !== undefined,
           ]);
           answerCount += 1;
           await addEvidence(globalAnswer.rows[0].id, row.actualEvidence || row.pendingEvidence, { scope: row.actualEvidence ? 'actual' : 'pending' });

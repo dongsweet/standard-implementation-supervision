@@ -58,13 +58,14 @@ function addInstructionSheet(workbook) {
     [ '工作表', '说明' ],
     [ '标准工作表', '每个标准单独一个工作表，工作表名称就是可读的标准名称。' ],
     [ '条款号', '已按当前项目标准快照预填，用于定位条款，请勿修改。' ],
+    [ '部分导入', '只填写本次需要修改的单元格即可；留空字段保持项目中的现有值。' ],
     [ '空白应答', '模板不导出项目中的现有应答；所有应答相关列均为空白。' ],
     [ '应答赋值', '直接填写人可阅读的最终应答，不需要填写占位符 ID、父子关系或内部映射。' ],
     [ '赋值示例', '单选题可填写“选择：选项名称”；赋值题可填写“提示名称：赋值内容”，多项时每行一项。' ],
-    [ '适用性标记', '可填：未标记、适用、不适用。留空按“未标记”处理。' ],
-    [ '符合性标记', '可填：未标记、符合、部分符合、不符合。留空按“未标记”处理。' ],
-    [ '是否重点项', '可填：是、否。留空按“否”处理。' ],
-    [ '空白行', '未填写任何应答字段的条款不会导入。' ],
+    [ '适用性标记', '可填：未标记、适用、不适用。留空保持现有值；填写“未标记”才会清空。' ],
+    [ '符合性标记', '可填：未标记、符合、部分符合、不符合。留空保持现有值；填写“未标记”才会清空。' ],
+    [ '是否重点项', '可填：是、否。留空保持现有值。' ],
+    [ '空白行', '未填写任何应答字段的条款会被忽略，不会清空项目中的现有值。' ],
     [ '标准化编号', '按当前项目预填，用于精确匹配标准项，请勿删除或修改。' ],
   ];
   rows.forEach((values, index) => {
@@ -165,6 +166,7 @@ async function buildProjectAnswerWorkbook({ rows = [] } = {}) {
   addInstructionSheet(workbook);
   const grouped = new Map();
   for (const row of rows) {
+    if (row.response_requirement_snapshot === 'not_required' || row.response_requirement === 'not_required') continue;
     const key = standardKey(row);
     if (!grouped.has(key)) grouped.set(key, []);
     grouped.get(key).push(row);

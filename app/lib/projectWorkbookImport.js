@@ -88,7 +88,8 @@ function parseStatus(value) {
 
 function parseApplicability(value) {
   const text = cellText(value).trim();
-  if (!text || /未标记|未评估/.test(text)) return 'unspecified';
+  if (!text) return null;
+  if (/未标记|未评估/.test(text)) return 'unspecified';
   if (/不适用|不涉及/.test(text)) return 'not_applicable';
   if (/适用/.test(text)) return 'applicable';
   return 'unspecified';
@@ -96,7 +97,7 @@ function parseApplicability(value) {
 
 function parseAnswerStatus(value) {
   const parsed = parseStatus(value);
-  return parsed?.status || 'unassessed';
+  return parsed ? parsed.status || 'unassessed' : null;
 }
 
 function parseBooleanFlag(value) {
@@ -386,8 +387,8 @@ function parseAnswerWorkbookRows(sheets) {
         assignmentDetails: [],
         complianceDescription: '',
         actualEvidence: '',
-        applicability: 'unspecified',
-        answerStatus: 'unassessed',
+        applicability: null,
+        answerStatus: null,
         answerNotes: '',
         isKey: null,
         pendingEvidence: '',
@@ -427,8 +428,8 @@ function parseAnswerWorkbookRows(sheets) {
       row.assignmentText = row.assignmentText || answerField(source[map.assignment], { hasProjectSequence });
       row.complianceDescription = row.complianceDescription || answerField(source[map.complianceDescription], { hasProjectSequence });
       row.actualEvidence = row.actualEvidence || answerField(source[map.actualEvidence], { hasProjectSequence });
-      row.applicability = parseApplicability(source[map.applicability]);
-      row.answerStatus = parseAnswerStatus(source[map.answerStatus]);
+      row.applicability = parseApplicability(source[map.applicability]) ?? row.applicability;
+      row.answerStatus = parseAnswerStatus(source[map.answerStatus]) ?? row.answerStatus;
       row.answerNotes = answerField(source[map.answerNotes], { hasProjectSequence });
       row.isKey = parseBooleanFlag(source[map.isKey]);
     }
@@ -531,8 +532,8 @@ function parseAnswerWorkbookRows(sheets) {
   }
 
   const rows = [ ...byNumber.values() ].filter(row => row.assignmentText || row.complianceDescription
-    || row.actualEvidence || row.answerNotes || row.isKey !== null || row.applicability !== 'unspecified'
-    || row.answerStatus !== 'unassessed' || row.assignmentDetails.length || row.projectSequence || row.content || row.explanation);
+    || row.actualEvidence || row.answerNotes || row.isKey !== null || row.applicability !== null
+    || row.answerStatus !== null || row.assignmentDetails.length || row.projectSequence || row.content || row.explanation);
   if (!rows.length) throw importError('未找到可导入的规范满足数据；请确认文件包含“标准化编号”列');
   const assignmentDetailCount = rows.reduce((sum, row) => sum + row.assignmentDetails.length, 0);
   const assignmentReviewCount = rows.reduce((sum, row) => sum + row.assignmentDetails.filter(item => item.reviewRequired).length, 0);
@@ -706,6 +707,8 @@ module.exports = {
   parseProjectRows,
   parseAnswerWorkbookRows,
   parseProjectWorkbookFile,
+  parseApplicability,
+  parseAnswerStatus,
   parseStatus,
   normalizeKey,
   splitEvidence,

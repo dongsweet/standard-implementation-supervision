@@ -266,3 +266,19 @@ test('filters, sorts, and paginates project standard answers', async () => {
   assert.match(dataQuery.statement, /ANY\(\$6::text\[\]\)/);
   assert.equal(result.filters.applicability, 'not_applicable');
 });
+
+test('answer template rows exclude not-required items and follow chapter sort order', async () => {
+  let query = null;
+  const repository = new ProjectRepository({
+    async query(sql, values) {
+      query = { sql: sql.replace(/\s+/g, ' ').trim(), values };
+      return { rowCount: 1, rows: [ { standard_number_snapshot: 'STD-1-001' } ] };
+    },
+  });
+  const rows = await repository.listAnswerTemplateRows('project-1');
+  assert.equal(rows.length, 1);
+  assert.match(query.sql, /psi\.response_requirement_snapshot = 'required'/);
+  assert.match(query.sql, /ORDER BY s\.name, s\.code, sv\.version, COALESCE\(sc\.sort_order, 0\), sc\.code, psi\.standard_number_snapshot/);
+  assert.doesNotMatch(query.sql, /chapter_code_snapshot, psi\.standard_number_snapshot/);
+  assert.deepEqual(query.values, [ 'project-1' ]);
+});
