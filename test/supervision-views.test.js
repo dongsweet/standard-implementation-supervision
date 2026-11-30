@@ -369,6 +369,13 @@ test('marks definition field differences and expands hidden differences', { skip
   assert.match(html, /\.definition-diff-fragment \{ color: #b42318 !important; background: #fff1f0;/);
 });
 
+test('keeps the response requirement adjustment control compact', () => {
+  const html = fs.readFileSync(path.join(viewRoot, 'projects/answer-standard.ejs'), 'utf8');
+  assert.match(html, /aria-label="调整为需要应答" title="调整为需要应答">需要？<\/button>/);
+  assert.match(html, /class="btn btn-link btn-sm p-0 text-nowrap"/);
+  assert.doesNotMatch(html, />调整为需要应答<\/button>/);
+});
+
 test('previews field-level project snapshot changes before syncing', () => {
   const html = fs.readFileSync(path.join(viewRoot, 'projects/manage.ejs'), 'utf8');
   assert.match(html, /openSnapshotSyncPreview\(this\)/);
