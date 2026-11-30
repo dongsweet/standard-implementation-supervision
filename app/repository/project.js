@@ -107,7 +107,7 @@ class ProjectRepository {
       SELECT id, standard_item_id, cloud_center_id, applicability,
              status, actual_evidence, answer_notes, owner_user_id,
              is_key, clause_assignment, assignment_details,
-             compliance_description, expected_evidence, pending_evidence, responsible_text, updated_at
+             compliance_description, pending_evidence, responsible_text, updated_at
       FROM project_standard_answers WHERE project_id = $1`, [ sourceProjectId ]);
     const answerMap = new Map();
     for (const answer of answers.rows) {
@@ -116,14 +116,14 @@ class ProjectRepository {
           (project_id, standard_item_id, cloud_center_id, applicability,
            status, actual_evidence, answer_notes, owner_user_id,
            is_key, clause_assignment, assignment_details,
-           compliance_description, expected_evidence, pending_evidence, responsible_text, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14, $15, $16)
+           compliance_description, pending_evidence, responsible_text, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14, $15)
         ON CONFLICT DO NOTHING RETURNING id`,
       [ targetProjectId, answer.standard_item_id, answer.cloud_center_id, answer.applicability,
         answer.status, answer.actual_evidence,
         answer.answer_notes, answer.owner_user_id,
         answer.is_key, answer.clause_assignment, JSON.stringify(answer.assignment_details || []),
-        answer.compliance_description, answer.expected_evidence, answer.pending_evidence, answer.responsible_text,
+        answer.compliance_description, answer.pending_evidence, answer.responsible_text,
         answer.updated_at ]);
       if (inserted.rowCount) answerMap.set(answer.id, inserted.rows[0].id);
     }
@@ -370,7 +370,6 @@ class ProjectRepository {
              COALESCE(psa.clause_assignment, '') AS clause_assignment,
              COALESCE(psa.assignment_details, '[]'::jsonb) AS assignment_details,
              COALESCE(psa.compliance_description, '') AS compliance_description,
-             COALESCE(psa.expected_evidence, '') AS expected_evidence,
              COALESCE(psa.pending_evidence, '') AS pending_evidence,
              COALESCE(psa.responsible_text, '') AS responsible_text,
              COALESCE(psa.applicability, 'unspecified') AS applicability,
@@ -915,19 +914,18 @@ class ProjectRepository {
     return result.rows[0] || null;
   }
 
-  async saveAnswer({ projectId, standardItemId, isKey, clauseAssignment, assignmentDetails, complianceDescription, expectedEvidence, applicability, status, actualEvidence, answerNotes, ownerUserId }) {
+  async saveAnswer({ projectId, standardItemId, isKey, clauseAssignment, assignmentDetails, complianceDescription, applicability, status, actualEvidence, answerNotes, ownerUserId }) {
     const result = await this.pool.query(`
       INSERT INTO project_standard_answers
         (project_id, standard_item_id, is_key, clause_assignment, assignment_details,
-         compliance_description, expected_evidence, applicability, status, actual_evidence,
+         compliance_description, applicability, status, actual_evidence,
          answer_notes, owner_user_id, updated_at)
-      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, now())
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, now())
       ON CONFLICT (project_id, standard_item_id) WHERE cloud_center_id IS NULL DO UPDATE SET
         is_key = EXCLUDED.is_key,
         clause_assignment = EXCLUDED.clause_assignment,
         assignment_details = EXCLUDED.assignment_details,
         compliance_description = EXCLUDED.compliance_description,
-        expected_evidence = COALESCE(EXCLUDED.expected_evidence, project_standard_answers.expected_evidence),
         applicability = EXCLUDED.applicability,
         status = EXCLUDED.status, actual_evidence = EXCLUDED.actual_evidence,
         answer_notes = EXCLUDED.answer_notes,
@@ -936,7 +934,7 @@ class ProjectRepository {
       RETURNING *`, [
       projectId, standardItemId, isKey === true,
       clauseAssignment || null, JSON.stringify(assignmentDetails || []),
-      complianceDescription || null, expectedEvidence || null,
+      complianceDescription || null,
       applicability, status, actualEvidence || null,
       answerNotes || null, ownerUserId || null,
     ]);

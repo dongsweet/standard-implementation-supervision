@@ -215,9 +215,6 @@ class ProjectService extends Service {
       clauseAssignment,
       assignmentDetails: form.hasStructuredControls ? normalized.details : assignmentDetails,
       complianceDescription: String(payload.complianceDescription || '').trim() || null,
-      expectedEvidence: Object.prototype.hasOwnProperty.call(payload, 'expectedEvidence')
-        ? String(payload.expectedEvidence || '').trim() || null
-        : undefined,
       applicability,
       status,
       actualEvidence: String(payload.actualEvidence || '').trim() || null,

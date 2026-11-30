@@ -64,7 +64,7 @@ test('keeps the shared answer editor compact with a fixed footer and wider descr
   assert.equal((markerRow.match(/class="col-md-4"/g) || []).length, 3);
   assert.match(view, /<div class="col-md-8">[\s\S]*name="complianceDescription" rows="7"/);
   assert.match(view, /<div class="col-md-4">[\s\S]*name="actualEvidence" rows="7"/);
-  assert.doesNotMatch(view, /name="expectedEvidence"/);
+  assert.doesNotMatch(view, /expectedEvidence|所需证据/);
   assert.match(view, /\.answer-editor-modal \.answer-editor-description \{ min-height:9rem; \}/);
   assert.match(view, /\.answer-editor-modal \.answer-editor-summary \{[\s\S]*font-size:\.78rem/);
 });

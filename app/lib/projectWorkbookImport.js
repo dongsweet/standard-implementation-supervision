@@ -67,7 +67,6 @@ function findHeader(rows) {
     isKey: findColumn(rows, [ '是否为重点项' ]),
     providerAssignment: findColumn(rows, [ '应答赋值' ]),
     complianceDescription: findColumn(rows, [ '制度符合性描述' ]),
-    expectedEvidence: findColumn(rows, [ '所需证据' ]),
     pendingEvidence: findColumn(rows, [ '待提供证据' ]),
     problem: findColumn(rows, [ '问题列' ]),
     responsible: findColumn(rows, [ '负责人' ]),
@@ -386,7 +385,6 @@ function parseAnswerWorkbookRows(sheets) {
         assignmentText: '',
         assignmentDetails: [],
         complianceDescription: '',
-        expectedEvidence: '',
         actualEvidence: '',
         applicability: 'unspecified',
         answerStatus: 'unassessed',
@@ -411,7 +409,6 @@ function parseAnswerWorkbookRows(sheets) {
       projectSequence: findAnswerColumn(headers, [ '项目表序号(A列)', '项目表序号' ]),
       assignment: findAnswerColumn(headers, [ '应答赋值' ]),
       complianceDescription: findAnswerColumn(headers, [ '制度符合性描述' ]),
-      expectedEvidence: findAnswerColumn(headers, [ '所需证据' ]),
       actualEvidence: findAnswerColumn(headers, [ '实际证据' ]),
       applicability: findAnswerColumn(headers, [ '适用性标记' ]),
       answerStatus: findAnswerColumn(headers, [ '符合性标记' ]),
@@ -429,7 +426,6 @@ function parseAnswerWorkbookRows(sheets) {
       row.projectSequence = row.projectSequence || projectSequence;
       row.assignmentText = row.assignmentText || answerField(source[map.assignment], { hasProjectSequence });
       row.complianceDescription = row.complianceDescription || answerField(source[map.complianceDescription], { hasProjectSequence });
-      row.expectedEvidence = row.expectedEvidence || answerField(source[map.expectedEvidence], { hasProjectSequence });
       row.actualEvidence = row.actualEvidence || answerField(source[map.actualEvidence], { hasProjectSequence });
       row.applicability = parseApplicability(source[map.applicability]);
       row.answerStatus = parseAnswerStatus(source[map.answerStatus]);
@@ -464,7 +460,6 @@ function parseAnswerWorkbookRows(sheets) {
       currentAssignment: findAnswerColumn(headers, [ '当前赋值' ]),
       label: findAnswerColumn(headers, [ '需赋值项或选择项', '占位符提示' ]),
       complianceDescription: findAnswerColumn(headers, [ '制度符合性描述' ]),
-      expectedEvidence: findAnswerColumn(headers, [ '所需证据' ]),
       actualEvidence: findAnswerColumn(headers, [ '实际证据' ]),
       review: findAnswerColumn(headers, [ '需要复核' ]),
       reviewReason: findAnswerColumn(headers, [ '复核原因' ]),
@@ -489,7 +484,6 @@ function parseAnswerWorkbookRows(sheets) {
       row.explanation = row.explanation || answerField(source[map.explanation], { hasProjectSequence });
       row.content = row.content || answerField(source[map.content], { hasProjectSequence });
       row.complianceDescription = row.complianceDescription || answerField(source[map.complianceDescription], { hasProjectSequence });
-      row.expectedEvidence = row.expectedEvidence || answerField(source[map.expectedEvidence], { hasProjectSequence });
       row.actualEvidence = row.actualEvidence || answerField(source[map.actualEvidence], { hasProjectSequence });
       const detail = {
         type: answerField(source[map.extractionType], { hasProjectSequence }),
@@ -536,7 +530,7 @@ function parseAnswerWorkbookRows(sheets) {
     }
   }
 
-  const rows = [ ...byNumber.values() ].filter(row => row.assignmentText || row.complianceDescription || row.expectedEvidence
+  const rows = [ ...byNumber.values() ].filter(row => row.assignmentText || row.complianceDescription
     || row.actualEvidence || row.answerNotes || row.isKey !== null || row.applicability !== 'unspecified'
     || row.answerStatus !== 'unassessed' || row.assignmentDetails.length || row.projectSequence || row.content || row.explanation);
   if (!rows.length) throw importError('未找到可导入的规范满足数据；请确认文件包含“标准化编号”列');
@@ -658,7 +652,6 @@ function parseProjectRows(sheets) {
         isKey: isKeyText ? /是|重点|重要|yes|true/i.test(isKeyText) : null,
         providerAssignment: value(map.providerAssignment),
         complianceDescription: value(map.complianceDescription),
-        expectedEvidence: value(map.expectedEvidence),
         pendingEvidence: value(map.pendingEvidence),
         problem: value(map.problem),
         responsible: value(map.responsible),

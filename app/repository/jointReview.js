@@ -75,7 +75,6 @@ class JointReviewRepository {
                COALESCE(psa.applicability, 'unspecified') AS applicability,
                COALESCE(psa.status, 'unassessed') AS answer_status,
                COALESCE(psa.compliance_description, '') AS compliance_description,
-               COALESCE(psa.expected_evidence, '') AS expected_evidence,
                COALESCE(psa.actual_evidence, '') AS actual_evidence,
                COALESCE(psa.pending_evidence, '') AS pending_evidence,
                COALESCE(psa.answer_notes, '') AS answer_notes,
@@ -114,7 +113,7 @@ class JointReviewRepository {
                  psi.chapter_code_snapshot, psi.heading_path_snapshot, psi.response_requirement_snapshot,
                  psa.is_key, psa.clause_assignment,
                  psa.assignment_details, psa.applicability, psa.status, psa.compliance_description,
-                 psa.expected_evidence, psa.actual_evidence, psa.pending_evidence, psa.answer_notes,
+                 psa.actual_evidence, psa.pending_evidence, psa.answer_notes,
                  review_note.note, review_note.updated_at, review_user.display_name
         ORDER BY psi.standard_number_snapshot`, dataParams);
     }

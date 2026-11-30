@@ -401,27 +401,26 @@ class ProjectWorkbookImportRepository {
       for (const row of matches) {
         const hasGlobalData = row.sourceKind === 'answer'
           ? Boolean(row.assignmentText || (row.assignmentDetails && row.assignmentDetails.length) || row.complianceDescription
-            || row.expectedEvidence || row.actualEvidence || row.answerNotes || row.isKey !== null
+            || row.actualEvidence || row.answerNotes || row.isKey !== null
             || row.applicability !== 'unspecified' || row.answerStatus !== 'unassessed'
             || row.pendingEvidence || row.problem || row.responsible)
           : Boolean(row.level || (row.isKey !== null && row.isKey !== undefined) || row.providerAssignment
           || row.assignmentText || (row.assignmentDetails && row.assignmentDetails.length) || row.complianceDescription
-          || row.expectedEvidence || row.actualEvidence || row.answerNotes || row.applicability !== 'unspecified'
+          || row.actualEvidence || row.answerNotes || row.applicability !== 'unspecified'
           || row.answerStatus !== 'unassessed' || row.pendingEvidence || row.problem || row.responsible);
         if (hasGlobalData) {
           const globalAnswer = await client.query(`
             INSERT INTO project_standard_answers
               (project_id, standard_item_id, is_key, clause_assignment,
-               assignment_details, compliance_description, expected_evidence, actual_evidence,
+               assignment_details, compliance_description, actual_evidence,
                applicability, status, answer_notes, pending_evidence, responsible_text)
-            VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13)
+            VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12)
             ON CONFLICT (project_id, standard_item_id) WHERE cloud_center_id IS NULL
             DO UPDATE SET
-              is_key = CASE WHEN $14 THEN project_standard_answers.is_key ELSE EXCLUDED.is_key END,
+              is_key = CASE WHEN $13 THEN project_standard_answers.is_key ELSE EXCLUDED.is_key END,
               clause_assignment = COALESCE(EXCLUDED.clause_assignment, project_standard_answers.clause_assignment),
               assignment_details = CASE WHEN jsonb_array_length(EXCLUDED.assignment_details) > 0 THEN EXCLUDED.assignment_details ELSE project_standard_answers.assignment_details END,
               compliance_description = COALESCE(EXCLUDED.compliance_description, project_standard_answers.compliance_description),
-              expected_evidence = COALESCE(EXCLUDED.expected_evidence, project_standard_answers.expected_evidence),
               actual_evidence = COALESCE(EXCLUDED.actual_evidence, project_standard_answers.actual_evidence),
               applicability = EXCLUDED.applicability,
               status = EXCLUDED.status,
@@ -431,7 +430,7 @@ class ProjectWorkbookImportRepository {
               updated_at = now()
             RETURNING id`, [
             projectId, row.standardItemId, Boolean(row.isKey), row.providerAssignment || row.assignmentText || null,
-            JSON.stringify(row.assignmentDetails || []), row.complianceDescription || null, row.expectedEvidence || null,
+            JSON.stringify(row.assignmentDetails || []), row.complianceDescription || null,
             row.actualEvidence || null, row.applicability || 'unspecified', row.answerStatus || 'unassessed',
             row.answerNotes || null, row.pendingEvidence || null, row.responsible || null,
             row.sourceKind === 'answer',

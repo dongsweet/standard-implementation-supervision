@@ -105,7 +105,7 @@ test('reads the current answer headers', () => {
   } ]);
   assert.equal(result.rows[0].providerAssignment, '应答赋值A');
   assert.equal(result.rows[0].complianceDescription, '制度符合性描述A');
-  assert.equal(result.rows[0].expectedEvidence, '所需证据A');
+  assert.equal(Object.hasOwn(result.rows[0], 'expectedEvidence'), false);
 });
 
 test('normalizes simple status and skips default empty evidence', () => {
@@ -137,6 +137,7 @@ test('parses the standard answer workbook and keeps assignment details per place
   assert.equal(result.importMode, 'answer');
   assert.equal(result.rows.length, 2);
   assert.equal(result.assignmentDetailCount, 2);
+  assert.equal(Object.hasOwn(result.rows[0], 'expectedEvidence'), false);
   assert.equal(result.rows.find(row => row.standardNumber === '31168-2023-06033').assignmentDetails[0].value, '采购合同\n安全协议');
   assert.equal(result.rows.find(row => row.standardNumber === '31168-2023-08037').assignmentDetails[0].reviewRequired, false);
 });
@@ -269,7 +270,7 @@ test('does not import an assignment value when the matched standard item has no 
   const repository = new ProjectWorkbookImportRepository({ query: async () => ({ rows: [] }) });
   repository.getJob = async () => ({ payload: { importMode: 'answer', rows: [ {
     sourceKind: 'answer', sourceSheet: 'Sheet1', sourceRow: 120, standardNumber: '31168-2023-12055',
-    assignmentText: '赋值：每日', assignmentDetails: [], complianceDescription: '制度要求', expectedEvidence: '制度文件',
+    assignmentText: '赋值：每日', assignmentDetails: [], complianceDescription: '制度要求',
   } ] } });
   repository.listProjectCloudCenters = async () => [];
   repository.listProjectStandardItems = async () => [ {
@@ -311,7 +312,7 @@ test('writes assignment details, implementation requirements, and real evidence 
     sourceKind: 'answer', standardNumber: '31168-2023-06033', clauseNumber: '6.3.1 a)',
     assignmentText: '云服务商定义的安全要求：采购合同',
     assignmentDetails: [ { type: 'assignment', label: '云服务商定义的安全要求', placeholder: '[赋值：云服务商定义的安全要求]', placeholderId: '31168-2023-06033#1', parentSelectionId: null, selected: true, value: '采购合同', reviewRequired: false } ],
-    complianceDescription: '制定统一要求。', expectedEvidence: '', actualEvidence: '《采购管理规范》',
+    complianceDescription: '制定统一要求。', actualEvidence: '《采购管理规范》',
     cloudCenters: {}, supervision: [],
   } ] };
   const client = {
@@ -354,10 +355,11 @@ test('writes assignment details, implementation requirements, and real evidence 
   assert.equal(JSON.parse(answerWrite.values[4])[0].placeholderId, '31168-2023-06033#1');
   assert.equal(JSON.parse(answerWrite.values[4])[0].selected, true);
   assert.equal(answerWrite.values[5], '制定统一要求。');
-  assert.equal(answerWrite.values[7], '《采购管理规范》');
-  assert.equal(answerWrite.values[8], 'unspecified');
-  assert.equal(answerWrite.values[9], 'unassessed');
-  assert.equal(answerWrite.values[13], true);
+  assert.equal(answerWrite.values[6], '《采购管理规范》');
+  assert.equal(answerWrite.values[7], 'unspecified');
+  assert.equal(answerWrite.values[8], 'unassessed');
+  assert.equal(answerWrite.values[12], true);
+  assert.doesNotMatch(answerWrite.statement, /expected_evidence/);
   assert.equal(result.matchedCount, 1);
   assert.equal(result.evidenceCount, 1);
   assert.equal(result.cloudAnswerCount, 0);

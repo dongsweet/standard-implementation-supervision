@@ -96,7 +96,7 @@ test('chapter owner answer page exposes editing only for assigned chapters', { s
     item_code_snapshot: '8.1', explanation_snapshot: '', content_snapshot: '内容',
     heading_path_snapshot: [], title_snapshot: '条款', is_key: false,
     clause_assignment: '', assignment_details: [], compliance_description: '',
-    expected_evidence: '', pending_evidence: '', responsible_text: '',
+    pending_evidence: '', responsible_text: '',
     applicability: 'applicable', answer_status: 'unassessed', actual_evidence: '', answer_notes: '',
     assignment_form: { hasStructuredControls: false, controls: [] },
   };
