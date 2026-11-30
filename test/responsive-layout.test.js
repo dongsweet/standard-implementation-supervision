@@ -16,7 +16,8 @@ test('keeps the compact answer table inside the viewport without horizontal navi
   assert.doesNotMatch(view, /id="scrollAnswerActions"/);
   assert.match(view, /<col class="answer-col-identification"><col class="answer-col-content">/);
   assert.match(view, /<th>标准项 \/ 编号<\/th>/);
-  assert.match(view, /\.answer-item-number \{ font-family:var\(--bs-font-monospace\); line-height:1\.35; overflow-wrap:anywhere;/);
+  assert.match(view, /\.answer-item-number \{ display:block; font-family:var\(--bs-font-monospace\); line-height:1\.35; overflow-wrap:anywhere;/);
+  assert.match(view, /\.answer-item-code \{ display:block; margin-top:\.2rem;/);
   assert.match(view, /@media \(max-width: 575\.98px\) \{[\s\S]*\.answer-filter-form \{ grid-template-columns: 1fr; \}/);
   assert.match(view, /<div class="answer-page-shell">/);
   assert.match(view, /class="card-footer answer-chapter-pagination"><div class="answer-filter-footer">/);
