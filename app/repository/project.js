@@ -175,7 +175,7 @@ class ProjectRepository {
                 AND (stale.standard_number_snapshot IS DISTINCT FROM source.standard_number
                   OR stale.item_code_snapshot IS DISTINCT FROM source.item_code
                   OR stale.title_snapshot IS DISTINCT FROM source.title
-                  OR stale.explanation_snapshot IS DISTINCT FROM source.explanation
+                  OR COALESCE(stale.explanation_snapshot, '') IS DISTINCT FROM COALESCE(source.explanation, '')
                   OR stale.content_snapshot IS DISTINCT FROM source.content
                   OR stale.chapter_code_snapshot IS DISTINCT FROM chapter.code
                   OR stale.heading_path_snapshot IS DISTINCT FROM source.heading_path)) AS stale_count
@@ -219,7 +219,7 @@ class ProjectRepository {
                 AND (stale.standard_number_snapshot IS DISTINCT FROM source.standard_number
                   OR stale.item_code_snapshot IS DISTINCT FROM source.item_code
                   OR stale.title_snapshot IS DISTINCT FROM source.title
-                  OR stale.explanation_snapshot IS DISTINCT FROM source.explanation
+                  OR COALESCE(stale.explanation_snapshot, '') IS DISTINCT FROM COALESCE(source.explanation, '')
                   OR stale.content_snapshot IS DISTINCT FROM source.content
                   OR stale.chapter_code_snapshot IS DISTINCT FROM chapter.code
                   OR stale.heading_path_snapshot IS DISTINCT FROM source.heading_path)) AS stale_count
@@ -471,7 +471,7 @@ class ProjectRepository {
           (project_id, standard_item_id, standard_number_snapshot, item_code_snapshot, title_snapshot,
            explanation_snapshot, content_snapshot, chapter_code_snapshot, heading_path_snapshot, snapshotted_at)
         SELECT $1, si.id, si.standard_number, si.item_code, si.title,
-               si.explanation, si.content, sc.code, si.heading_path, now()
+               COALESCE(si.explanation, ''), si.content, sc.code, si.heading_path, now()
         FROM standard_items si
         JOIN standard_chapters sc ON sc.id = si.chapter_id
         WHERE si.standard_version_id = $2
@@ -527,7 +527,7 @@ class ProjectRepository {
           OR psi.standard_number_snapshot IS DISTINCT FROM si.standard_number
           OR psi.item_code_snapshot IS DISTINCT FROM si.item_code
           OR psi.title_snapshot IS DISTINCT FROM si.title
-          OR psi.explanation_snapshot IS DISTINCT FROM si.explanation
+          OR COALESCE(psi.explanation_snapshot, '') IS DISTINCT FROM COALESCE(si.explanation, '')
           OR psi.content_snapshot IS DISTINCT FROM si.content
           OR psi.chapter_code_snapshot IS DISTINCT FROM sc.code
           OR psi.heading_path_snapshot IS DISTINCT FROM si.heading_path
@@ -607,7 +607,7 @@ class ProjectRepository {
                  psi.standard_number_snapshot IS DISTINCT FROM si.standard_number
                  OR psi.item_code_snapshot IS DISTINCT FROM si.item_code
                  OR psi.title_snapshot IS DISTINCT FROM si.title
-                 OR psi.explanation_snapshot IS DISTINCT FROM si.explanation
+                 OR COALESCE(psi.explanation_snapshot, '') IS DISTINCT FROM COALESCE(si.explanation, '')
                  OR psi.content_snapshot IS DISTINCT FROM si.content
                  OR psi.chapter_code_snapshot IS DISTINCT FROM sc.code
                  OR psi.heading_path_snapshot IS DISTINCT FROM si.heading_path
@@ -623,7 +623,7 @@ class ProjectRepository {
           (project_id, standard_item_id, standard_number_snapshot, item_code_snapshot, title_snapshot,
            explanation_snapshot, content_snapshot, chapter_code_snapshot, heading_path_snapshot, snapshotted_at)
         SELECT $1, si.id, si.standard_number, si.item_code, si.title,
-               si.explanation, si.content, sc.code, si.heading_path, now()
+               COALESCE(si.explanation, ''), si.content, sc.code, si.heading_path, now()
         FROM standard_items si
         JOIN standard_chapters sc ON sc.id = si.chapter_id
         WHERE si.standard_version_id = $2
