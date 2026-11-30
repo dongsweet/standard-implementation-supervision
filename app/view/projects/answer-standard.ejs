@@ -40,8 +40,9 @@ const assignmentDisplayValue = detail => {
 %>
 
 <style>
-  .answer-items-table-wrap { overflow-x: auto; }
-  .answer-items-table { min-width: 96rem; table-layout: fixed; }
+  .answer-page-shell, .answer-page-shell > .card, .answer-items-table-wrap { min-width: 0; max-width: 100%; }
+  .answer-items-table-wrap { overflow-x: auto; overscroll-behavior-inline: contain; -webkit-overflow-scrolling: touch; }
+  .answer-items-table { width: max-content; min-width: 96rem; table-layout: fixed; }
   .answer-items-table th, .answer-items-table td { padding: .7rem .8rem; vertical-align: top; }
   .answer-items-table .answer-col-number { width: 9.5%; }
   .answer-items-table .answer-col-code { width: 5%; }
@@ -74,9 +75,16 @@ const assignmentDisplayValue = detail => {
     .answer-filter-form .filter-search { grid-column: 1 / -1; }
     .answer-items-table { min-width: 76rem; }
   }
+  @media (max-width: 575.98px) {
+    .answer-filter-form { grid-template-columns: 1fr; }
+    .answer-filter-form .filter-search { grid-column: auto; }
+    .answer-chapter-pagination { align-items:flex-start !important; }
+    .answer-chapter-pagination nav { width:100%; }
+    .answer-chapter-pagination .pagination { flex-wrap:wrap; }
+  }
 </style>
 
-<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+<div class="answer-page-shell"><div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <span class="text-secondary">当前项目：<strong><%= project.project_name %></strong>　规范：<strong><%= project.standard_code %> · <%= project.standard_name %></strong>　版本：<strong><%= project.version %></strong></span>
   <div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-outline-primary" href="/standard-joint-check/<%= project.standard_version_id %>">标准落实会审</a><% if (canImport) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerImportModal">导入规范满足情况</button><% } %><a class="btn btn-sm btn-outline-secondary" href="/chapter-answers">返回规范总览</a></div>
 </div>
@@ -132,6 +140,7 @@ const assignmentDisplayValue = detail => {
 
 <% if (pagination.pageCount > 1 && pagination.pageSize !== 'all') { %><div class="card mb-3"><div class="card-footer d-flex flex-wrap align-items-center gap-2 answer-chapter-pagination"><span class="small text-secondary">第 <%= pagination.page %> / <%= pagination.pageCount %> 页</span><nav class="ms-auto" aria-label="章节分页"><ul class="pagination pagination-sm"><li class="page-item <%= pagination.page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= pagination.page <= 1 ? '#' : chapterPageUrl(pagination.page - 1) %>">上一页</a></li><% for (let page = 1; page <= pagination.pageCount; page += 1) { %><li class="page-item <%= page === pagination.page ? 'active' : '' %>"><a class="page-link" href="<%= chapterPageUrl(page) %>"><%= page %></a></li><% } %><li class="page-item <%= pagination.page >= pagination.pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= pagination.page >= pagination.pageCount ? '#' : chapterPageUrl(pagination.page + 1) %>">下一页</a></li></ul></nav></div></div><% } %>
 
+</div>
 <% items.filter(item => canEditItemAnswer(item)).forEach(item => { %>
 <div class="modal fade" id="answerModal-<%= item.standard_item_id %>" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
   <form method="post" action="/projects/<%= currentProject.id %>/answers/<%= item.standard_item_id %>" data-answer-form><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= buildUrl({}) %>">

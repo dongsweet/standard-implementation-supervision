@@ -25,7 +25,18 @@ const showSystemSection = Boolean(caps.systemAdmin || caps.auditRead);
     .nav-link.disabled-item:hover { background:transparent; }
     .nav-link.disabled-item .badge { font-size:.6rem; font-weight:500; }
     .app-content-header { padding:1rem 1.5rem .25rem; }
-    .app-content { padding:1rem 1.5rem 1.5rem; }
+    .app-content { min-width:0; padding:1rem 1.5rem 1.5rem; }
+    .app-main, .app-content > .container-fluid { min-width:0; width:100%; }
+    .app-content > .container-fluid > .row, .app-content > .container-fluid > .row > [class*="col-"] { min-width:0; }
+    .sidebar-toggle-button { min-width:2.5rem; min-height:2.25rem; }
+    .sidebar-collapse .brand-text { display:none; }
+    .sidebar-collapse .sidebar-brand { justify-content:center; }
+    .sidebar-collapse .sidebar-menu .nav-link { justify-content:center; }
+    .sidebar-collapse .sidebar-menu .nav-link p,
+    .sidebar-collapse .sidebar-section { display:none; }
+    @media (max-width:1199.98px) {
+      .app-content-header, .app-content { padding-left:1rem; padding-right:1rem; }
+    }
     #standardItemDetailTooltip { position:fixed; z-index:2050; width:min(34rem,calc(100vw - 1.5rem)); max-height:min(24rem,calc(100vh - 1.5rem)); overflow:auto; padding:.75rem .85rem; border:1px solid #cfd6df; border-radius:.4rem; background:#fff; box-shadow:0 .7rem 1.6rem rgba(15,23,42,.2); color:#263238; font-size:.8125rem; line-height:1.55; visibility:hidden; opacity:0; pointer-events:none; }
     #standardItemDetailTooltip.show { visibility:visible; opacity:1; }
     .standard-item-tooltip-number { margin-bottom:.35rem; font-size:.875rem; font-weight:700; color:#0d6efd; overflow-wrap:anywhere; }
@@ -49,7 +60,7 @@ const showSystemSection = Boolean(caps.systemAdmin || caps.auditRead);
     <nav class="app-header navbar navbar-expand bg-body border-bottom">
       <div class="container-fluid">
         <ul class="navbar-nav">
-          <li class="nav-item"><a class="nav-link" data-lte-toggle="sidebar" href="#" role="button" aria-label="展开或收起导航"><span aria-hidden="true">☰</span></a></li>
+          <li class="nav-item"><button type="button" class="nav-link sidebar-toggle-button border-0 bg-transparent" id="sidebarToggleButton" aria-controls="appSidebar" aria-expanded="true" aria-label="展开或收起导航"><span aria-hidden="true">☰</span></button></li>
           <li class="nav-item d-none d-sm-block"><span class="nav-link text-secondary">安全规范落实与持续监管系统</span></li>
         </ul>
         <ul class="navbar-nav ms-auto align-items-center">
@@ -75,7 +86,7 @@ const showSystemSection = Boolean(caps.systemAdmin || caps.auditRead);
       </div>
     </nav>
 
-    <aside class="app-sidebar bg-dark shadow" data-bs-theme="dark">
+    <aside class="app-sidebar bg-dark shadow" id="appSidebar" data-bs-theme="dark">
       <div class="sidebar-brand border-bottom border-secondary border-opacity-25">
         <a href="/" class="brand-link text-decoration-none">
           <span class="sidebar-brand-mark">安</span><span class="brand-text fw-light">安全规范监管</span>
@@ -154,6 +165,30 @@ const showSystemSection = Boolean(caps.systemAdmin || caps.auditRead);
   <script src="/public/vendor/adminlte/js/adminlte.min.js"></script>
   <script>
     (() => {
+      const sidebarToggle = document.getElementById('sidebarToggleButton');
+      const desktopSidebarQuery = window.matchMedia('(min-width: 992px)');
+      const applySidebarState = collapsed => {
+        document.body.classList.toggle('sidebar-collapse', collapsed);
+        sidebarToggle?.setAttribute('aria-expanded', String(!collapsed));
+      };
+      if (desktopSidebarQuery.matches && localStorage.getItem('appSidebarCollapsed') === 'true') {
+        applySidebarState(true);
+      }
+      sidebarToggle?.addEventListener('click', () => {
+        if (desktopSidebarQuery.matches) {
+          const collapsed = !document.body.classList.contains('sidebar-collapse');
+          applySidebarState(collapsed);
+          localStorage.setItem('appSidebarCollapsed', String(collapsed));
+          return;
+        }
+        document.body.classList.toggle('sidebar-open');
+        sidebarToggle.setAttribute('aria-expanded', String(document.body.classList.contains('sidebar-open')));
+      });
+      desktopSidebarQuery.addEventListener?.('change', event => {
+        document.body.classList.remove('sidebar-open');
+        applySidebarState(event.matches && localStorage.getItem('appSidebarCollapsed') === 'true');
+      });
+
       const noticeElement = document.getElementById('appNoticeModal');
       const noticeModal = bootstrap.Modal.getOrCreateInstance(noticeElement);
       const confirmElement = document.getElementById('appConfirmModal');
