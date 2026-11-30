@@ -44,7 +44,8 @@ test('keeps the compact answer table inside the viewport without horizontal navi
   assert.match(view, /include\('\.\/partials\/chapter-filter-pagination'/);
   assert.match(view, /controlMode: 'answer'/);
   assert.match(view, /<div class="answer-page-shell">/);
-  assert.match(view, /id="collapseAnswerGroups" type="button">全部收起/);
+  assert.match(view, /include\('\.\/partials\/chapter-heading-groups'/);
+  assert.match(view, /controlMode: 'answer'/);
 });
 
 test('keeps the shared answer editor compact with a fixed footer and wider description', () => {
@@ -75,17 +76,27 @@ test('shares one answer editor between chapter answers and chapter review', () =
   assert.doesNotMatch(reviewView, /matrixAnswerModal|name="expectedEvidence"/);
 });
 
-test('shares chapter filters and top pagination between answer and review', () => {
+test('shares chapter filters, footer pagination, and heading controls', () => {
   const partial = fs.readFileSync(path.join(root, 'projects/partials/chapter-filter-pagination.ejs'), 'utf8');
+  const headingPartial = fs.readFileSync(path.join(root, 'projects/partials/chapter-heading-groups.ejs'), 'utf8');
   const answerView = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
   const reviewView = fs.readFileSync(path.join(root, 'projects/standard-matrix.ejs'), 'utf8');
   assert.match(partial, /id="answerApplicability" name="applicability"/);
   assert.match(partial, /visiblePages/);
   assert.match(partial, /chapterControlPageUrl/);
+  assert.match(partial, /<%= chapterControlMode %>CollapseGroups/);
+  assert.match(partial, /<%= chapterControlMode %>ExpandGroups/);
+  assert.match(partial, /<div class="card-footer py-2">/);
+  const filterBody = partial.match(/<div class="card-body">([\s\S]*?)<\/div>\s*<div class="card-footer py-2">/)?.[1] || '';
+  assert.match(filterBody, /chapter-filter-panel/);
+  assert.doesNotMatch(filterBody, /<nav aria-label="章节分页">/);
   assert.match(answerView, /controlMode: 'answer'/);
   assert.match(reviewView, /controlMode: 'review'/);
-  assert.match(reviewView, /const chapterPageUrl = page => buildUrl\(\{ chapterPage: page \}\);/);
-  assert.match(partial, /<%= chapterControlMode %>HeadingDepth/);
+  assert.match(reviewView, /class="matrix-item-row" data-heading-path=/);
+  assert.match(headingPartial, /chapter-heading-group-row/);
+  assert.match(headingPartial, /collapseButtonId/);
+  assert.match(headingPartial, /expandButtonId/);
+  assert.doesNotMatch(reviewView, /chapter-pagination-bar bottom/);
 });
 
 test('provides a persistent desktop sidebar collapse control and mobile drawer toggle', () => {

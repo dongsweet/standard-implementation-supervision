@@ -64,10 +64,6 @@ const assignmentDisplayValue = detail => {
   .answer-item-heading-path { display: flex; flex-direction: column; gap: .15rem; color: var(--bs-secondary-color); line-height: 1.35; }
   .answer-item-heading { overflow-wrap: anywhere; }
   .answer-item-title { margin-top: .35rem; font-weight: 600; line-height: 1.45; }
-  .answer-heading-group-row td { padding: .35rem .75rem; background: var(--bs-tertiary-bg); }
-  .answer-heading-toggle { display: flex; align-items: center; gap: .5rem; width: 100%; border: 0; padding: .2rem 0; color: var(--bs-body-color); background: transparent; text-align: left; }
-  .answer-heading-toggle-icon { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 1px solid var(--bs-border-color); border-radius: .25rem; font-weight: 700; }
-  .answer-heading-group-count { margin-left: auto; color: var(--bs-secondary-color); font-size: .82rem; }
   .answer-action-button { padding:.18rem .4rem; font-size:.76rem; white-space:nowrap; }
 </style>
 
@@ -78,16 +74,11 @@ const assignmentDisplayValue = detail => {
 
 <% if (canImport) { %><div class="modal fade" id="answerImportModal" tabindex="-1" aria-labelledby="answerImportModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form method="post" action="/projects/<%= currentProject.id %>/data-imports" enctype="multipart/form-data"><input type="hidden" name="_csrf" value="<%= csrf %>"><div class="modal-header"><h2 class="modal-title fs-5" id="answerImportModalLabel">导入规范满足情况</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div><div class="modal-body"><p class="small text-secondary">上传按标准化编号整理的规范满足工作簿，系统会先匹配、预览赋值和证据，再确认写入当前项目。</p><input class="form-control" type="file" name="file" accept=".xlsx" required><div class="form-text mt-2">说明项中的赋值也会按说明项自己的标准化编号导入。</div></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">上传并预览</button></div></form></div></div></div><% } %>
 
-<div class="card mb-3">
-  <div class="card-body">
-    <%- await include('./partials/chapter-filter-pagination', {
-      controlMode: 'answer',
-      controlAction: '/chapter-answers/' + project.standard_version_id,
-      pageUrl: chapterPageUrl,
-    }) %>
-  </div>
-  <div class="card-footer"><div class="d-flex gap-1"><button class="btn btn-outline-secondary answer-action-button" id="collapseAnswerGroups" type="button">全部收起</button><button class="btn btn-outline-secondary answer-action-button" id="expandAnswerGroups" type="button">全部展开</button></div></div>
-</div>
+<%- await include('./partials/chapter-filter-pagination', {
+  controlMode: 'answer',
+  controlAction: '/chapter-answers/' + project.standard_version_id,
+  pageUrl: chapterPageUrl,
+}) %>
 
 <% if (!chapters.length) { %><div class="card"><div class="card-body text-center text-secondary py-5">没有符合条件的标准项。</div></div><% } %>
 <% chapters.forEach(chapter => { %>
@@ -117,104 +108,4 @@ const assignmentDisplayValue = detail => {
 </div>
 <%- await include('./partials/answer-editor') %>
 
-<script>
-(() => {
-  const tables = Array.from(document.querySelectorAll('.answer-items-table'));
-  const collapsedByTable = new Map();
-  const headingKey = heading => [heading.number || '', heading.title || ''].join(' ').trim();
-  const makeGroupId = headings => headings.map(headingKey).join(' / ');
-
-  const applyCollapsedState = table => {
-    const collapsed = collapsedByTable.get(table) || new Set();
-    for (const row of table.querySelectorAll('.answer-heading-group-row')) {
-      const parents = (row.dataset.parentGroupIds || '').split('|').filter(Boolean);
-      const hiddenByParent = parents.some(id => collapsed.has(id));
-      row.hidden = hiddenByParent;
-      const icon = row.querySelector('.answer-heading-toggle-icon');
-      if (icon) icon.textContent = collapsed.has(row.dataset.groupId) ? '+' : '−';
-    }
-    for (const row of table.querySelectorAll('.answer-item-row')) {
-      const groups = (row.dataset.groupIds || '').split('|').filter(Boolean);
-      row.hidden = groups.some(id => collapsed.has(id));
-    }
-  };
-
-  const renderGroups = () => {
-    const depth = Number(document.getElementById('answerHeadingDepth')?.value || 0);
-    for (const table of tables) {
-      table.querySelectorAll('.answer-heading-group-row').forEach(row => row.remove());
-      const itemRows = Array.from(table.querySelectorAll('.answer-item-row'));
-      const collapsed = collapsedByTable.get(table) || new Set();
-      collapsedByTable.set(table, collapsed);
-      let previousIds = [];
-      for (const itemRow of itemRows) {
-        let headings = [];
-        try { headings = JSON.parse(itemRow.dataset.headingPath || '[]'); } catch {}
-        const grouped = headings.filter(heading => Number(heading.level || 0) > 2 && Number(heading.level || 0) <= depth);
-        const ids = [];
-        for (let index = 0; index < grouped.length; index += 1) ids.push(makeGroupId(grouped.slice(0, index + 1)));
-        let shared = 0;
-        while (shared < previousIds.length && shared < ids.length && previousIds[shared] === ids[shared]) shared += 1;
-        for (let index = shared; index < grouped.length; index += 1) {
-          const groupId = ids[index];
-          const row = document.createElement('tr');
-          row.className = 'answer-heading-group-row';
-          row.dataset.groupId = groupId;
-          row.dataset.parentGroupIds = ids.slice(0, index).join('|');
-          const cell = document.createElement('td');
-          cell.colSpan = 10;
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'answer-heading-toggle';
-          button.innerHTML = '<span class="answer-heading-toggle-icon">−</span>';
-          const label = document.createElement('strong');
-          label.textContent = [grouped[index].number, grouped[index].title].filter(Boolean).join(' ');
-          const count = document.createElement('span');
-          count.className = 'answer-heading-group-count';
-          count.textContent = itemRows.filter(candidate => {
-            try {
-              const path = JSON.parse(candidate.dataset.headingPath || '[]').filter(heading => Number(heading.level || 0) > 2 && Number(heading.level || 0) <= depth);
-              return makeGroupId(path.slice(0, index + 1)) === groupId;
-            } catch { return false; }
-          }).length + ' 项';
-          button.append(label, count);
-          button.addEventListener('click', () => {
-            if (collapsed.has(groupId)) collapsed.delete(groupId);
-            else collapsed.add(groupId);
-            applyCollapsedState(table);
-          });
-          cell.append(button);
-          row.append(cell);
-          itemRow.before(row);
-        }
-        itemRow.dataset.groupIds = ids.join('|');
-        previousIds = ids;
-      }
-      applyCollapsedState(table);
-    }
-  };
-
-  const depthSelect = document.getElementById('answerHeadingDepth');
-  const savedDepth = localStorage.getItem('standardCatalogHeadingDepth');
-  if (savedDepth && depthSelect && Array.from(depthSelect.options).some(option => option.value === savedDepth)) depthSelect.value = savedDepth;
-  depthSelect?.addEventListener('change', () => {
-    localStorage.setItem('standardCatalogHeadingDepth', depthSelect.value);
-    renderGroups();
-  });
-  document.getElementById('collapseAnswerGroups')?.addEventListener('click', () => {
-    for (const table of tables) {
-      const collapsed = collapsedByTable.get(table) || new Set();
-      table.querySelectorAll('.answer-heading-group-row').forEach(row => collapsed.add(row.dataset.groupId));
-      collapsedByTable.set(table, collapsed);
-      applyCollapsedState(table);
-    }
-  });
-  document.getElementById('expandAnswerGroups')?.addEventListener('click', () => {
-    for (const table of tables) {
-      collapsedByTable.set(table, new Set());
-      applyCollapsedState(table);
-    }
-  });
-  renderGroups();
-})();
-</script>
+<%- await include('./partials/chapter-heading-groups', { controlMode: 'answer' }) %>

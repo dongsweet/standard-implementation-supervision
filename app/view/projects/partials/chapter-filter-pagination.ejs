@@ -18,8 +18,10 @@ if (chapterControlPagination.pageCount > 0) {
 const chapterPageSizes = [ ['1', '1章'], ['2', '2章'], ['5', '5章'], ['10', '10章'], ['20', '20章'], ['all', '全部'] ];
 const answerStatuses = [ ['', '全部标准项'], ['unassessed', '待应答'], ['satisfied', '符合'], ['partially_satisfied', '部分符合'], ['not_satisfied', '不符合'] ];
 %>
+<div class="card mb-3 chapter-control-card">
+<div class="card-body">
 <div class="chapter-filter-panel">
-  <form method="get" action="<%= chapterControlAction %>" class="filter-form">
+  <form method="get" action="<%= chapterControlAction %>" class="filter-form <%= chapterControlMode %>-filter-form">
     <div class="filter-field filter-search"><label class="form-label" for="<%= chapterControlMode %>Search">搜索条款</label><input class="form-control form-control-sm" id="<%= chapterControlMode %>Search" name="search" value="<%= chapterControlFilters.search || '' %>" placeholder="编号、标题、正文或说明"></div>
     <div class="filter-field"><label class="form-label" for="<%= chapterControlMode %>Chapter">按章筛选</label><select class="form-select form-select-sm" id="<%= chapterControlMode %>Chapter" name="chapterCode"><option value="">全部章节</option><% chapterControlOptions.forEach(chapter => { %><option value="<%= chapter.code %>" <%= chapterControlFilters.chapterCode === String(chapter.code) ? 'selected' : '' %>><%= chapter.code %> · <%= chapter.name %></option><% }) %></select></div>
     <div class="filter-field"><label class="form-label" for="<%= chapterControlMode %>Status">应答状态</label><select class="form-select form-select-sm" id="<%= chapterControlMode %>Status" name="status"><% answerStatuses.forEach(option => { %><option value="<%= option[0] %>" <%= chapterControlFilters.status === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %></select></div>
@@ -29,9 +31,18 @@ const answerStatuses = [ ['', '全部标准项'], ['unassessed', '待应答'], [
     <div class="filter-actions"><button class="btn btn-sm btn-primary" type="submit">查找</button><a class="btn btn-sm btn-outline-secondary" href="<%= chapterControlAction %>">重置</a></div>
   </form>
 </div>
-<div class="chapter-pagination-bar mt-2"><span class="small text-secondary pagination-summary">第 <%= chapterControlPagination.firstChapter || 0 %>–<%= chapterControlPagination.lastChapter || 0 %> 章，共 <%= chapterControlPagination.totalChapters || 0 %> 章、<%= chapterControlPagination.totalItems || 0 %> 项</span><nav aria-label="章节分页"><ul class="pagination pagination-sm"><li class="page-item <%= chapterControlPagination.page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= chapterControlPagination.page <= 1 ? '#' : chapterControlPageUrl(chapterControlPagination.page - 1) %>">上一页</a></li><% visiblePages.forEach(page => { %><li class="page-item <%= page === chapterControlPagination.page ? 'active' : '' %>"><a class="page-link" href="<%= chapterControlPageUrl(page) %>"><%= page %></a></li><% }) %><li class="page-item <%= chapterControlPagination.page >= chapterControlPagination.pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= chapterControlPagination.page >= chapterControlPagination.pageCount ? '#' : chapterControlPageUrl(chapterControlPagination.page + 1) %>">下一页</a></li></ul></nav></div>
+</div>
+<div class="card-footer py-2">
+  <div class="chapter-pagination-bar">
+    <div class="d-flex gap-1"><button class="btn btn-sm btn-outline-secondary" id="<%= chapterControlMode %>CollapseGroups" type="button">全部收起</button><button class="btn btn-sm btn-outline-secondary" id="<%= chapterControlMode %>ExpandGroups" type="button">全部展开</button></div>
+    <span class="small text-secondary pagination-summary">第 <%= chapterControlPagination.firstChapter || 0 %>–<%= chapterControlPagination.lastChapter || 0 %> 章，共 <%= chapterControlPagination.totalChapters || 0 %> 章、<%= chapterControlPagination.totalItems || 0 %> 项</span>
+    <nav aria-label="章节分页"><ul class="pagination pagination-sm"><li class="page-item <%= chapterControlPagination.page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= chapterControlPagination.page <= 1 ? '#' : chapterControlPageUrl(chapterControlPagination.page - 1) %>">上一页</a></li><% visiblePages.forEach(page => { %><li class="page-item <%= page === chapterControlPagination.page ? 'active' : '' %>"><a class="page-link" href="<%= chapterControlPageUrl(page) %>"><%= page %></a></li><% }) %><li class="page-item <%= chapterControlPagination.page >= chapterControlPagination.pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= chapterControlPagination.page >= chapterControlPagination.pageCount ? '#' : chapterControlPageUrl(chapterControlPagination.page + 1) %>">下一页</a></li></ul></nav>
+  </div>
+</div>
+</div>
 <style>
   .chapter-filter-panel .filter-form { display:grid; grid-template-columns:minmax(11rem,1.35fr) minmax(9rem,.95fr) minmax(7.5rem,.78fr) minmax(6.5rem,.7fr) minmax(6.5rem,.7fr) minmax(6.5rem,.78fr) auto; gap:.35rem; align-items:end; }
+  .chapter-filter-panel .review-filter-form { grid-template-columns:minmax(11rem,1.35fr) minmax(9rem,.95fr) minmax(7.5rem,.78fr) minmax(6.5rem,.7fr) minmax(6.5rem,.78fr) auto; }
   .chapter-filter-panel .filter-field { min-width:0; }
   .chapter-filter-panel .form-label { white-space:nowrap; font-size:.72rem; margin-bottom:.15rem; }
   .chapter-filter-panel .form-control-sm, .chapter-filter-panel .form-select-sm { padding-left:.45rem; padding-right:1.7rem; font-size:.78rem; }

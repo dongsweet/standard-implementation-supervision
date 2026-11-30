@@ -1,0 +1,118 @@
+<%
+const headingControlMode = typeof controlMode === 'undefined' ? 'answer' : controlMode;
+const headingTableSelector = headingControlMode === 'review' ? '.matrix-table' : '.answer-items-table';
+const headingItemSelector = headingControlMode === 'review' ? '.matrix-item-row' : '.answer-item-row';
+const headingDepthId = headingControlMode + 'HeadingDepth';
+const collapseButtonId = headingControlMode + 'CollapseGroups';
+const expandButtonId = headingControlMode + 'ExpandGroups';
+%>
+<style>
+  .chapter-heading-group-row td { padding:.35rem .75rem; background:var(--bs-tertiary-bg); }
+  .chapter-heading-toggle { display:flex; align-items:center; gap:.5rem; width:100%; border:0; padding:.2rem 0; color:var(--bs-body-color); background:transparent; text-align:left; }
+  .chapter-heading-toggle:hover { color:var(--bs-primary); }
+  .chapter-heading-toggle-icon { display:inline-grid; place-items:center; width:1.25rem; height:1.25rem; border:1px solid var(--bs-border-color); border-radius:.25rem; font-weight:700; }
+  .chapter-heading-group-count { margin-left:auto; color:var(--bs-secondary-color); font-size:.82rem; }
+</style>
+<script>
+(() => {
+  const tableSelector = <%- JSON.stringify(headingTableSelector) %>;
+  const itemSelector = <%- JSON.stringify(headingItemSelector) %>;
+  const depthSelect = document.getElementById(<%- JSON.stringify(headingDepthId) %>);
+  if (!depthSelect) return;
+  const tables = Array.from(document.querySelectorAll(tableSelector));
+  const collapsedByTable = new Map();
+  const headingKey = heading => [heading.number || '', heading.title || ''].join(' ').trim();
+  const makeGroupId = headings => headings.map(headingKey).join(' / ');
+
+  const applyCollapsedState = table => {
+    const collapsed = collapsedByTable.get(table) || new Set();
+    for (const row of table.querySelectorAll('.chapter-heading-group-row')) {
+      const parents = (row.dataset.parentGroupIds || '').split('|').filter(Boolean);
+      row.hidden = parents.some(id => collapsed.has(id));
+      const icon = row.querySelector('.chapter-heading-toggle-icon');
+      if (icon) icon.textContent = collapsed.has(row.dataset.groupId) ? '+' : '−';
+    }
+    for (const row of table.querySelectorAll(itemSelector)) {
+      const groups = (row.dataset.groupIds || '').split('|').filter(Boolean);
+      row.hidden = groups.some(id => collapsed.has(id));
+    }
+  };
+
+  const renderGroups = () => {
+    const depth = Number(depthSelect.value || 0);
+    for (const table of tables) {
+      table.querySelectorAll('.chapter-heading-group-row').forEach(row => row.remove());
+      const itemRows = Array.from(table.querySelectorAll(itemSelector));
+      const collapsed = collapsedByTable.get(table) || new Set();
+      collapsedByTable.set(table, collapsed);
+      let previousIds = [];
+      for (const itemRow of itemRows) {
+        let headings = [];
+        try { headings = JSON.parse(itemRow.dataset.headingPath || '[]'); } catch {}
+        const grouped = headings.filter(heading => Number(heading.level || 0) > 2 && Number(heading.level || 0) <= depth);
+        const ids = [];
+        for (let index = 0; index < grouped.length; index += 1) ids.push(makeGroupId(grouped.slice(0, index + 1)));
+        let shared = 0;
+        while (shared < previousIds.length && shared < ids.length && previousIds[shared] === ids[shared]) shared += 1;
+        for (let index = shared; index < grouped.length; index += 1) {
+          const groupId = ids[index];
+          const row = document.createElement('tr');
+          row.className = 'chapter-heading-group-row';
+          row.dataset.groupId = groupId;
+          row.dataset.parentGroupIds = ids.slice(0, index).join('|');
+          const cell = document.createElement('td');
+          cell.colSpan = itemRow.children.length;
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'chapter-heading-toggle';
+          button.innerHTML = '<span class="chapter-heading-toggle-icon">−</span>';
+          const label = document.createElement('strong');
+          label.textContent = [grouped[index].number, grouped[index].title].filter(Boolean).join(' ');
+          const count = document.createElement('span');
+          count.className = 'chapter-heading-group-count';
+          count.textContent = itemRows.filter(candidate => {
+            try {
+              const path = JSON.parse(candidate.dataset.headingPath || '[]').filter(heading => Number(heading.level || 0) > 2 && Number(heading.level || 0) <= depth);
+              return makeGroupId(path.slice(0, index + 1)) === groupId;
+            } catch { return false; }
+          }).length + ' 项';
+          button.append(label, count);
+          button.addEventListener('click', () => {
+            if (collapsed.has(groupId)) collapsed.delete(groupId);
+            else collapsed.add(groupId);
+            applyCollapsedState(table);
+          });
+          cell.append(button);
+          row.append(cell);
+          itemRow.before(row);
+        }
+        itemRow.dataset.groupIds = ids.join('|');
+        previousIds = ids;
+      }
+      applyCollapsedState(table);
+    }
+  };
+
+  const savedDepth = localStorage.getItem('chapterHeadingDepth');
+  if (savedDepth && Array.from(depthSelect.options).some(option => option.value === savedDepth)) depthSelect.value = savedDepth;
+  depthSelect.addEventListener('change', () => {
+    localStorage.setItem('chapterHeadingDepth', depthSelect.value);
+    renderGroups();
+  });
+  document.getElementById(<%- JSON.stringify(collapseButtonId) %>)?.addEventListener('click', () => {
+    for (const table of tables) {
+      const collapsed = collapsedByTable.get(table) || new Set();
+      table.querySelectorAll('.chapter-heading-group-row').forEach(row => collapsed.add(row.dataset.groupId));
+      collapsedByTable.set(table, collapsed);
+      applyCollapsedState(table);
+    }
+  });
+  document.getElementById(<%- JSON.stringify(expandButtonId) %>)?.addEventListener('click', () => {
+    for (const table of tables) {
+      collapsedByTable.set(table, new Set());
+      applyCollapsedState(table);
+    }
+  });
+  renderGroups();
+})();
+</script>
