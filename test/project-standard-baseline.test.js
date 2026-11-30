@@ -39,9 +39,10 @@ test('adds a standard version and snapshots all of its items in one transaction'
   const versionInsert = queries.find(query => query.statement.startsWith('INSERT INTO project_standard_versions '));
   assert.deepEqual(versionInsert.values, [ 'project-1', 'version-1' ]);
   const snapshotInsert = queries.find(query => query.statement.startsWith('INSERT INTO project_standard_items '));
-  assert.match(snapshotInsert.statement, /SELECT \$1, si\.id, si\.standard_number, si\.item_code, si\.title, COALESCE\(si\.explanation, parent\.explanation\), si\.content, sc\.code, si\.heading_path, now\(\)/);
+  assert.match(snapshotInsert.statement, /SELECT \$1, si\.id, si\.standard_number, si\.item_code, si\.title, si\.explanation, si\.content, sc\.code, si\.heading_path, now\(\)/);
   assert.match(snapshotInsert.statement, /WHERE si\.standard_version_id = \$2/);
-  assert.deepEqual(snapshotInsert.values, [ 'project-1', 'version-1', '\\s+[a-z]\\s*[)）)_]\\s*$', '' ]);
+  assert.doesNotMatch(snapshotInsert.statement, /parent\.explanation|LEFT JOIN standard_items parent/);
+  assert.deepEqual(snapshotInsert.values, [ 'project-1', 'version-1' ]);
   assert.equal(isReleased(), true);
 });
 
@@ -122,6 +123,8 @@ test('syncs a project standard snapshot atomically while preserving project answ
   assert.deepEqual(result, { totalCount: 10, addedCount: 2, updatedCount: 3, unchangedCount: 5 });
   const syncWrite = calls.find(call => call.statement.startsWith('INSERT INTO project_standard_items'));
   assert.match(syncWrite.statement, /ON CONFLICT \(project_id, standard_item_id\) DO UPDATE/);
+  assert.doesNotMatch(syncWrite.statement, /parent\.explanation|LEFT JOIN standard_items parent|regexp_replace/);
+  assert.deepEqual(syncWrite.values, [ 'project-1', 'version-1' ]);
   assert.match(syncWrite.statement, /title_snapshot = EXCLUDED\.title_snapshot/);
   assert.match(syncWrite.statement, /explanation_snapshot = EXCLUDED\.explanation_snapshot/);
   assert.match(syncWrite.statement, /content_snapshot = EXCLUDED\.content_snapshot/);
@@ -171,6 +174,8 @@ test('previews changed snapshot fields without writes or deletions', async () =>
     },
   };
   const preview = await new ProjectRepository(pool).previewProjectStandardVersionChanges('project-1', 'version-1');
+  const previewQuery = queries.find(statement => statement.startsWith('SELECT si.id AS standard_item_id'));
+  assert.doesNotMatch(previewQuery, /parent\.explanation|LEFT JOIN standard_items parent|regexp_replace/);
   assert.equal(preview.summary.totalCount, 5);
   assert.equal(preview.summary.changedCount, 2);
   assert.equal(preview.summary.addedCount, 1);

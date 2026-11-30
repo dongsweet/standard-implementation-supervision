@@ -171,13 +171,11 @@ class ProjectRepository {
               FROM project_standard_items stale
               JOIN standard_items source ON source.id = stale.standard_item_id
               JOIN standard_chapters chapter ON chapter.id = source.chapter_id
-              LEFT JOIN standard_items parent ON parent.standard_version_id = source.standard_version_id
-                AND parent.item_code = regexp_replace(source.item_code, '\\s+[a-z]\\s*[)）)_]\\s*$', '')
               WHERE stale.project_id = psv.project_id AND source.standard_version_id = sv.id
                 AND (stale.standard_number_snapshot IS DISTINCT FROM source.standard_number
                   OR stale.item_code_snapshot IS DISTINCT FROM source.item_code
                   OR stale.title_snapshot IS DISTINCT FROM source.title
-                  OR stale.explanation_snapshot IS DISTINCT FROM COALESCE(source.explanation, parent.explanation)
+                  OR stale.explanation_snapshot IS DISTINCT FROM source.explanation
                   OR stale.content_snapshot IS DISTINCT FROM source.content
                   OR stale.chapter_code_snapshot IS DISTINCT FROM chapter.code
                   OR stale.heading_path_snapshot IS DISTINCT FROM source.heading_path)) AS stale_count
@@ -217,13 +215,11 @@ class ProjectRepository {
               FROM project_standard_items stale
               JOIN standard_items source ON source.id = stale.standard_item_id
               JOIN standard_chapters chapter ON chapter.id = source.chapter_id
-              LEFT JOIN standard_items parent ON parent.standard_version_id = source.standard_version_id
-                AND parent.item_code = regexp_replace(source.item_code, '\\s+[a-z]\\s*[)）)_]\\s*$', '')
               WHERE stale.project_id = psv.project_id AND source.standard_version_id = sv.id
                 AND (stale.standard_number_snapshot IS DISTINCT FROM source.standard_number
                   OR stale.item_code_snapshot IS DISTINCT FROM source.item_code
                   OR stale.title_snapshot IS DISTINCT FROM source.title
-                  OR stale.explanation_snapshot IS DISTINCT FROM COALESCE(source.explanation, parent.explanation)
+                  OR stale.explanation_snapshot IS DISTINCT FROM source.explanation
                   OR stale.content_snapshot IS DISTINCT FROM source.content
                   OR stale.chapter_code_snapshot IS DISTINCT FROM chapter.code
                   OR stale.heading_path_snapshot IS DISTINCT FROM source.heading_path)) AS stale_count
@@ -475,13 +471,11 @@ class ProjectRepository {
           (project_id, standard_item_id, standard_number_snapshot, item_code_snapshot, title_snapshot,
            explanation_snapshot, content_snapshot, chapter_code_snapshot, heading_path_snapshot, snapshotted_at)
         SELECT $1, si.id, si.standard_number, si.item_code, si.title,
-               COALESCE(si.explanation, parent.explanation), si.content, sc.code, si.heading_path, now()
+               si.explanation, si.content, sc.code, si.heading_path, now()
         FROM standard_items si
         JOIN standard_chapters sc ON sc.id = si.chapter_id
-        LEFT JOIN standard_items parent ON parent.standard_version_id = si.standard_version_id
-          AND parent.item_code = regexp_replace(si.item_code, $3, $4)
         WHERE si.standard_version_id = $2
-        ON CONFLICT DO NOTHING`, [ projectId, standardVersionId, '\\s+[a-z]\\s*[)）)_]\\s*$', '' ]);
+        ON CONFLICT DO NOTHING`, [ projectId, standardVersionId ]);
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
@@ -513,7 +507,7 @@ class ProjectRepository {
              COALESCE(psi.title_snapshot, '') AS snapshot_title,
              COALESCE(si.title, '') AS latest_title,
              COALESCE(psi.explanation_snapshot, '') AS snapshot_explanation,
-             COALESCE(si.explanation, parent.explanation, '') AS latest_explanation,
+             COALESCE(si.explanation, '') AS latest_explanation,
              COALESCE(psi.content_snapshot, '') AS snapshot_content,
              COALESCE(si.content, '') AS latest_content,
              COALESCE(psi.chapter_code_snapshot, '') AS snapshot_chapter_code,
@@ -523,8 +517,6 @@ class ProjectRepository {
              psa.id IS NOT NULL AS has_answer
       FROM standard_items si
       JOIN standard_chapters sc ON sc.id = si.chapter_id
-      LEFT JOIN standard_items parent ON parent.standard_version_id = si.standard_version_id
-        AND parent.item_code = regexp_replace(si.item_code, $3, $4)
       LEFT JOIN project_standard_items psi
         ON psi.project_id = $1 AND psi.standard_item_id = si.id
       LEFT JOIN project_standard_answers psa
@@ -535,14 +527,12 @@ class ProjectRepository {
           OR psi.standard_number_snapshot IS DISTINCT FROM si.standard_number
           OR psi.item_code_snapshot IS DISTINCT FROM si.item_code
           OR psi.title_snapshot IS DISTINCT FROM si.title
-          OR psi.explanation_snapshot IS DISTINCT FROM COALESCE(si.explanation, parent.explanation)
+          OR psi.explanation_snapshot IS DISTINCT FROM si.explanation
           OR psi.content_snapshot IS DISTINCT FROM si.content
           OR psi.chapter_code_snapshot IS DISTINCT FROM sc.code
           OR psi.heading_path_snapshot IS DISTINCT FROM si.heading_path
         )
-      ORDER BY sc.sort_order, si.standard_number, si.item_code`, [
-      projectId, standardVersionId, '\\s+[a-z]\\s*[)）)_]\\s*$', '',
-    ]);
+      ORDER BY sc.sort_order, si.standard_number, si.item_code`, [ projectId, standardVersionId ]);
     const total = await this.pool.query(
       'SELECT count(*)::integer AS count FROM standard_items WHERE standard_version_id = $1',
       [ standardVersionId ]
@@ -617,30 +607,25 @@ class ProjectRepository {
                  psi.standard_number_snapshot IS DISTINCT FROM si.standard_number
                  OR psi.item_code_snapshot IS DISTINCT FROM si.item_code
                  OR psi.title_snapshot IS DISTINCT FROM si.title
-                 OR psi.explanation_snapshot IS DISTINCT FROM COALESCE(si.explanation, parent.explanation)
+                 OR psi.explanation_snapshot IS DISTINCT FROM si.explanation
                  OR psi.content_snapshot IS DISTINCT FROM si.content
                  OR psi.chapter_code_snapshot IS DISTINCT FROM sc.code
                  OR psi.heading_path_snapshot IS DISTINCT FROM si.heading_path
                ))::integer AS updated_count
         FROM standard_items si
         JOIN standard_chapters sc ON sc.id = si.chapter_id
-        LEFT JOIN standard_items parent ON parent.standard_version_id = si.standard_version_id
-          AND parent.item_code = regexp_replace(si.item_code, $3, $4)
         LEFT JOIN project_standard_items psi
           ON psi.project_id = $1 AND psi.standard_item_id = si.id
-        WHERE si.standard_version_id = $2`, [ projectId, standardVersionId, '\\s+[a-z]\\s*[)）)_]\\s*$', '' ]);
+        WHERE si.standard_version_id = $2`, [ projectId, standardVersionId ]);
       const summary = counts.rows[0];
       await client.query(`
         INSERT INTO project_standard_items
           (project_id, standard_item_id, standard_number_snapshot, item_code_snapshot, title_snapshot,
            explanation_snapshot, content_snapshot, chapter_code_snapshot, heading_path_snapshot, snapshotted_at)
         SELECT $1, si.id, si.standard_number, si.item_code, si.title,
-               COALESCE(si.explanation, parent.explanation), si.content,
-               sc.code, si.heading_path, now()
+               si.explanation, si.content, sc.code, si.heading_path, now()
         FROM standard_items si
         JOIN standard_chapters sc ON sc.id = si.chapter_id
-        LEFT JOIN standard_items parent ON parent.standard_version_id = si.standard_version_id
-          AND parent.item_code = regexp_replace(si.item_code, $3, $4)
         WHERE si.standard_version_id = $2
         ON CONFLICT (project_id, standard_item_id) DO UPDATE SET
           standard_number_snapshot = EXCLUDED.standard_number_snapshot,
@@ -657,7 +642,7 @@ class ProjectRepository {
           OR project_standard_items.explanation_snapshot IS DISTINCT FROM EXCLUDED.explanation_snapshot
           OR project_standard_items.content_snapshot IS DISTINCT FROM EXCLUDED.content_snapshot
           OR project_standard_items.chapter_code_snapshot IS DISTINCT FROM EXCLUDED.chapter_code_snapshot
-          OR project_standard_items.heading_path_snapshot IS DISTINCT FROM EXCLUDED.heading_path_snapshot`, [ projectId, standardVersionId, '\\s+[a-z]\\s*[)）)_]\\s*$', '' ]);
+          OR project_standard_items.heading_path_snapshot IS DISTINCT FROM EXCLUDED.heading_path_snapshot`, [ projectId, standardVersionId ]);
       await client.query(`
         UPDATE project_standard_versions SET snapshot_at = now()
         WHERE project_id = $1 AND standard_version_id = $2`, [ projectId, standardVersionId ]);
