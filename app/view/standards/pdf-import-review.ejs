@@ -3,6 +3,15 @@
   <a class="btn btn-sm btn-outline-secondary ms-auto" href="/standards/versions/<%= versionId %>">返回规范维护</a>
 </div>
 
+<style>
+  .pdf-review-controls .pdf-review-action-row .btn { flex: 0 0 auto; white-space: nowrap; }
+  .pdf-review-controls .pdf-review-selection-card { height: 100%; min-height: 6.5rem; }
+  @media (min-width: 1200px) {
+    .pdf-review-controls .pdf-review-granularity { flex: 0 0 auto; width: 66.666667%; }
+    .pdf-review-controls .pdf-review-selection { flex: 0 0 auto; width: 33.333333%; }
+  }
+</style>
+
 <% if ([ 'queued', 'processing' ].includes(job.status)) { %>
   <div class="card" id="processingPanel"><div class="card-body py-5 text-center">
     <h2 class="h5">正在识别PDF并构建章节树</h2>
@@ -18,16 +27,18 @@
   <a class="btn btn-primary" href="/standards/versions/<%= versionId %>">返回规范维护</a>
 <% } else { %>
   <div class="alert alert-info py-2"><strong>核对说明：</strong>OCR结果不会自动写库。请确认原文编号、章节范围与拆分粒度；默认跳过前言、附录和参考文献。</div>
-  <div class="card mb-3">
-    <div class="card-body row g-3 align-items-end">
-      <div class="col-12 col-xl-4"><label class="form-label" for="granularity">批量拆分粒度</label><select class="form-select" id="granularity">
+  <div class="card mb-3 pdf-review-controls">
+    <div class="card-body d-flex flex-column gap-3">
+      <div class="d-flex flex-column flex-xl-row gap-3">
+      <div class="pdf-review-granularity"><label class="form-label" for="granularity">批量拆分粒度</label><select class="form-select" id="granularity">
         <option value="leaf" selected>叶子条款（推荐，如 6.1.1 a）</option>
         <% [...new Set(result.nodes.filter(node => node.kind === 'heading').map(node => node.level || 1))].sort((a, b) => a - b).forEach(level => { const sample = result.nodes.find(node => node.kind === 'heading' && node.level === level); %>
           <option value="level<%= level %>"><%= level === 1 ? '大章' : `第${level}级标题` %>（如 <%= sample.originalNumber || sample.title %>）</option>
         <% }) %>
       </select><div class="form-text">应用粒度后仍可逐节点改成章节、标准项或跳过；正文仅3个字以内或类似“默认：无”的节点默认跳过，可手工改回。</div></div>
-      <div class="col-12 col-xl-3"><div class="border rounded p-2 bg-body-tertiary"><div class="small text-secondary">当前选择</div><strong id="selectedCount">0</strong> 个标准项<div class="small text-secondary mt-1" id="draftStatus">尚未修改</div><div class="small text-secondary mt-1">草稿允许暂存不完整条款，正式写入前再校验。</div></div></div>
-      <div class="col-12 col-xl-5 d-flex justify-content-end gap-2"><button class="btn btn-outline-secondary" type="button" id="skipFrontMatter">跳过前置内容</button><button class="btn btn-outline-warning" type="button" id="smartReviewButton">智能复核剩余项</button><button class="btn btn-outline-success" type="button" id="saveDraftButton">保存草稿</button><button class="btn btn-primary" type="submit" form="applyPdfImport" id="applyButton">确认并写入规范库</button></div>
+      <div class="pdf-review-selection"><div class="border rounded p-2 bg-body-tertiary pdf-review-selection-card"><div class="small text-secondary">当前选择</div><strong id="selectedCount">0</strong> 个标准项<div class="small text-secondary mt-1" id="draftStatus">尚未修改</div><div class="small text-secondary mt-1">草稿允许暂存不完整条款，正式写入前再校验。</div></div></div>
+      </div>
+      <div class="pdf-review-action-row d-flex flex-wrap justify-content-end gap-2"><button class="btn btn-outline-secondary" type="button" id="skipFrontMatter">跳过前置内容</button><button class="btn btn-outline-warning" type="button" id="smartReviewButton">智能复核剩余项</button><button class="btn btn-outline-success" type="button" id="saveDraftButton">保存草稿</button><button class="btn btn-primary" type="submit" form="applyPdfImport" id="applyButton">确认并写入规范库</button></div>
     </div>
   </div>
 

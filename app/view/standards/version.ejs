@@ -17,14 +17,15 @@
 
 <style>
   .standard-items-table-wrap { overflow-x:auto; }
-  .standard-items-table { min-width:72rem; table-layout:fixed; }
+  .standard-items-table { width:100%; min-width:68rem; table-layout:fixed; }
   .standard-items-table th,
-  .standard-items-table td { padding:.75rem .85rem; vertical-align:top; }
-  .standard-items-table .standard-col-number { width:10.5rem; }
-  .standard-items-table .standard-col-original { width:8.5rem; }
-  .standard-items-table .standard-col-title { width:21rem; }
-  .standard-items-table .standard-col-source { width:5rem; }
-  .standard-items-table .standard-col-actions { width:6rem; }
+  .standard-items-table td { padding:.7rem .65rem; vertical-align:top; }
+  .standard-items-table .standard-col-number { width:10rem; }
+  .standard-items-table .standard-col-requirement { width:6.25rem; }
+  .standard-items-table .standard-col-original { width:7rem; }
+  .standard-items-table .standard-col-title { width:16rem; }
+  .standard-items-table .standard-col-source { width:4.5rem; }
+  .standard-items-table .standard-col-actions { width:6.5rem; }
   .standard-items-table thead th { white-space:nowrap; font-size:.9rem; }
   .standard-item-number,
   .standard-item-code,
@@ -50,7 +51,7 @@
     .standard-filter-form { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .standard-filter-form .filter-search { grid-column:1 / -1; }
     .standard-items-table { min-width:62rem; }
-    .standard-items-table .standard-col-title { width:18rem; }
+    .standard-items-table .standard-col-title { width:16rem; }
   }
 </style>
 
@@ -90,7 +91,7 @@
       <button class="btn btn-sm btn-outline-secondary ms-2" type="button" data-bs-toggle="modal" data-bs-target="#importModal-<%= chapter.id %>">批量导入</button>
     </div>
     <div class="table-responsive standard-items-table-wrap"><table class="table table-sm table-striped align-middle mb-0 standard-items-table">
-      <colgroup><col class="standard-col-number"><col class="standard-col-original"><col class="standard-col-title"><col><col class="standard-col-source"><col class="standard-col-actions"></colgroup>
+      <colgroup><col class="standard-col-number"><col class="standard-col-requirement"><col class="standard-col-original"><col class="standard-col-title"><col><col class="standard-col-source"><col class="standard-col-actions"></colgroup>
       <thead><tr><th>标准化编号</th><th>应答范围</th><th>原文编号</th><th>标准项标题</th><th>条款说明与标准内容</th><th>来源页</th><th>操作</th></tr></thead><tbody>
         <% (chapter.items || []).forEach(item => { const headingPath = Array.isArray(item.headingPath) ? item.headingPath : []; const lastHeading = headingPath[headingPath.length - 1]; const showTitle = item.title && (!lastHeading || String(lastHeading.title || '').trim() !== String(item.title).trim()); const explanationText = String(item.explanation || '').trim(); const contentText = String(item.content || '').trim(); const contentRepeatsExplanation = explanationText && contentText && explanationText === contentText; const editPayload = JSON.stringify({ id: item.id, standardNumber: item.standardNumber, itemCode: item.itemCode, title: item.title || '', explanation: item.explanation || '', content: item.content || '', responseRequirement: item.response_requirement || 'required' }).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); %><tr class="standard-item-row" data-heading-path="<%= JSON.stringify(headingPath) %>"><td class="standard-item-number"><span class="font-monospace"><%= item.standardNumber %></span><% if (item.requiresAssignment) { %><span class="badge text-bg-warning ms-1">需赋值</span><% } %></td><td><span class="badge <%= item.responseRequirement === 'not_required' ? 'text-bg-secondary' : 'text-bg-primary' %>"><%= item.responseRequirement === 'not_required' ? '无需应答' : '需要应答' %></span></td><td class="standard-item-code"><strong><%= item.itemCode %></strong></td><td><% if (headingPath.length) { %><div class="standard-item-heading-path"><% headingPath.forEach(heading => { %><div class="standard-item-heading" style="padding-left:<%= Math.max(0, Number(heading.level || 2) - 2) %>rem"><%= [heading.number, heading.title].filter(Boolean).join(' ') %></div><% }) %></div><% } %><% if (showTitle) { %><div class="standard-item-title"><%= item.title %></div><% } %><% if (!headingPath.length && !item.title) { %><span class="text-secondary">-</span><% } %></td><td class="standard-item-copy"><% if (explanationText) { %><div class="standard-item-explanation"><span class="standard-item-explanation-label">说明：</span><span><%= explanationText %></span></div><% } %><% if (contentText && !contentRepeatsExplanation) { %><div><%= contentText %></div><% } %><% if (!explanationText && !contentText) { %><span class="text-secondary">-</span><% } %></td><td class="standard-item-source"><%= item.sourcePageFrom ? (item.sourcePageFrom === item.sourcePageTo ? item.sourcePageFrom : item.sourcePageFrom + '-' + item.sourcePageTo) : '-' %></td><td class="standard-item-actions"><button class="btn btn-sm btn-outline-primary mb-1" type="button" data-bs-toggle="modal" data-bs-target="#editStandardItemModal" data-standard-item="<%- editPayload %>">编辑</button><br><a class="btn btn-sm btn-outline-secondary" href="/joint-reviews?standardItemId=<%= encodeURIComponent(item.id) %>">联合复核</a></td></tr><% }) %>
         <% if (!chapter.items.length) { %><tr><td colspan="7" class="text-center text-secondary py-3">本章节暂无标准项</td></tr><% } %>

@@ -12,6 +12,23 @@ test('passes project management capability to the project overview template', ()
   assert.match(controller, /canManageProject: canManageProject\(this\.ctx\.state\.roles \|\| \[\], currentProject\.id\)/);
 });
 
+test('keeps the standard catalog detail table within the 1440 desktop content width', () => {
+  const view = fs.readFileSync(path.join(root, 'standards/version.ejs'), 'utf8');
+  assert.match(view, /\.standard-items-table \{ width:100%; min-width:68rem; table-layout:fixed; \}/);
+  assert.match(view, /\.standard-items-table \.standard-col-requirement \{ width:6\.25rem; \}/);
+  assert.match(view, /<col class="standard-col-requirement">/);
+  assert.doesNotMatch(view, /min-width:72rem/);
+});
+
+test('keeps PDF review actions on one desktop row with readable button widths', () => {
+  const view = fs.readFileSync(path.join(root, 'standards/pdf-import-review.ejs'), 'utf8');
+  assert.match(view, /\.pdf-review-controls \.pdf-review-action-row \.btn \{ flex: 0 0 auto; white-space: nowrap; \}/);
+  assert.match(view, /\.pdf-review-controls \.pdf-review-granularity \{ flex: 0 0 auto; width: 66\.666667%; \}/);
+  assert.match(view, /\.pdf-review-controls \.pdf-review-selection \{ flex: 0 0 auto; width: 33\.333333%; \}/);
+  assert.match(view, /class="pdf-review-action-row d-flex flex-wrap justify-content-end gap-2"/);
+  assert.equal((view.match(/class="col-12 col-xl-5 d-flex justify-content-end gap-2"/g) || []).length, 0);
+});
+
 test('keeps the compact answer table inside the viewport without horizontal navigation', () => {
   const view = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
   assert.match(view, /\.answer-page-shell, \.answer-page-shell > \.card, \.answer-items-table-wrap \{ min-width: 0; max-width: 100%; \}/);
