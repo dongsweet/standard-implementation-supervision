@@ -49,6 +49,26 @@ test('filters and paginates supervision definitions with stable readable-number 
   assert.match(calls[1].statement, /LIMIT \$7 OFFSET \$8/);
 });
 
+test('limits the plan list and linked standard items to the selected project', async () => {
+  const calls = [];
+  const projectId = '00000000-0000-0000-0000-000000000321';
+  const repository = new Repository({
+    async query(sql, values = []) {
+      const statement = sql.replace(/\s+/g, ' ').trim();
+      calls.push({ statement, values });
+      if (statement.startsWith('SELECT count(*)')) return { rows: [ { total: 1 } ], rowCount: 1 };
+      if (statement.startsWith('SELECT d.id')) return { rows: [ { id: 'definition-1', standard_items: [] } ], rowCount: 1 };
+      throw new Error('Unexpected query: ' + statement);
+    },
+  });
+  await repository.listDefinitions({ projectId, page: 1, pageSize: 20 });
+  assert.deepEqual(calls[0].values, [ projectId ]);
+  assert.match(calls[0].statement, /scope_psi\.project_id = \$1/);
+  assert.match(calls[1].statement, /'chapterId', si\.chapter_id/);
+  assert.match(calls[1].statement, /scoped_psi\.project_id = \$1/);
+  assert.deepEqual(calls[1].values, [ projectId, 20, 0 ]);
+});
+
 test('clamps out-of-range supervision pages before querying rows', async () => {
   const calls = [];
   const pool = {
@@ -94,6 +114,26 @@ test('searches standard items by number, title, and content in one query', async
   assert.match(captured.statement, /si\.title, ''\) ILIKE \$1/);
   assert.match(captured.statement, /si\.content ILIKE \$1/);
   assert.match(captured.statement, /LIMIT \$3/);
+});
+
+test('limits standard item choices to project chapters for chapter owners', async () => {
+  let captured;
+  const repository = new Repository({
+    async query(sql, values = []) {
+      captured = { statement: sql.replace(/\s+/g, ' ').trim(), values };
+      return { rows: [], rowCount: 0 };
+    },
+  });
+  await repository.searchStandardItems('终端安全', 30, {
+    projectId: '00000000-0000-0000-0000-000000000321',
+    chapterIds: [ '00000000-0000-0000-0000-000000000111' ],
+  });
+  assert.match(captured.statement, /psi\.project_id = \$4/);
+  assert.match(captured.statement, /si\.chapter_id = ANY\(\$5::uuid\[\]\)/);
+  assert.deepEqual(captured.values.slice(3), [
+    '00000000-0000-0000-0000-000000000321',
+    [ '00000000-0000-0000-0000-000000000111' ],
+  ]);
 });
 
 test('loads compact object choices and editable layer and frequency options', async () => {

@@ -32,16 +32,18 @@ class SupervisionDefinitionService extends Service {
     const checkMethod = String(query.checkMethod || '').trim().slice(0, 100);
     const center = String(query.center || '').trim();
     const objectId = String(query.objectId || '').trim();
+    const projectId = String(query.projectId || '').trim();
     const allowedStatuses = new Set([ '', 'active', 'merged' ]);
     const allowedPriorities = new Set([ '', '重点项', '非重点项', '未指定' ]);
     if (!allowedStatuses.has(status)) this.ctx.throw(400, '无效的方案状态');
     if (!allowedPriorities.has(priority)) this.ctx.throw(400, '无效的重点项筛选');
     if (objectId && !UUID_RE.test(objectId)) this.ctx.throw(400, '无效的检查对象筛选');
+    if (projectId && !UUID_RE.test(projectId)) this.ctx.throw(400, '无效的项目范围');
     const pageSize = 20;
     const requestedPage = Number.parseInt(query.page, 10);
     const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
     const [ definitionResult, methodRows, centers, objectCategories, objectOptions, fieldOptions ] = await Promise.all([
-      this.repository.listDefinitions({ search, status, priority, checkMethod, center, objectId, page, pageSize }),
+      this.repository.listDefinitions({ search, status, priority, checkMethod, center, objectId, projectId, page, pageSize }),
       this.repository.listDefinitionMethods(),
       this.repository.listDefinitionCenters(),
       this.repository.listObjectCategories(),
@@ -72,20 +74,31 @@ class SupervisionDefinitionService extends Service {
       checkMethod,
       center,
       objectId,
+      projectId,
       objectName: objectOptions.find(item => item.id === objectId)?.canonical_name || '',
     };
   }
 
-  async searchStandardItemOptions(search) {
+  async searchStandardItemOptions(search, scope = {}) {
     const term = String(search || '').trim().slice(0, 200);
     if (!term) return [];
-    return this.repository.searchStandardItems(term, 30);
+    return this.repository.searchStandardItems(term, 30, scope);
+  }
+
+  async canChapterOwnerEditDefinition(definitionId, projectId, chapterIds) {
+    return this.repository.canChapterOwnerEditDefinition({ definitionId, projectId, chapterIds });
+  }
+
+  async standardItemsBelongToProjectChapters(projectId, standardItemIds, chapterIds) {
+    return this.repository.standardItemsBelongToProjectChapters({ projectId, standardItemIds, chapterIds });
   }
 
   async listCenterObjects(query = {}) {
     const center = String(query.center || '').trim();
     const search = String(query.search || '').trim().slice(0, 100);
     const category = String(query.category || '').trim();
+    const projectId = String(query.projectId || '').trim();
+    if (projectId && !UUID_RE.test(projectId)) this.ctx.throw(400, '无效的项目范围');
     const view = [ 'overview', 'pending', 'categories' ].includes(String(query.view || ''))
       ? String(query.view)
       : 'overview';
@@ -97,7 +110,7 @@ class SupervisionDefinitionService extends Service {
     const requestedCategory = categoryInput || category;
     const effectiveCategory = view === 'pending' ? '未分类' : requestedCategory;
     const [ result, categories, objectOptions ] = await Promise.all([
-      this.repository.listObjectWorkbench({ center, search, category: effectiveCategory, page, pageSize }),
+      this.repository.listObjectWorkbench({ center, search, category: effectiveCategory, projectId, page, pageSize }),
       this.repository.listObjectCategories(),
       this.repository.listObjectPickerOptions(),
     ]);
@@ -107,6 +120,7 @@ class SupervisionDefinitionService extends Service {
       category: requestedCategory,
       categoryInput,
       view,
+      projectId,
       centerOptions: DEFAULT_SUPERVISION_CENTERS,
       centerObjects: result.rows,
       objectCategories: categories,
@@ -705,11 +719,11 @@ class SupervisionDefinitionService extends Service {
     }
   }
 
-  async update(id, payload, actorId) {
+  async update(id, payload, actorId, options = {}) {
     if (!UUID_RE.test(String(id || ''))) this.ctx.throw(400, '监督定义编号格式无效');
     let result;
     try {
-      result = await this.repository.update(id, this.normalize(payload), actorId);
+      result = await this.repository.update(id, this.normalize(payload), actorId, options);
     } catch (error) {
       if (error.code === 'INVALID_STANDARD_ITEMS') this.ctx.throw(400, error.message);
       throw error;

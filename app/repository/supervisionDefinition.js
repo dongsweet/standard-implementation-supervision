@@ -121,9 +121,20 @@ class SupervisionDefinitionRepository {
     return result.rows;
   }
 
-  async listDefinitions({ search = '', status = '', priority = '', checkMethod = '', center = '', objectId = '', page = 1, pageSize = 20 } = {}) {
+  async listDefinitions({ search = '', status = '', priority = '', checkMethod = '', center = '', objectId = '', projectId = '', page = 1, pageSize = 20 } = {}) {
     const conditions = [];
     const values = [];
+    if (projectId) {
+      values.push(projectId);
+      conditions.push(`EXISTS (
+        SELECT 1
+        FROM supervision_definition_standard_items scope_dsi
+        JOIN project_standard_items scope_psi
+          ON scope_psi.standard_item_id = scope_dsi.standard_item_id
+         AND scope_psi.project_id = $${values.length}
+        WHERE scope_dsi.definition_id = d.id
+      )`);
+    }
     if (search) {
       values.push(`%${search}%`);
       const searchParameter = `$${values.length}`;
@@ -192,10 +203,14 @@ class SupervisionDefinitionRepository {
              d.merged_into_id, d.created_at, d.updated_at,
              COALESCE(json_agg(json_build_object(
                'id', si.id, 'code', si.item_code, 'standardNumber', si.standard_number,
-               'title', si.title, 'content', left(si.content, 1000), 'chapterCode', sc.code, 'chapterName', sc.name,
+               'title', si.title, 'content', left(si.content, 1000), 'chapterId', si.chapter_id,
+               'chapterCode', sc.code, 'chapterName', sc.name,
                'standardCode', s.code, 'version', sv.version
              ) ORDER BY s.code, sv.version, si.item_code)
-             FILTER (WHERE si.id IS NOT NULL), '[]'::json) AS standard_items,
+             FILTER (WHERE si.id IS NOT NULL${projectId ? ` AND EXISTS (
+               SELECT 1 FROM project_standard_items scoped_psi
+               WHERE scoped_psi.project_id = $1 AND scoped_psi.standard_item_id = si.id
+             )` : ''}), '[]'::json) AS standard_items,
              COALESCE((SELECT json_agg(center_name ORDER BY center_name)
                         FROM supervision_definition_centers WHERE definition_id = d.id), '[]'::json) AS centers
       FROM supervision_definitions d
@@ -278,9 +293,31 @@ class SupervisionDefinitionRepository {
     return { rows: result.rows, total, page: currentPage, pageSize, pageCount };
   }
 
-  async listObjectWorkbench({ center = '', search = '', category = '', page = 1, pageSize = 20 } = {}) {
+  async listObjectWorkbench({ center = '', search = '', category = '', projectId = '', page = 1, pageSize = 20 } = {}) {
     const conditions = [ `o.status = 'active'` ];
     const values = [];
+    let projectPlanCondition = '';
+    if (projectId) {
+      values.push(projectId);
+      const parameter = `$${values.length}`;
+      projectPlanCondition = `AND EXISTS (
+        SELECT 1
+        FROM supervision_definition_standard_items scope_dsi
+        JOIN project_standard_items scope_psi
+          ON scope_psi.standard_item_id = scope_dsi.standard_item_id
+         AND scope_psi.project_id = ${parameter}
+        WHERE scope_dsi.definition_id = d.id
+      )`;
+      conditions.push(`EXISTS (
+        SELECT 1
+        FROM supervision_definitions scope_d
+        JOIN supervision_definition_standard_items scope_dsi ON scope_dsi.definition_id = scope_d.id
+        JOIN project_standard_items scope_psi
+          ON scope_psi.standard_item_id = scope_dsi.standard_item_id
+         AND scope_psi.project_id = ${parameter}
+        WHERE scope_d.canonical_object_id = o.id AND scope_d.status = 'active'
+      )`);
+    }
     if (center) {
       values.push(center);
       conditions.push(`EXISTS (SELECT 1 FROM supervision_definition_centers fdc
@@ -334,7 +371,7 @@ class SupervisionDefinitionRepository {
              )) FILTER (WHERE d.id IS NOT NULL), '[]'::jsonb) AS plans
       FROM supervision_objects o
       LEFT JOIN supervision_object_categories c ON c.id = o.category_id
-      LEFT JOIN supervision_definitions d ON d.canonical_object_id = o.id AND d.status = 'active'
+      LEFT JOIN supervision_definitions d ON d.canonical_object_id = o.id AND d.status = 'active' ${projectPlanCondition}
       LEFT JOIN supervision_definition_standard_items dsi ON dsi.definition_id = d.id
       LEFT JOIN supervision_definition_centers dc ON dc.definition_id = d.id
       LEFT JOIN supervision_object_aliases oa ON oa.object_id = o.id
@@ -1215,11 +1252,29 @@ class SupervisionDefinitionRepository {
     return result.rows;
   }
 
-  async searchStandardItems(search = '', limit = 30) {
+  async searchStandardItems(search = '', limit = 30, { projectId = '', chapterIds = [] } = {}) {
     const term = String(search || '').trim();
     if (!term) return [];
+    const values = [ `%${term}%`, `${term}%`, limit ];
+    const predicates = [
+      `(si.item_code ILIKE $1 OR si.standard_number ILIKE $1
+       OR COALESCE(si.title, '') ILIKE $1 OR si.content ILIKE $1
+       OR s.code ILIKE $1 OR sv.version ILIKE $1)`,
+    ];
+    if (projectId) {
+      values.push(projectId);
+      predicates.push(`EXISTS (
+        SELECT 1 FROM project_standard_items psi
+        WHERE psi.project_id = $${values.length} AND psi.standard_item_id = si.id
+      )`);
+    }
+    if (chapterIds.length) {
+      values.push(chapterIds);
+      predicates.push(`si.chapter_id = ANY($${values.length}::uuid[])`);
+    }
     const result = await this.pool.query(`
       SELECT si.id, si.item_code AS code, si.standard_number AS "standardNumber", si.title,
+             si.chapter_id AS "chapterId",
              sc.code AS "chapterCode", sc.name AS "chapterName",
              s.code AS "standardCode", sv.version, left(si.content, 1000) AS content,
              left(si.content, 260) AS preview
@@ -1227,14 +1282,41 @@ class SupervisionDefinitionRepository {
       JOIN standard_versions sv ON sv.id = si.standard_version_id
       JOIN standards s ON s.id = sv.standard_id
       JOIN standard_chapters sc ON sc.id = si.chapter_id
-      WHERE si.item_code ILIKE $1 OR si.standard_number ILIKE $1
-         OR COALESCE(si.title, '') ILIKE $1 OR si.content ILIKE $1
-         OR s.code ILIKE $1 OR sv.version ILIKE $1
+      WHERE ${predicates.join(' AND ')}
       ORDER BY
         CASE WHEN si.standard_number ILIKE $2 OR si.item_code ILIKE $2 THEN 0 ELSE 1 END,
         s.code, sv.version, si.item_code
-      LIMIT $3`, [ `%${term}%`, `${term}%`, limit ]);
+      LIMIT $3`, values);
     return result.rows;
+  }
+
+  async canChapterOwnerEditDefinition({ definitionId, projectId, chapterIds }) {
+    if (!definitionId || !projectId || !chapterIds.length) return false;
+    const linked = await this.pool.query(`
+      SELECT si.id, si.chapter_id
+      FROM supervision_definition_standard_items dsi
+      JOIN project_standard_items psi
+        ON psi.standard_item_id = dsi.standard_item_id AND psi.project_id = $2
+      JOIN standard_items si ON si.id = dsi.standard_item_id
+      JOIN supervision_definitions d ON d.id = dsi.definition_id AND d.status = 'active'
+      WHERE dsi.definition_id = $1`, [ definitionId, projectId ]);
+    return linked.rowCount > 0
+      && linked.rows.every(row => chapterIds.includes(String(row.chapter_id)));
+  }
+
+  async standardItemsBelongToProjectChapters({ projectId, standardItemIds, chapterIds = [] }) {
+    if (!projectId || !standardItemIds.length) return false;
+    const values = [ projectId, standardItemIds ];
+    const chapterCondition = chapterIds.length ? 'AND si.chapter_id = ANY($3::uuid[])' : '';
+    if (chapterIds.length) values.push(chapterIds);
+    const result = await this.pool.query(`
+      SELECT si.id
+      FROM standard_items si
+      JOIN project_standard_items psi
+        ON psi.standard_item_id = si.id AND psi.project_id = $1
+      WHERE si.id = ANY($2::uuid[])
+        ${chapterCondition}`, values);
+    return result.rowCount === new Set(standardItemIds).size;
   }
 
   async listDefinitionFieldOptions() {
@@ -1306,7 +1388,7 @@ class SupervisionDefinitionRepository {
     }
   }
 
-  async update(id, { fields, standardItemIds }, actorId) {
+  async update(id, { fields, standardItemIds }, actorId, { projectId = '' } = {}) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -1325,9 +1407,16 @@ class SupervisionDefinitionRepository {
         await client.query('ROLLBACK');
         return null;
       }
-      const availableItems = await client.query('SELECT id FROM standard_items WHERE id = ANY($1::uuid[])', [ standardItemIds ]);
+      const availableItems = projectId
+        ? await client.query(`
+            SELECT si.id
+            FROM standard_items si
+            JOIN project_standard_items psi
+              ON psi.standard_item_id = si.id AND psi.project_id = $2
+            WHERE si.id = ANY($1::uuid[])`, [ standardItemIds, projectId ])
+        : await client.query('SELECT id FROM standard_items WHERE id = ANY($1::uuid[])', [ standardItemIds ]);
       if (availableItems.rowCount !== standardItemIds.length) {
-        const error = new Error('所选标准项不存在或已删除');
+        const error = new Error('所选标准项不存在、已删除或不属于当前项目');
         error.code = 'INVALID_STANDARD_ITEMS';
         throw error;
       }
@@ -1348,7 +1437,23 @@ class SupervisionDefinitionRepository {
         await client.query('ROLLBACK');
         return null;
       }
-      await client.query('DELETE FROM supervision_definition_standard_items WHERE definition_id = $1', [ id ]);
+      let scopedOldItemIds = oldResult.rows[0].standard_item_ids || [];
+      if (projectId) {
+        const scoped = await client.query(`
+          SELECT standard_item_id::text
+          FROM project_standard_items
+          WHERE project_id = $1 AND standard_item_id = ANY($2::uuid[])`,
+        [ projectId, scopedOldItemIds ]);
+        scopedOldItemIds = scoped.rows.map(row => String(row.standard_item_id));
+      }
+      if (projectId) {
+        await client.query(`
+          DELETE FROM supervision_definition_standard_items
+          WHERE definition_id = $1 AND standard_item_id = ANY($2::uuid[])`,
+        [ id, scopedOldItemIds ]);
+      } else {
+        await client.query('DELETE FROM supervision_definition_standard_items WHERE definition_id = $1', [ id ]);
+      }
       for (const standardItemId of standardItemIds) {
         await client.query(`
           INSERT INTO supervision_definition_standard_items (definition_id, standard_item_id)
@@ -1386,7 +1491,7 @@ class SupervisionDefinitionRepository {
       const oldCenters = [ ...(old.centers || []) ].sort();
       const newCenters = [ ...(fields.centers || []) ].sort();
       if (JSON.stringify(oldCenters) !== JSON.stringify(newCenters)) changedFields.push('适用机构');
-      const oldItems = [ ...(old.standard_item_ids || []) ].sort();
+      const oldItems = [ ...(projectId ? scopedOldItemIds : (old.standard_item_ids || [])) ].sort();
       const newItems = [ ...standardItemIds ].sort();
       if (JSON.stringify(oldItems) !== JSON.stringify(newItems)) changedFields.push('关联标准项');
       const changeSummary = changedFields.length

@@ -1,26 +1,70 @@
 'use strict';
 
 const Controller = require('egg').Controller;
-const { requireGlobalRead, requireGlobalWrite } = require('../lib/authorization');
+const { canManageProject, requireGlobalRead, requireGlobalWrite, requireProject } = require('../lib/authorization');
 const { friendlyAiError } = require('../lib/aiProvider');
 
 class SupervisionDefinitionController extends Controller {
+  globalReadAllowed() {
+    return (this.ctx.state.capabilities || {}).globalRead === true;
+  }
+
+  supervisionScope() {
+    if (this.globalReadAllowed()) {
+      return {
+        global: true,
+        projectId: '',
+        ownedChapterIds: [],
+        canManageAllPlans: this.globalWriteAllowed(),
+      };
+    }
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(403, '请先选择项目');
+    requireProject(this.ctx, project.id);
+    return {
+      global: false,
+      projectId: project.id,
+      ownedChapterIds: this.ctx.state.responsibleChapterIds || [],
+      canManageAllPlans: canManageProject(this.ctx.state.roles || [], project.id),
+    };
+  }
+
   async index() {
-    requireGlobalRead(this.ctx);
+    const scope = this.supervisionScope();
+    const data = await this.ctx.service.supervisionDefinition.list({
+      ...this.ctx.query,
+      projectId: scope.projectId,
+    });
+    const ownedChapters = new Set(scope.ownedChapterIds);
+    data.definitions = data.definitions.map(definition => {
+      const chapters = (definition.standard_items || []).map(item => String(item.chapterId || '')).filter(Boolean);
+      return {
+        ...definition,
+        can_edit: definition.status === 'active' && (scope.canManageAllPlans
+          || (chapters.length > 0 && chapters.every(chapterId => ownedChapters.has(chapterId)))),
+      };
+    });
     await this.ctx.render('supervision-definitions/index', {
       title: '检查方案',
-      ...await this.ctx.service.supervisionDefinition.list(this.ctx.query),
+      ...data,
       csrf: this.ctx.csrf,
+      isGlobalPlanScope: scope.global,
+      planProjectId: scope.projectId,
+      canWritePlans: scope.canManageAllPlans || scope.ownedChapterIds.length > 0,
     });
   }
 
   async centerObjects() {
-    requireGlobalRead(this.ctx);
+    const scope = this.supervisionScope();
     await this.ctx.render('supervision-center-objects/index', {
       title: '检查对象',
-      ...await this.ctx.service.supervisionDefinition.listCenterObjects(this.ctx.query),
+      ...await this.ctx.service.supervisionDefinition.listCenterObjects({
+        ...this.ctx.query,
+        projectId: scope.projectId,
+      }),
       csrf: this.ctx.csrf,
       user: this.ctx.state.user,
+      objectProjectId: scope.projectId,
     });
   }
 
@@ -216,24 +260,73 @@ class SupervisionDefinitionController extends Controller {
   }
 
   async standardItemOptions() {
-    requireGlobalRead(this.ctx);
+    const scope = this.supervisionScope();
+    const requestedProjectId = String(this.ctx.query.projectId || '').trim();
+    if (requestedProjectId && requestedProjectId !== scope.projectId) {
+      this.ctx.throw(403, '无权搜索其他项目的标准项');
+    }
     this.ctx.body = {
-      data: await this.ctx.service.supervisionDefinition.searchStandardItemOptions(this.ctx.query.q),
+      data: await this.ctx.service.supervisionDefinition.searchStandardItemOptions(this.ctx.query.q, {
+        projectId: scope.projectId,
+        chapterIds: scope.canManageAllPlans ? [] : scope.ownedChapterIds,
+      }),
     };
   }
 
+  async requirePlanWrite(definitionId = '') {
+    const scope = this.supervisionScope();
+    if (!scope.canManageAllPlans && !scope.ownedChapterIds.length) {
+      this.ctx.throw(403, '仅项目管理员或章节负责人可维护检查方案');
+    }
+    if (definitionId && !scope.canManageAllPlans) {
+      const editable = await this.ctx.service.supervisionDefinition.canChapterOwnerEditDefinition(
+        definitionId,
+        scope.projectId,
+        scope.ownedChapterIds,
+      );
+      if (!editable) this.ctx.throw(403, '只能维护本人负责章节的检查方案');
+    }
+    return scope;
+  }
+
+  async requirePlanStandardItems(payload, scope) {
+    if (scope.global) return;
+    const raw = Array.isArray(payload.standardItemIds)
+      ? payload.standardItemIds
+      : [ payload.standardItemIds ];
+    const ids = [ ...new Set(raw.map(value => String(value || '').trim()).filter(Boolean)) ];
+    const requestedProjectId = String(payload.projectId || '').trim();
+    if (requestedProjectId && requestedProjectId !== scope.projectId) {
+      this.ctx.throw(403, '无权维护其他项目的检查方案');
+    }
+    const allowed = await this.ctx.service.supervisionDefinition.standardItemsBelongToProjectChapters(
+      scope.projectId,
+      ids,
+      scope.canManageAllPlans ? [] : scope.ownedChapterIds,
+    );
+    if (!allowed) this.ctx.throw(403, '关联标准项必须属于当前项目及本人负责章节');
+  }
+
   async create() {
-    requireGlobalWrite(this.ctx);
-    await this.ctx.service.supervisionDefinition.create(this.ctx.request.body || {}, this.ctx.session.userId);
+    const payload = this.ctx.request.body || {};
+    const scope = await this.requirePlanWrite();
+    await this.requirePlanStandardItems(payload, scope);
+    await this.ctx.service.supervisionDefinition.create(payload, this.ctx.session.userId);
     this.ctx.redirect('/supervision-definitions?notice=' + encodeURIComponent('监督定义已创建'));
   }
 
   async createFromJointCheck() {
-    requireGlobalWrite(this.ctx);
     const payload = this.ctx.request.body || {};
     const definitionId = String(payload.definitionId || '').trim();
+    const scope = await this.requirePlanWrite(definitionId);
+    await this.requirePlanStandardItems(payload, scope);
     if (definitionId) {
-      await this.ctx.service.supervisionDefinition.update(definitionId, payload, this.ctx.session.userId);
+      await this.ctx.service.supervisionDefinition.update(
+        definitionId,
+        payload,
+        this.ctx.session.userId,
+        { projectId: scope.projectId },
+      );
     } else {
       await this.ctx.service.supervisionDefinition.create(payload, this.ctx.session.userId);
     }
@@ -245,8 +338,16 @@ class SupervisionDefinitionController extends Controller {
   }
 
   async update() {
-    requireGlobalWrite(this.ctx);
-    await this.ctx.service.supervisionDefinition.update(this.ctx.params.definitionId, this.ctx.request.body || {}, this.ctx.session.userId);
+    const payload = this.ctx.request.body || {};
+    const definitionId = this.ctx.params.definitionId;
+    const scope = await this.requirePlanWrite(definitionId);
+    await this.requirePlanStandardItems(payload, scope);
+    await this.ctx.service.supervisionDefinition.update(
+      definitionId,
+      payload,
+      this.ctx.session.userId,
+      { projectId: scope.projectId },
+    );
     this.ctx.redirect('/supervision-definitions');
   }
 }

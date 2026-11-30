@@ -102,12 +102,12 @@ class ProjectController extends Controller {
       this.ctx.params.standardVersionId,
       this.ctx.query,
     );
-    const canEditPlan = (this.ctx.state.roles || []).some(role =>
-      !role.projectId && [ 'system_admin', 'security_admin' ].includes(role.code));
     const editableChapterIds = await this.ctx.service.project.listUserResponsibleChapterIds(
       currentProject.id,
       this.ctx.session.userId,
     );
+    const canEditPlan = canManageProject(this.ctx.state.roles || [], currentProject.id)
+      || editableChapterIds.length > 0;
     let planEditor = {
       objectOptions: [], checkMethodOptions: [], centerOptions: [],
       checkLayerOptions: [], frequencyOptions: [],
