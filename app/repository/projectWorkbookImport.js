@@ -1,8 +1,9 @@
 'use strict';
 
-const { normalizeKey, splitEvidence } = require('../lib/projectWorkbookImport');
+const { formatAnswerAssignments, normalizeKey, splitEvidence } = require('../lib/projectWorkbookImport');
 const { normalizeDetails, parseSubmittedAssignmentText } = require('../lib/answerAssignment');
 const { normalizeDefinition } = require('../lib/dedupe');
+const { compareText } = require('../lib/textComparison');
 const SupervisionObjectRepository = require('./supervisionObject');
 
 function normalizedContent(value) {
@@ -70,6 +71,85 @@ function normalizeAnswerRow(row, item) {
     assignmentText: normalized.clauseAssignment || row.assignmentText,
     assignmentDetails: details,
   };
+}
+
+const APPLICABILITY_LABELS = {
+  unspecified: '未标记',
+  applicable: '适用',
+  not_applicable: '不适用',
+};
+const STATUS_LABELS = {
+  unassessed: '未标记',
+  satisfied: '符合',
+  partially_satisfied: '部分符合',
+  not_satisfied: '不符合',
+};
+const KEY_LABELS = { true: '是', false: '否' };
+
+function currentAssignmentText(item) {
+  return formatAnswerAssignments(
+    Array.isArray(item.current_assignment_details) ? item.current_assignment_details : [],
+    item.current_clause_assignment || ''
+  );
+}
+
+function buildImportChanges(row, currentItem) {
+  const importedAssignment = row.providerAssignment || row.assignmentText || '';
+  const candidates = [
+    {
+      key: 'assignment',
+      label: '应答赋值',
+      before: currentAssignmentText(currentItem),
+      after: importedAssignment,
+      provided: Boolean(importedAssignment || (row.assignmentDetails || []).length),
+    },
+    {
+      key: 'compliance_description',
+      label: '制度符合性描述',
+      before: currentItem.current_compliance_description || '',
+      after: row.complianceDescription || '',
+      provided: Boolean(row.complianceDescription),
+    },
+    {
+      key: 'actual_evidence',
+      label: '实际证据',
+      before: currentItem.current_actual_evidence || '',
+      after: row.actualEvidence || '',
+      provided: Boolean(row.actualEvidence),
+    },
+    {
+      key: 'applicability',
+      label: '适用性',
+      before: APPLICABILITY_LABELS[currentItem.current_applicability || 'unspecified'] || '未标记',
+      after: row.applicability == null ? '' : APPLICABILITY_LABELS[row.applicability] || '未标记',
+      provided: row.applicability != null,
+    },
+    {
+      key: 'status',
+      label: '符合性',
+      before: STATUS_LABELS[currentItem.current_status || 'unassessed'] || '未标记',
+      after: row.answerStatus == null ? '' : STATUS_LABELS[row.answerStatus] || '未标记',
+      provided: row.answerStatus != null,
+    },
+    {
+      key: 'is_key',
+      label: '重点项',
+      before: KEY_LABELS[Boolean(currentItem.current_is_key)] || '否',
+      after: row.isKey == null ? '' : KEY_LABELS[Boolean(row.isKey)],
+      provided: row.isKey != null,
+    },
+    {
+      key: 'answer_notes',
+      label: '备注',
+      before: currentItem.current_answer_notes || '',
+      after: row.answerNotes || '',
+      provided: Boolean(row.answerNotes),
+    },
+  ];
+  return candidates
+    .filter(field => field.provided)
+    .map(field => ({ ...field, ...compareText(field.before, field.after) }))
+    .filter(field => field.changed);
 }
 
 function sourceItemMap(items) {
@@ -155,8 +235,20 @@ class ProjectWorkbookImportRepository {
   async listProjectStandardItems(projectId) {
     const result = await this.pool.query(`
       SELECT psi.standard_item_id, psi.item_code_snapshot, psi.standard_number_snapshot,
-             psi.explanation_snapshot, psi.content_snapshot
+             psi.explanation_snapshot, psi.content_snapshot,
+             psa.clause_assignment AS current_clause_assignment,
+             COALESCE(psa.assignment_details, '[]'::jsonb) AS current_assignment_details,
+             psa.compliance_description AS current_compliance_description,
+             psa.actual_evidence AS current_actual_evidence,
+             psa.applicability AS current_applicability,
+             psa.status AS current_status,
+             psa.is_key AS current_is_key,
+             psa.answer_notes AS current_answer_notes
       FROM project_standard_items psi
+      LEFT JOIN project_standard_answers psa
+        ON psa.project_id = psi.project_id
+        AND psa.standard_item_id = psi.standard_item_id
+        AND psa.cloud_center_id IS NULL
       WHERE psi.project_id = $1`, [ projectId ]);
     return result.rows;
   }
@@ -221,6 +313,7 @@ class ProjectWorkbookImportRepository {
         { ...row, standardItemId: unique[0].standard_item_id, itemCodeSnapshot: unique[0].item_code_snapshot },
         currentSource || unique[0]
       );
+      match.importChanges = buildImportChanges(match, unique[0]);
       matches.push(match);
       if (row.sourceKind !== 'answer' && row.content && normalizedContent(row.content) !== normalizedContent(standardContentForComparison(unique[0]))) {
         contentDifferences.push({ sourceSheet: row.sourceSheet, sourceRow: row.sourceRow, clauseNumber: row.clauseNumber, snapshotContent: standardContentForComparison(unique[0]), importedContent: row.content });
@@ -248,9 +341,19 @@ class ProjectWorkbookImportRepository {
         importMode: job.payload.importMode || 'project',
         assignmentDetailCount: matches.reduce((sum, row) => sum + (row.assignmentDetails || []).length, 0),
         assignmentReviewCount: matches.reduce((sum, row) => sum + (row.assignmentDetails || []).filter(detail => detail.reviewRequired).length, 0),
+        changedFieldCount: matches.reduce((sum, row) => sum + (row.importChanges || []).length, 0),
+        changedMatchCount: matches.filter(row => (row.importChanges || []).length).length,
         snapshotMissingCount: unmatched.filter(row => /项目快照缺少此项/.test(row.reason || '')).length,
       },
-      previewRows: matches.slice(0, 8).map(row => ({ clauseNumber: row.clauseNumber || row.standardNumber, content: row.content || row.complianceDescription, assignmentText: row.assignmentText, assignmentDetails: row.assignmentDetails || [], sourceSheet: row.sourceSheet })),
+      previewRows: matches
+        .filter(row => (row.importChanges || []).length)
+        .slice(0, 50)
+        .map(row => ({
+          clauseNumber: row.clauseNumber || row.standardNumber,
+          standardNumber: row.standardNumber,
+          sourceSheet: row.sourceSheet,
+          importChanges: row.importChanges,
+        })),
     };
   }
 

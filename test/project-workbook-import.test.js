@@ -292,6 +292,36 @@ test('revalidates assignments against the current standard and drops stale semic
   assert.equal(review.matches[0].assignmentDetails[0].reviewReason, null);
 });
 
+test('compares imported answer fields with current project values', async () => {
+  const repository = new ProjectWorkbookImportRepository({ query: async () => ({ rows: [] }) });
+  repository.getJob = async () => ({ payload: { importMode: 'answer', rows: [ {
+    sourceKind: 'answer', sourceSheet: 'Sheet1', sourceRow: 3, standardNumber: 'STD-1',
+    assignmentText: '每年一次', complianceDescription: '新的制度描述',
+    actualEvidence: '新的实际证据', answerNotes: '', applicability: null,
+    answerStatus: 'partially_satisfied', isKey: true,
+  } ] } });
+  repository.listProjectCloudCenters = async () => [];
+  repository.listProjectStandardItems = async () => [ {
+    standard_item_id: 'item-1', item_code_snapshot: '1.1', standard_number_snapshot: 'STD-1',
+    explanation_snapshot: null, content_snapshot: '按照[赋值：频率]执行。',
+    current_clause_assignment: '每月一次', current_assignment_details: [],
+    current_compliance_description: '旧的制度描述', current_actual_evidence: '旧的实际证据',
+    current_applicability: 'applicable', current_status: 'satisfied',
+    current_is_key: false, current_answer_notes: '原备注',
+  } ];
+  const review = await repository.getReview('project-1', 'job-1');
+  assert.equal(review.summary.changedMatchCount, 1);
+  assert.equal(review.summary.changedFieldCount, 5);
+  assert.deepEqual(review.previewRows[0].importChanges.map(change => change.label), [
+    '应答赋值', '制度符合性描述', '实际证据', '符合性', '重点项',
+  ]);
+  const status = review.previewRows[0].importChanges.find(change => change.label === '符合性');
+  assert.equal(status.beforeSegments.map(segment => segment.text).join(''), '符合');
+  assert.equal(status.afterSegments.map(segment => segment.text).join(''), '部分符合');
+  assert.equal(review.previewRows[0].importChanges.some(change => change.label === '适用性'), false);
+  assert.equal(review.previewRows[0].importChanges.some(change => change.label === '备注'), false);
+});
+
 test('does not import an assignment value when the matched standard item has no assignment placeholder', async () => {
   const repository = new ProjectWorkbookImportRepository({ query: async () => ({ rows: [] }) });
   repository.getJob = async () => ({ payload: { importMode: 'answer', rows: [ {

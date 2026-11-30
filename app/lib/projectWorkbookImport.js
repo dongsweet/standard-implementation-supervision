@@ -704,6 +704,7 @@ async function parseProjectWorkbookFile(filePath, fileName) {
 module.exports = {
   buildAnswerAssignmentDetails,
   DEFAULT_CLOUD_CENTERS,
+  formatAnswerAssignments,
   parseProjectRows,
   parseAnswerWorkbookRows,
   parseProjectWorkbookFile,
