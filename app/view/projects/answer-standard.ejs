@@ -68,12 +68,13 @@ const assignmentDisplayValue = detail => {
   .answer-heading-toggle-icon { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 1px solid var(--bs-border-color); border-radius: .25rem; font-weight: 700; }
   .answer-heading-group-count { margin-left: auto; color: var(--bs-secondary-color); font-size: .82rem; }
   .answer-chapter-pagination .pagination { margin-bottom: 0; }
-  .answer-filter-form { display:grid; grid-template-columns:minmax(13rem,1.6fr) minmax(11rem,1.1fr) minmax(9rem,.9fr) minmax(7rem,.7fr) minmax(8rem,.8fr) auto; gap:.45rem; align-items:end; }
+  .answer-filter-form { display:grid; grid-template-columns:minmax(13rem,1.6fr) minmax(11rem,1.1fr) minmax(9rem,.9fr) minmax(7rem,.7fr) minmax(8rem,.8fr) auto; gap:.45rem; align-items:start; }
   .answer-filter-form > .filter-field { min-width: 0; }
   .answer-filter-form .form-label { white-space: nowrap; }
-  .answer-filter-actions { display:flex; gap:.35rem; align-items:end; }
-  .answer-filter-footer { display:flex; align-items:center; gap:.5rem; min-width:0; }
-  .answer-filter-footer .pagination { flex-wrap:nowrap; }
+  .answer-filter-actions { display:flex; gap:.35rem; align-items:center; min-height:2.1rem; }
+  .answer-filter-footer { display:flex; align-items:center; justify-content:space-between; gap:.75rem; min-width:0; width:100%; }
+  .answer-filter-footer nav { margin-left:auto; min-width:0; }
+  .answer-filter-footer .pagination { flex-wrap:nowrap; margin:0; }
   .answer-action-button { padding:.18rem .4rem; font-size:.76rem; white-space:nowrap; }
   @media (max-width: 991.98px) {
     .answer-filter-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -90,7 +91,7 @@ const assignmentDisplayValue = detail => {
 
 <div class="answer-page-shell"><div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <span class="text-secondary">当前项目：<strong><%= project.project_name %></strong>　规范：<strong><%= project.standard_code %> · <%= project.standard_name %></strong>　版本：<strong><%= project.version %></strong></span>
-  <div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-outline-primary" href="/standard-joint-check/<%= project.standard_version_id %>">标准落实会审</a><% if (canImport) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerImportModal">导入规范满足情况</button><% } %><a class="btn btn-sm btn-outline-secondary" href="/chapter-answers">返回规范总览</a></div>
+  <div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-outline-primary" href="/standard-joint-check/<%= project.standard_version_id %>">章节核对</a><% if (canImport) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerImportModal">导入规范满足情况</button><% } %><a class="btn btn-sm btn-outline-secondary" href="/chapter-answers">返回规范总览</a></div>
 </div>
 
 <% if (canImport) { %><div class="modal fade" id="answerImportModal" tabindex="-1" aria-labelledby="answerImportModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form method="post" action="/projects/<%= currentProject.id %>/data-imports" enctype="multipart/form-data"><input type="hidden" name="_csrf" value="<%= csrf %>"><div class="modal-header"><h2 class="modal-title fs-5" id="answerImportModalLabel">导入规范满足情况</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div><div class="modal-body"><p class="small text-secondary">上传按标准化编号整理的规范满足工作簿，系统会先匹配、预览赋值和证据，再确认写入当前项目。</p><input class="form-control" type="file" name="file" accept=".xlsx" required><div class="form-text mt-2">说明项中的赋值也会按说明项自己的标准化编号导入。</div></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">上传并预览</button></div></form></div></div></div><% } %>
