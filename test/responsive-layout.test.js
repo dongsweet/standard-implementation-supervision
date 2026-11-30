@@ -51,11 +51,11 @@ test('keeps the compact answer table inside the viewport without horizontal navi
   assert.match(view, /id="collapseAnswerGroups" type="button">全部收起/);
 });
 
-test('keeps the chapter answer modal compact with a fixed footer and wider description', () => {
-  const view = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
-  assert.match(view, /\.answer-modal \.answer-modal-form > \.modal-body \{ min-height:0; overflow-y:auto; \}/);
-  assert.match(view, /\.answer-modal \.answer-modal-form > \.modal-footer \{ position:sticky; bottom:0; z-index:2; flex:0 0 auto; background:#fff;/);
-  const markerRow = view.match(/<div class="row g-2">[\s\S]*?name="isKey"[\s\S]*?<\/select><\/div>/)?.[0] || '';
+test('keeps the shared answer editor compact with a fixed footer and wider description', () => {
+  const view = fs.readFileSync(path.join(root, 'projects/partials/answer-editor.ejs'), 'utf8');
+  assert.match(view, /\.answer-editor-modal \.answer-editor-form > \.modal-body \{ min-height:0; overflow-y:auto; \}/);
+  assert.match(view, /\.answer-editor-modal \.answer-editor-form > \.modal-footer \{ position:sticky; bottom:0; z-index:2; flex:0 0 auto; background:#fff;/);
+  const markerRow = view.match(/<div class="row g-2">[\s\S]*?name="isKey"[\s\S]*?<\/select>\s*<\/div>/)?.[0] || '';
   assert.match(markerRow, /适用性标记/);
   assert.match(markerRow, /name="applicability"/);
   assert.match(markerRow, /符合性标记/);
@@ -65,8 +65,18 @@ test('keeps the chapter answer modal compact with a fixed footer and wider descr
   assert.match(view, /<div class="col-md-8">[\s\S]*name="complianceDescription" rows="7"/);
   assert.match(view, /<div class="col-md-4">[\s\S]*name="actualEvidence" rows="7"/);
   assert.doesNotMatch(view, /name="expectedEvidence"/);
-  assert.match(view, /\.answer-modal \.answer-modal-description \{ min-height:9rem; \}/);
-  assert.match(view, /\.answer-modal \.answer-modal-summary \{[\s\S]*font-size:\.78rem/);
+  assert.match(view, /\.answer-editor-modal \.answer-editor-description \{ min-height:9rem; \}/);
+  assert.match(view, /\.answer-editor-modal \.answer-editor-summary \{[\s\S]*font-size:\.78rem/);
+});
+
+test('shares one answer editor between chapter answers and chapter review', () => {
+  const answerView = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
+  const reviewView = fs.readFileSync(path.join(root, 'projects/standard-matrix.ejs'), 'utf8');
+  assert.match(answerView, /include\('\.\/partials\/answer-editor'/);
+  assert.match(reviewView, /include\('\.\/partials\/answer-editor'/);
+  assert.doesNotMatch(answerView, /id="answerEditorModal-/);
+  assert.doesNotMatch(reviewView, /id="answerEditorModal-/);
+  assert.doesNotMatch(reviewView, /matrixAnswerModal|name="expectedEvidence"/);
 });
 
 test('provides a persistent desktop sidebar collapse control and mobile drawer toggle', () => {

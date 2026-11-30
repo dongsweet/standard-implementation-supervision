@@ -1,0 +1,205 @@
+<%
+const editorItems = Array.isArray(answerEditorItems) ? answerEditorItems : [];
+const editorProjectId = String(answerEditorProjectId || '');
+const editorReturnTo = String(answerEditorReturnTo || '');
+const editorCsrf = String(answerEditorCsrf || '');
+%>
+<% if (editorItems.length) { %>
+<style>
+  .answer-editor-modal .modal-content { display:flex; max-height:calc(100dvh - 1rem); }
+  .answer-editor-modal .answer-editor-form { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; max-height:100%; }
+  .answer-editor-modal .answer-editor-form > .modal-body { min-height:0; overflow-y:auto; }
+  .answer-editor-modal .answer-editor-form > .modal-footer { position:sticky; bottom:0; z-index:2; flex:0 0 auto; background:#fff; border-top:1px solid var(--bs-border-color); }
+  .answer-editor-modal .answer-editor-summary { padding:.55rem .65rem; margin-bottom:.65rem; font-size:.78rem; line-height:1.45; }
+  .answer-editor-modal .answer-item-copy { font-size:.78rem; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .answer-editor-modal .answer-item-explanation { margin-bottom:.25rem; padding:.2rem .45rem; border-left:3px solid var(--bs-info); background:var(--bs-tertiary-bg); font-size:.78rem; line-height:1.45; }
+  .answer-editor-modal .answer-item-explanation-label { margin-right:.35rem; color:var(--bs-secondary-color); font-weight:600; }
+  .answer-editor-modal .answer-editor-field-label { font-size:.8rem; margin-bottom:.25rem; }
+  .answer-editor-modal .answer-editor-description { min-height:9rem; }
+  .answer-editor-modal .answer-editor-evidence { min-height:6rem; }
+</style>
+<% editorItems.forEach(item => { const answerForm = item.assignment_form || { hasStructuredControls:false, controls:[] }; %>
+<div class="modal fade answer-editor-modal" id="answerEditorModal-<%= item.standard_item_id %>" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <form class="answer-editor-form" method="post" action="/projects/<%= editorProjectId %>/answers/<%= item.standard_item_id %>" data-answer-editor-form>
+        <input type="hidden" name="_csrf" value="<%= editorCsrf %>">
+        <input type="hidden" name="returnTo" value="<%= editorReturnTo %>">
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title fs-5">编辑应答 · <%= item.item_code_snapshot %></h2>
+            <div class="small text-secondary"><%= item.standard_number_snapshot || [item.chapter_code_snapshot, item.title].filter(Boolean).join(' · ') %></div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body">
+          <div class="border rounded answer-editor-summary bg-body-tertiary">
+            <% if (item.explanation_snapshot) { %><div class="answer-item-explanation"><span class="answer-item-explanation-label">说明：</span><span><%= item.explanation_snapshot %></span></div><% } %>
+            <% if (item.content_snapshot && item.content_snapshot !== item.explanation_snapshot) { %><div class="answer-item-copy"><%= item.content_snapshot %></div><% } %>
+          </div>
+          <div class="row g-2">
+            <div class="col-md-4">
+              <label class="answer-editor-field-label form-label" for="answerApplicability-<%= item.standard_item_id %>">适用性标记</label>
+              <select class="form-select form-select-sm" id="answerApplicability-<%= item.standard_item_id %>" name="applicability">
+                <option value="unspecified" <%= item.applicability === 'unspecified' ? 'selected' : '' %>>未标记</option>
+                <option value="applicable" <%= item.applicability === 'applicable' ? 'selected' : '' %>>适用</option>
+                <option value="not_applicable" <%= item.applicability === 'not_applicable' ? 'selected' : '' %>>不适用</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="answer-editor-field-label form-label" for="answerStatus-<%= item.standard_item_id %>">符合性标记</label>
+              <select class="form-select form-select-sm" id="answerStatus-<%= item.standard_item_id %>" name="status">
+                <option value="unassessed" <%= item.answer_status === 'unassessed' ? 'selected' : '' %>>未标记</option>
+                <option value="satisfied" <%= item.answer_status === 'satisfied' ? 'selected' : '' %>>符合</option>
+                <option value="partially_satisfied" <%= item.answer_status === 'partially_satisfied' ? 'selected' : '' %>>部分符合</option>
+                <option value="not_satisfied" <%= item.answer_status === 'not_satisfied' ? 'selected' : '' %>>不符合</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="answer-editor-field-label form-label" for="answerPriority-<%= item.standard_item_id %>">重点项标记</label>
+              <select class="form-select form-select-sm" id="answerPriority-<%= item.standard_item_id %>" name="isKey">
+                <option value="">非重点项</option>
+                <option value="true" <%= item.is_key ? 'selected' : '' %>>重点项</option>
+              </select>
+            </div>
+            <% if (answerForm.hasStructuredControls) { %>
+              <div class="col-12">
+                <label class="answer-editor-field-label form-label">占位符赋值</label>
+                <div class="assignment-editor border rounded p-3 bg-body-tertiary" data-assignment-editor>
+                  <% answerForm.controls.forEach(control => { %>
+                    <% if (control.kind === 'selection') { %>
+                      <div class="assignment-selection mb-3" data-role="selection-control" data-selection-key="<%= control.key %>" data-placeholder="<%= control.placeholder %>">
+                        <div class="answer-editor-field-label form-label mb-2">选择项 <span class="text-secondary small">可多选</span></div>
+                        <% control.options.forEach(option => { %>
+                          <div class="assignment-choice">
+                            <div class="form-check">
+                              <input class="form-check-input" type="checkbox" data-role="selection-option" data-value="<%= option.value %>" data-label="<%= option.label %>" data-assignment-label="<%= option.assignmentLabel %>" data-assignment-placeholder="<%= option.assignmentPlaceholder %>" data-assignment-key="<%= option.assignmentPlaceholderId %>" <%= option.selected ? 'checked' : '' %>>
+                              <label class="form-check-label"><%= option.label %></label>
+                            </div>
+                            <% if (option.assignmentPlaceholder) { %>
+                              <div class="assignment-branch ms-4 mt-1 mb-2" data-role="assignment-branch">
+                                <label class="form-label small mb-1"><%= option.assignmentLabel %> 的赋值</label>
+                                <input class="form-control form-control-sm" data-role="assignment-value" data-label="<%= option.assignmentLabel %>" data-placeholder="<%= option.assignmentPlaceholder %>" data-assignment-key="<%= option.assignmentPlaceholderId %>" value="<%= option.assignmentValue %>" placeholder="请填写<%= option.assignmentLabel %>" required>
+                              </div>
+                            <% } %>
+                          </div>
+                        <% }) %>
+                      </div>
+                    <% } else { %>
+                      <div class="assignment-standalone mb-2" data-role="standalone-assignment">
+                        <label class="form-label small mb-1"><%= control.label %></label>
+                        <input class="form-control form-control-sm" data-role="standalone-value" data-label="<%= control.label %>" data-placeholder="<%= control.placeholder %>" data-assignment-key="<%= control.key %>" value="<%= control.value %>" placeholder="请填写<%= control.label %>">
+                      </div>
+                    <% } %>
+                  <% }) %>
+                </div>
+                <input type="hidden" name="assignmentDetails" data-role="assignment-details">
+              </div>
+            <% } %>
+            <div class="col-md-8">
+              <label class="answer-editor-field-label form-label">制度符合性描述</label>
+              <textarea class="form-control answer-editor-description" name="complianceDescription" rows="7"><%= item.compliance_description %></textarea>
+            </div>
+            <div class="col-md-4">
+              <label class="answer-editor-field-label form-label">实际证据</label>
+              <textarea class="form-control answer-editor-evidence" name="actualEvidence" rows="7"><%= item.actual_evidence %></textarea>
+            </div>
+            <div class="col-12">
+              <label class="answer-editor-field-label form-label">备注</label>
+              <textarea class="form-control" name="answerNotes" rows="2"><%= item.answer_notes %></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+          <button class="btn btn-primary" type="submit">保存应答</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<% }) %>
+<script>
+(() => {
+  if (window.answerEditorControlsInstalled) return;
+  window.answerEditorControlsInstalled = true;
+
+  const refreshAssignmentEditor = editor => {
+    editor.querySelectorAll('[data-role="selection-option"]').forEach(option => {
+      const branch = option.closest('.assignment-choice')?.querySelector('[data-role="assignment-branch"]');
+      if (!branch) return;
+      branch.classList.toggle('d-none', !option.checked);
+      const input = branch.querySelector('[data-role="assignment-value"]');
+      if (input) {
+        input.disabled = !option.checked;
+        input.required = option.checked;
+      }
+    });
+  };
+
+  document.querySelectorAll('[data-assignment-editor]').forEach(editor => {
+    editor.querySelectorAll('[data-role="selection-option"]').forEach(option => {
+      option.addEventListener('change', () => refreshAssignmentEditor(editor));
+    });
+    refreshAssignmentEditor(editor);
+  });
+
+  document.querySelectorAll('form[data-answer-editor-form]').forEach(form => {
+    form.addEventListener('submit', event => {
+      const details = [];
+      const emptySelectedAssignment = Array.from(form.querySelectorAll('[data-role="assignment-branch"]:not(.d-none) [data-role="assignment-value"]'))
+        .find(input => !input.value.trim());
+      if (emptySelectedAssignment) {
+        event.preventDefault();
+        emptySelectedAssignment.focus();
+        emptySelectedAssignment.reportValidity();
+        return;
+      }
+      form.querySelectorAll('[data-role="selection-control"]').forEach(control => {
+        const options = Array.from(control.querySelectorAll('[data-role="selection-option"]:checked'));
+        if (!options.length) return;
+        const selectionKey = control.dataset.selectionKey;
+        details.push({
+          type: 'selection',
+          label: '选择',
+          placeholder: control.dataset.placeholder,
+          placeholderId: selectionKey,
+          parentSelectionId: null,
+          selected: true,
+          selectedValues: options.map(option => option.dataset.value),
+          value: options[0].dataset.value,
+        });
+        for (const option of options) {
+          const branch = option.closest('.assignment-choice')?.querySelector('[data-role="assignment-branch"]');
+          const input = branch?.querySelector('[data-role="assignment-value"]');
+          if (!input) continue;
+          details.push({
+            type: 'assignment',
+            label: input.dataset.label,
+            placeholder: input.dataset.placeholder,
+            placeholderId: input.dataset.assignmentKey,
+            parentSelectionId: selectionKey,
+            selected: true,
+            value: input.value.trim(),
+          });
+        }
+      });
+      form.querySelectorAll('[data-role="standalone-value"]').forEach(input => {
+        if (!input.value.trim()) return;
+        details.push({
+          type: 'assignment',
+          label: input.dataset.label,
+          placeholder: input.dataset.placeholder,
+          placeholderId: input.dataset.assignmentKey,
+          parentSelectionId: null,
+          selected: true,
+          value: input.value.trim(),
+        });
+      });
+      const target = form.querySelector('[data-role="assignment-details"]');
+      if (target) target.value = JSON.stringify(details);
+    });
+  });
+})();
+</script>
+<% } %>

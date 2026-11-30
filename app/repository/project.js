@@ -927,7 +927,7 @@ class ProjectRepository {
         clause_assignment = EXCLUDED.clause_assignment,
         assignment_details = EXCLUDED.assignment_details,
         compliance_description = EXCLUDED.compliance_description,
-        expected_evidence = EXCLUDED.expected_evidence,
+        expected_evidence = COALESCE(EXCLUDED.expected_evidence, project_standard_answers.expected_evidence),
         applicability = EXCLUDED.applicability,
         status = EXCLUDED.status, actual_evidence = EXCLUDED.actual_evidence,
         answer_notes = EXCLUDED.answer_notes,

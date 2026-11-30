@@ -369,6 +369,13 @@ test('marks definition field differences and expands hidden differences', { skip
   assert.match(html, /\.definition-diff-fragment \{ color: #b42318 !important; background: #fff1f0;/);
 });
 
+test('uses chapter review terminology on the standard selection page', () => {
+  const html = fs.readFileSync(path.join(viewRoot, 'projects/standard-matrix-overview.ejs'), 'utf8');
+  assert.match(html, />进入核对<\/a>/);
+  assert.match(html, /编辑均在核对页完成/);
+  assert.doesNotMatch(html, /进入会审|会审页/);
+});
+
 test('shows response editing only for catalog-required items', () => {
   const answerView = fs.readFileSync(path.join(viewRoot, 'projects/answer-standard.ejs'), 'utf8');
   const catalogView = fs.readFileSync(path.join(viewRoot, 'standards/version.ejs'), 'utf8');

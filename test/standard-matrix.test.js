@@ -102,8 +102,11 @@ test('renders the standard implementation review with inline answer, plan, and e
   assert.match(html, /\.matrix-action-stack \.btn\{padding:\.25rem \.35rem;font-size:\.8rem;white-space:nowrap\}/);
   assert.match(html, /<details class="mt-2" open><summary class="small text-secondary">规范内容<\/summary>/);
   assert.match(html, /<details class="mt-2" open><summary class="small text-secondary">应答详情<\/summary>/);
-  assert.match(html, /<strong>所需证据：<\/strong>制度文件/);
+  assert.doesNotMatch(html, /所需证据|制度文件/);
   assert.match(html, /action="\/projects\/project-1\/answers\/item-1"/);
+  assert.match(html, /id="answerEditorModal-item-1"/);
+  assert.match(html, /data-answer-editor-form/);
+  assert.doesNotMatch(html, /id="matrixAnswerModal-item-1"/);
   assert.match(html, /id="matrixPlanModal"/);
   assert.match(html, /id="matrixPlanForm"/);
   assert.match(html, /id="matrixReferenceResult"/);
@@ -130,7 +133,7 @@ test('hides answer editing for items marked not required in the catalog', { skip
   });
   assert.match(html, /无需应答/);
   assert.doesNotMatch(html, />编辑应答<\/button>/);
-  assert.doesNotMatch(html, /id="matrixAnswerModal-item-1"/);
+  assert.doesNotMatch(html, /id="answerEditorModal-item-1"/);
 });
 
 test('does not show edit controls to a read-only reviewer', { skip: !ejs }, async () => {
