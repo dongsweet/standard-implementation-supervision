@@ -59,6 +59,16 @@ const assignmentDisplayValue = detail => {
   .answer-item-title-inline { margin-top:.35rem; font-weight:600; line-height:1.35; }
   .answer-item-copy { line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
   .answer-item-heading-path { font-size:.72rem; }
+  .answer-modal .modal-content { display:flex; max-height:calc(100dvh - 1rem); }
+  .answer-modal .answer-modal-form { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; max-height:100%; }
+  .answer-modal .answer-modal-form > .modal-body { min-height:0; overflow-y:auto; }
+  .answer-modal .answer-modal-form > .modal-footer { position:sticky; bottom:0; z-index:2; flex:0 0 auto; background:#fff; border-top:1px solid var(--bs-border-color); }
+  .answer-modal .answer-modal-summary { padding:.55rem .65rem; margin-bottom:.65rem; font-size:.78rem; line-height:1.45; }
+  .answer-modal .answer-modal-summary .answer-item-copy { font-size:.78rem; line-height:1.5; }
+  .answer-modal .answer-modal-summary .answer-item-explanation { margin-bottom:.25rem; padding:.2rem .45rem; font-size:.78rem; line-height:1.45; }
+  .answer-modal .answer-modal-field-label { font-size:.8rem; margin-bottom:.25rem; }
+  .answer-modal .answer-modal-description { min-height:9rem; }
+  .answer-modal .answer-modal-evidence { min-height:6rem; }
   .answer-item-explanation { margin-bottom: .45rem; padding: .35rem .6rem; border-left: 3px solid var(--bs-info); background: var(--bs-tertiary-bg); line-height: 1.55; }
   .answer-item-explanation-label { margin-right: .35rem; color: var(--bs-secondary-color); font-weight: 600; }
   .answer-item-heading-path { display: flex; flex-direction: column; gap: .15rem; color: var(--bs-secondary-color); line-height: 1.35; }
@@ -141,11 +151,13 @@ const assignmentDisplayValue = detail => {
 
 </div>
 <% items.filter(item => canEditItemAnswer(item) && item.response_requirement !== 'not_required').forEach(item => { %>
-<div class="modal fade" id="answerModal-<%= item.standard_item_id %>" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
-  <form method="post" action="/projects/<%= currentProject.id %>/answers/<%= item.standard_item_id %>" data-answer-form><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= buildUrl({}) %>">
+<div class="modal fade answer-modal" id="answerModal-<%= item.standard_item_id %>" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+  <form class="answer-modal-form" method="post" action="/projects/<%= currentProject.id %>/answers/<%= item.standard_item_id %>" data-answer-form><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= buildUrl({}) %>">
     <div class="modal-header"><h2 class="modal-title fs-5">编辑章节应答 · <%= item.item_code_snapshot %></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
-    <div class="modal-body"><p class="small text-secondary"><%= item.chapter_code_snapshot %> · <%= item.title || '' %></p><div class="border rounded p-3 mb-3 bg-body-tertiary"><% if (item.explanation_snapshot) { %><div class="answer-item-explanation"><span class="answer-item-explanation-label">说明：</span><span><%= item.explanation_snapshot %></span></div><% } %><% if (item.content_snapshot && item.content_snapshot !== item.explanation_snapshot) { %><div class="answer-item-copy"><%= item.content_snapshot %></div><% } %></div><div class="row g-3">
-      <div class="col-md-12 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="isKey" value="true" <%= item.is_key ? 'checked' : '' %>><label class="form-check-label">重点项</label></div></div>
+    <div class="modal-body"><p class="small text-secondary mb-2"><%= item.chapter_code_snapshot %> · <%= item.title || '' %></p><div class="border rounded answer-modal-summary bg-body-tertiary"><% if (item.explanation_snapshot) { %><div class="answer-item-explanation"><span class="answer-item-explanation-label">说明：</span><span><%= item.explanation_snapshot %></span></div><% } %><% if (item.content_snapshot && item.content_snapshot !== item.explanation_snapshot) { %><div class="answer-item-copy"><%= item.content_snapshot %></div><% } %></div><div class="row g-2">
+      <div class="col-md-4"><label class="answer-modal-field-label form-label" for="answerApplicability-<%= item.standard_item_id %>">适用性标记</label><select class="form-select form-select-sm" id="answerApplicability-<%= item.standard_item_id %>" name="applicability"><option value="unspecified" <%= item.applicability === 'unspecified' ? 'selected' : '' %>>未标记</option><option value="applicable" <%= item.applicability === 'applicable' ? 'selected' : '' %>>适用</option><option value="not_applicable" <%= item.applicability === 'not_applicable' ? 'selected' : '' %>>不适用</option></select></div>
+      <div class="col-md-4"><label class="answer-modal-field-label form-label" for="answerStatus-<%= item.standard_item_id %>">符合性标记</label><select class="form-select form-select-sm" id="answerStatus-<%= item.standard_item_id %>" name="status"><option value="unassessed" <%= item.answer_status === 'unassessed' ? 'selected' : '' %>>未标记</option><option value="satisfied" <%= item.answer_status === 'satisfied' ? 'selected' : '' %>>符合</option><option value="partially_satisfied" <%= item.answer_status === 'partially_satisfied' ? 'selected' : '' %>>部分符合</option><option value="not_satisfied" <%= item.answer_status === 'not_satisfied' ? 'selected' : '' %>>不符合</option></select></div>
+      <div class="col-md-4"><label class="answer-modal-field-label form-label" for="answerPriority-<%= item.standard_item_id %>">重点项标记</label><select class="form-select form-select-sm" id="answerPriority-<%= item.standard_item_id %>" name="isKey"><option value="">非重点项</option><option value="true" <%= item.is_key ? 'selected' : '' %>>重点项</option></select></div>
       <% if (item.assignment_form && item.assignment_form.hasStructuredControls) { %>
         <div class="col-12"><label class="form-label">占位符赋值</label>
           <div class="assignment-editor border rounded p-3 bg-body-tertiary" data-assignment-editor>
@@ -179,12 +191,9 @@ const assignmentDisplayValue = detail => {
           <input type="hidden" name="assignmentDetails" data-role="assignment-details">
         </div>
       <% } %>
-      <div class="col-md-6"><label class="form-label">制度符合性描述</label><textarea class="form-control" name="complianceDescription" rows="3"><%= item.compliance_description %></textarea></div>
-      <div class="col-md-6"><label class="form-label">所需证据</label><textarea class="form-control" name="expectedEvidence" rows="3"><%= item.expected_evidence %></textarea></div>
-      <div class="col-md-6"><label class="form-label">适用性标记</label><select class="form-select" name="applicability"><option value="unspecified" <%= item.applicability === 'unspecified' ? 'selected' : '' %>>未标记</option><option value="applicable" <%= item.applicability === 'applicable' ? 'selected' : '' %>>适用</option><option value="not_applicable" <%= item.applicability === 'not_applicable' ? 'selected' : '' %>>不适用</option></select></div>
-      <div class="col-md-6"><label class="form-label">符合性标记</label><select class="form-select" name="status"><option value="unassessed" <%= item.answer_status === 'unassessed' ? 'selected' : '' %>>未标记</option><option value="satisfied" <%= item.answer_status === 'satisfied' ? 'selected' : '' %>>符合</option><option value="partially_satisfied" <%= item.answer_status === 'partially_satisfied' ? 'selected' : '' %>>部分符合</option><option value="not_satisfied" <%= item.answer_status === 'not_satisfied' ? 'selected' : '' %>>不符合</option></select></div>
-      <div class="col-12"><label class="form-label">实际证据</label><textarea class="form-control" name="actualEvidence" rows="2"><%= item.actual_evidence %></textarea></div>
-      <div class="col-12"><label class="form-label">备注</label><textarea class="form-control" name="answerNotes" rows="3"><%= item.answer_notes %></textarea></div>
+      <div class="col-md-8"><label class="answer-modal-field-label form-label">制度符合性描述</label><textarea class="form-control answer-modal-description" name="complianceDescription" rows="7"><%= item.compliance_description %></textarea></div>
+      <div class="col-md-4"><label class="answer-modal-field-label form-label">实际证据</label><textarea class="form-control answer-modal-evidence" name="actualEvidence" rows="7"><%= item.actual_evidence %></textarea></div>
+      <div class="col-12"><label class="answer-modal-field-label form-label">备注</label><textarea class="form-control" name="answerNotes" rows="2"><%= item.answer_notes %></textarea></div>
     </div></div>
     <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存应答</button></div>
   </form>
