@@ -40,14 +40,10 @@ test('keeps the compact answer table inside the viewport without horizontal navi
   assert.match(view, /<th>标准项 \/ 编号<\/th>/);
   assert.match(view, /\.answer-item-number \{ display:block; font-family:var\(--bs-font-monospace\); line-height:1\.35; overflow-wrap:anywhere;/);
   assert.match(view, /\.answer-item-code \{ display:block; margin-top:\.2rem;/);
-  assert.match(view, /@media \(max-width: 575\.98px\) \{[\s\S]*\.answer-filter-form \{ grid-template-columns: 1fr; \}/);
-  assert.match(view, /id="answerApplicability" name="applicability"/);
-  assert.match(view, /applicability: filters\.applicability/);
-  assert.match(view, /\.answer-filter-actions \.btn \{ height:1\.75rem;/);
+  assert.match(view, /const chapterPageUrl = page => buildUrl\(\{ chapterPage: page \}\);/);
+  assert.match(view, /include\('\.\/partials\/chapter-filter-pagination'/);
+  assert.match(view, /controlMode: 'answer'/);
   assert.match(view, /<div class="answer-page-shell">/);
-  assert.match(view, /class="card-footer answer-chapter-pagination"><div class="answer-filter-footer">/);
-  assert.doesNotMatch(view, /<label class="form-label small mb-1" for="answerSort">/);
-  assert.doesNotMatch(view, /<label class="form-label small mb-1" for="answerSortDirection">/);
   assert.match(view, /id="collapseAnswerGroups" type="button">全部收起/);
 });
 
@@ -77,6 +73,19 @@ test('shares one answer editor between chapter answers and chapter review', () =
   assert.doesNotMatch(answerView, /id="answerEditorModal-/);
   assert.doesNotMatch(reviewView, /id="answerEditorModal-/);
   assert.doesNotMatch(reviewView, /matrixAnswerModal|name="expectedEvidence"/);
+});
+
+test('shares chapter filters and top pagination between answer and review', () => {
+  const partial = fs.readFileSync(path.join(root, 'projects/partials/chapter-filter-pagination.ejs'), 'utf8');
+  const answerView = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
+  const reviewView = fs.readFileSync(path.join(root, 'projects/standard-matrix.ejs'), 'utf8');
+  assert.match(partial, /id="answerApplicability" name="applicability"/);
+  assert.match(partial, /visiblePages/);
+  assert.match(partial, /chapterControlPageUrl/);
+  assert.match(answerView, /controlMode: 'answer'/);
+  assert.match(reviewView, /controlMode: 'review'/);
+  assert.match(reviewView, /const chapterPageUrl = page => buildUrl\(\{ chapterPage: page \}\);/);
+  assert.match(partial, /<%= chapterControlMode %>HeadingDepth/);
 });
 
 test('provides a persistent desktop sidebar collapse control and mobile drawer toggle', () => {

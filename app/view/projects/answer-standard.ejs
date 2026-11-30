@@ -68,28 +68,7 @@ const assignmentDisplayValue = detail => {
   .answer-heading-toggle { display: flex; align-items: center; gap: .5rem; width: 100%; border: 0; padding: .2rem 0; color: var(--bs-body-color); background: transparent; text-align: left; }
   .answer-heading-toggle-icon { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 1px solid var(--bs-border-color); border-radius: .25rem; font-weight: 700; }
   .answer-heading-group-count { margin-left: auto; color: var(--bs-secondary-color); font-size: .82rem; }
-  .answer-chapter-pagination .pagination { margin-bottom: 0; }
-  .answer-filter-form { display:grid; grid-template-columns:minmax(11rem,1.35fr) minmax(9rem,.95fr) minmax(7.5rem,.78fr) minmax(6.5rem,.7fr) minmax(6.5rem,.7fr) minmax(6.5rem,.7fr) auto; gap:.35rem; align-items:end; }
-  .answer-filter-form > .filter-field { min-width: 0; }
-  .answer-filter-form .form-label { white-space: nowrap; font-size:.72rem; margin-bottom:.15rem; }
-  .answer-filter-form .form-control-sm, .answer-filter-form .form-select-sm { padding-left:.45rem; padding-right:1.7rem; font-size:.78rem; }
-  .answer-filter-actions { display:flex; gap:.25rem; align-items:flex-end; }
-  .answer-filter-actions .btn { height:1.75rem; padding:.15rem .4rem; font-size:.78rem; }
-  .answer-filter-footer { display:flex; align-items:center; gap:.75rem; min-width:0; width:100%; }
-  .answer-filter-footer nav { margin-left:auto; min-width:0; }
-  .answer-filter-footer .pagination { flex-wrap:nowrap; margin:0; }
   .answer-action-button { padding:.18rem .4rem; font-size:.76rem; white-space:nowrap; }
-  @media (max-width: 991.98px) {
-    .answer-filter-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
-    .answer-filter-form .filter-search { grid-column: 1 / -1; }
-    .answer-filter-footer { align-items:flex-start; flex-wrap:wrap; }
-  }
-  @media (max-width: 575.98px) {
-    .answer-filter-form { grid-template-columns: 1fr; }
-    .answer-filter-form .filter-search { grid-column: auto; }
-    .answer-filter-footer { flex-direction:column; }
-    .answer-filter-footer nav { width:100%; overflow-x:auto; }
-  }
 </style>
 
 <div class="answer-page-shell"><div class="d-flex flex-wrap align-items-center gap-2 mb-3">
@@ -101,17 +80,13 @@ const assignmentDisplayValue = detail => {
 
 <div class="card mb-3">
   <div class="card-body">
-    <form method="get" action="/chapter-answers/<%= project.standard_version_id %>" class="answer-filter-form">
-      <div class="filter-field filter-search"><label class="form-label small mb-1" for="answerSearch">搜索条款</label><input class="form-control form-control-sm" id="answerSearch" name="search" value="<%= filters.search %>" placeholder="编号、标题、正文或说明"></div>
-      <div class="filter-field"><label class="form-label small mb-1" for="answerChapter">按章筛选</label><select class="form-select form-select-sm" id="answerChapter" name="chapterCode"><option value="">全部章节</option><% chapterOptions.forEach(chapter => { %><option value="<%= chapter.code %>" <%= filters.chapterCode === String(chapter.code) ? 'selected' : '' %>><%= chapter.code %> · <%= chapter.name %></option><% }) %></select></div>
-      <div class="filter-field"><label class="form-label small mb-1" for="answerStatus">应答状态</label><select class="form-select form-select-sm" id="answerStatus" name="status"><option value="">全部标准项</option><option value="unassessed" <%= filters.status === 'unassessed' ? 'selected' : '' %>>待应答</option><option value="satisfied" <%= filters.status === 'satisfied' ? 'selected' : '' %>>符合</option><option value="partially_satisfied" <%= filters.status === 'partially_satisfied' ? 'selected' : '' %>>部分符合</option><option value="not_satisfied" <%= filters.status === 'not_satisfied' ? 'selected' : '' %>>不符合</option></select></div>
-      <div class="filter-field"><label class="form-label small mb-1" for="answerApplicability">适用性</label><select class="form-select form-select-sm" id="answerApplicability" name="applicability"><option value="">全部</option><option value="applicable" <%= filters.applicability === 'applicable' ? 'selected' : '' %>>适用</option><option value="not_applicable" <%= filters.applicability === 'not_applicable' ? 'selected' : '' %>>不适用</option><option value="unspecified" <%= filters.applicability === 'unspecified' ? 'selected' : '' %>>未标记</option></select></div>
-      <div class="filter-field"><label class="form-label small mb-1" for="answerPageSize">每页章节</label><select class="form-select form-select-sm" id="answerPageSize" name="chapterPageSize"><% [ ['1','1章'], ['2','2章'], ['5','5章'], ['10','10章'], ['20','20章'], ['all','全部'] ].forEach(option => { %><option value="<%= option[0] %>" <%= pagination.pageSize === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %></select></div>
-      <div class="filter-field"><label class="form-label small mb-1" for="answerHeadingDepth">标题分组</label><select class="form-select form-select-sm" id="answerHeadingDepth"><option value="0">不分组</option><option value="3">到第2级标题</option><option value="4" selected>到第3级标题</option><option value="5">到第4级标题</option><option value="6">到第5级标题</option></select></div>
-      <div class="answer-filter-actions"><button class="btn btn-sm btn-primary" type="submit">查找</button><a class="btn btn-sm btn-outline-secondary" href="/chapter-answers/<%= project.standard_version_id %>">重置</a></div>
-    </form>
+    <%- await include('./partials/chapter-filter-pagination', {
+      controlMode: 'answer',
+      controlAction: '/chapter-answers/' + project.standard_version_id,
+      pageUrl: chapterPageUrl,
+    }) %>
   </div>
-  <div class="card-footer answer-chapter-pagination"><div class="answer-filter-footer"><div class="d-flex gap-1"><button class="btn btn-outline-secondary answer-action-button" id="collapseAnswerGroups" type="button">全部收起</button><button class="btn btn-outline-secondary answer-action-button" id="expandAnswerGroups" type="button">全部展开</button></div><% if (pagination.pageCount > 1 && pagination.pageSize !== 'all') { %><nav class="ms-auto" aria-label="章节分页"><ul class="pagination pagination-sm"><li class="page-item <%= pagination.page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= pagination.page <= 1 ? '#' : chapterPageUrl(pagination.page - 1) %>">上一页</a></li><% for (let page = 1; page <= pagination.pageCount; page += 1) { %><li class="page-item <%= page === pagination.page ? 'active' : '' %>"><a class="page-link" href="<%= chapterPageUrl(page) %>"><%= page %></a></li><% } %><li class="page-item <%= pagination.page >= pagination.pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= pagination.page >= pagination.pageCount ? '#' : chapterPageUrl(pagination.page + 1) %>">下一页</a></li></ul></nav><% } %></div></div>
+  <div class="card-footer"><div class="d-flex gap-1"><button class="btn btn-outline-secondary answer-action-button" id="collapseAnswerGroups" type="button">全部收起</button><button class="btn btn-outline-secondary answer-action-button" id="expandAnswerGroups" type="button">全部展开</button></div></div>
 </div>
 
 <% if (!chapters.length) { %><div class="card"><div class="card-body text-center text-secondary py-5">没有符合条件的标准项。</div></div><% } %>

@@ -128,7 +128,7 @@ test('hides answer editing for items marked not required in the catalog', { skip
     chapterOptions: [], chapters: [ { code: '1', name: '第一章', item_count: 1 } ],
     items: [ {
       standard_item_id: 'item-1', standard_number_snapshot: 'STD-1-001', item_code_snapshot: '1.1',
-      content_snapshot: '标准内容', chapter_code_snapshot: '1', response_requirement: 'not_required',
+      content_snapshot: '标准内容', chapter_code_snapshot: '1', response_requirement: 'not_required', answer_editable: true,
       answer_status: 'unassessed', applicability: 'unspecified', assignment_details: [], supervision_plans: [],
     } ],
     canEditAnswer: true, canEditPlan: true, objectOptions: [], checkMethodOptions: [],
@@ -137,6 +137,8 @@ test('hides answer editing for items marked not required in the catalog', { skip
   });
   assert.match(html, /无需应答/);
   assert.doesNotMatch(html, />编辑应答<\/button>/);
+  assert.doesNotMatch(html, />新增检查<\/button>/);
+  assert.match(html, />核对备注<\/button>/);
   assert.doesNotMatch(html, /id="answerEditorModal-item-1"/);
 });
 
