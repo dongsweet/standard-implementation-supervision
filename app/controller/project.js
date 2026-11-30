@@ -177,6 +177,14 @@ class ProjectController extends Controller {
     this.ctx.redirect(`/projects/${this.ctx.params.projectId}/manage?notice=` + encodeURIComponent('规范版本已纳入项目基线'));
   }
 
+  async previewStandardVersionChanges() {
+    const { projectId, standardVersionId } = this.ctx.params;
+    requireProjectAdmin(this.ctx, projectId);
+    this.ctx.body = {
+      data: await this.ctx.service.project.previewProjectStandardVersionChanges(projectId, standardVersionId),
+    };
+  }
+
   async syncStandardVersion() {
     const { projectId, standardVersionId } = this.ctx.params;
     requireProjectAdmin(this.ctx, projectId);

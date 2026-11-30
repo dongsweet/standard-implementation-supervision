@@ -130,6 +130,57 @@ test('syncs a project standard snapshot atomically while preserving project answ
   assert.ok(calls.some(call => call.statement === 'COMMIT'));
 });
 
+test('previews changed snapshot fields without writes or deletions', async () => {
+  const queries = [];
+  const pool = {
+    async query(sql) {
+      const statement = sql.replace(/\s+/g, ' ').trim();
+      queries.push(statement);
+      if (statement.startsWith('SELECT psv.project_id, psv.standard_version_id, psv.snapshot_at')) {
+        return { rowCount: 1, rows: [ { project_id: 'project-1', standard_version_id: 'version-1', standard_code: '31168', version: '2023' } ] };
+      }
+      if (statement.startsWith('SELECT si.id AS standard_item_id')) {
+        return {
+          rowCount: 2,
+          rows: [
+            {
+              standard_item_id: 'item-1', is_added: false, has_answer: true,
+              snapshot_standard_number: '8.1.1', latest_standard_number: '8.1.1',
+              snapshot_item_code: '8.1.1', latest_item_code: '8.1.1',
+              snapshot_title: '旧标题', latest_title: '新标题',
+              snapshot_explanation: '旧说明', latest_explanation: '新说明',
+              snapshot_content: '相同正文', latest_content: '相同正文',
+              snapshot_chapter_code: '8', latest_chapter_code: '8',
+              snapshot_heading_path: [ '旧路径' ], latest_heading_path: [ '旧路径' ],
+            },
+            {
+              standard_item_id: 'item-2', is_added: true, has_answer: false,
+              snapshot_standard_number: '', latest_standard_number: '8.1.2',
+              snapshot_item_code: '', latest_item_code: '8.1.2',
+              snapshot_title: '', latest_title: '新增项',
+              snapshot_explanation: '', latest_explanation: '',
+              snapshot_content: '', latest_content: '新增正文',
+              snapshot_chapter_code: '', latest_chapter_code: '8',
+              snapshot_heading_path: [], latest_heading_path: [],
+            },
+          ],
+        };
+      }
+      if (statement.startsWith('SELECT count(*)::integer AS count')) return { rowCount: 1, rows: [ { count: 5 } ] };
+      throw new Error(`Unexpected query: ${statement}`);
+    },
+  };
+  const preview = await new ProjectRepository(pool).previewProjectStandardVersionChanges('project-1', 'version-1');
+  assert.equal(preview.summary.totalCount, 5);
+  assert.equal(preview.summary.changedCount, 2);
+  assert.equal(preview.summary.addedCount, 1);
+  assert.equal(preview.summary.updatedCount, 1);
+  assert.equal(preview.summary.answeredChangeCount, 1);
+  assert.deepEqual(preview.items[0].changes.map(change => change.label), [ '标题', '条款说明' ]);
+  assert.equal(preview.items[1].is_added, true);
+  assert.ok(queries.every(statement => !/^\s*(INSERT|UPDATE|DELETE)/i.test(statement)));
+});
+
 test('rejects snapshot sync if the standard version is not part of the project', async () => {
   let released = false;
   const client = {

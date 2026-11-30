@@ -491,6 +491,107 @@ class ProjectRepository {
     }
   }
 
+  async previewProjectStandardVersionChanges(projectId, standardVersionId) {
+    const baseline = await this.pool.query(`
+      SELECT psv.project_id, psv.standard_version_id, psv.snapshot_at,
+             s.code AS standard_code, s.name AS standard_name, sv.version
+      FROM project_standard_versions psv
+      JOIN standard_versions sv ON sv.id = psv.standard_version_id
+      JOIN standards s ON s.id = sv.standard_id
+      WHERE psv.project_id = $1 AND psv.standard_version_id = $2`, [ projectId, standardVersionId ]);
+    if (!baseline.rowCount) {
+      const error = new Error('该规范版次不在当前项目中');
+      error.code = 'PROJECT_STANDARD_VERSION_NOT_FOUND';
+      throw error;
+    }
+    const result = await this.pool.query(`
+      SELECT si.id AS standard_item_id, psi.standard_item_id IS NULL AS is_added,
+             COALESCE(psi.standard_number_snapshot, '') AS snapshot_standard_number,
+             COALESCE(si.standard_number, '') AS latest_standard_number,
+             COALESCE(psi.item_code_snapshot, '') AS snapshot_item_code,
+             COALESCE(si.item_code, '') AS latest_item_code,
+             COALESCE(psi.title_snapshot, '') AS snapshot_title,
+             COALESCE(si.title, '') AS latest_title,
+             COALESCE(psi.explanation_snapshot, '') AS snapshot_explanation,
+             COALESCE(si.explanation, parent.explanation, '') AS latest_explanation,
+             COALESCE(psi.content_snapshot, '') AS snapshot_content,
+             COALESCE(si.content, '') AS latest_content,
+             COALESCE(psi.chapter_code_snapshot, '') AS snapshot_chapter_code,
+             COALESCE(sc.code, '') AS latest_chapter_code,
+             COALESCE(psi.heading_path_snapshot, '[]'::jsonb) AS snapshot_heading_path,
+             COALESCE(si.heading_path, '[]'::jsonb) AS latest_heading_path,
+             psa.id IS NOT NULL AS has_answer
+      FROM standard_items si
+      JOIN standard_chapters sc ON sc.id = si.chapter_id
+      LEFT JOIN standard_items parent ON parent.standard_version_id = si.standard_version_id
+        AND parent.item_code = regexp_replace(si.item_code, $3, $4)
+      LEFT JOIN project_standard_items psi
+        ON psi.project_id = $1 AND psi.standard_item_id = si.id
+      LEFT JOIN project_standard_answers psa
+        ON psa.project_id = $1 AND psa.standard_item_id = si.id AND psa.cloud_center_id IS NULL
+      WHERE si.standard_version_id = $2
+        AND (
+          psi.standard_item_id IS NULL
+          OR psi.standard_number_snapshot IS DISTINCT FROM si.standard_number
+          OR psi.item_code_snapshot IS DISTINCT FROM si.item_code
+          OR psi.title_snapshot IS DISTINCT FROM si.title
+          OR psi.explanation_snapshot IS DISTINCT FROM COALESCE(si.explanation, parent.explanation)
+          OR psi.content_snapshot IS DISTINCT FROM si.content
+          OR psi.chapter_code_snapshot IS DISTINCT FROM sc.code
+          OR psi.heading_path_snapshot IS DISTINCT FROM si.heading_path
+        )
+      ORDER BY sc.sort_order, si.standard_number, si.item_code`, [
+      projectId, standardVersionId, '\\s+[a-z]\\s*[)）)_]\\s*$', '',
+    ]);
+    const total = await this.pool.query(
+      'SELECT count(*)::integer AS count FROM standard_items WHERE standard_version_id = $1',
+      [ standardVersionId ]
+    );
+    const fieldDefinitions = [
+      [ 'standard_number', '标准编号', 'snapshot_standard_number', 'latest_standard_number' ],
+      [ 'item_code', '条款编号', 'snapshot_item_code', 'latest_item_code' ],
+      [ 'title', '标题', 'snapshot_title', 'latest_title' ],
+      [ 'explanation', '条款说明', 'snapshot_explanation', 'latest_explanation' ],
+      [ 'content', '标准内容', 'snapshot_content', 'latest_content' ],
+      [ 'chapter_code', '章节编号', 'snapshot_chapter_code', 'latest_chapter_code' ],
+      [ 'heading_path', '标题路径', 'snapshot_heading_path', 'latest_heading_path' ],
+    ];
+    const normalizeValue = value => {
+      if (Array.isArray(value)) return JSON.stringify(value);
+      return String(value ?? '');
+    };
+    const items = result.rows.map(row => ({
+      standard_item_id: row.standard_item_id,
+      is_added: row.is_added,
+      has_answer: row.has_answer,
+      standard_number: row.latest_standard_number,
+      item_code: row.latest_item_code,
+      title: row.latest_title,
+      changes: row.is_added ? [] : fieldDefinitions
+        .filter(([, , snapshotField, latestField ]) => normalizeValue(row[snapshotField]) !== normalizeValue(row[latestField]))
+        .map(([ field, label, snapshotField, latestField ]) => ({
+          field,
+          label,
+          old_value: row[snapshotField],
+          new_value: row[latestField],
+        })),
+    }));
+    const addedCount = items.filter(item => item.is_added).length;
+    const updatedCount = items.length - addedCount;
+    return {
+      version: baseline.rows[0],
+      summary: {
+        totalCount: Number(total.rows[0]?.count || 0),
+        changedCount: items.length,
+        addedCount,
+        updatedCount,
+        unchangedCount: Math.max(0, Number(total.rows[0]?.count || 0) - items.length),
+        answeredChangeCount: items.filter(item => item.has_answer).length,
+      },
+      items,
+    };
+  }
+
   async syncProjectStandardVersion({ projectId, standardVersionId, actorId }) {
     const client = await this.pool.connect();
     try {

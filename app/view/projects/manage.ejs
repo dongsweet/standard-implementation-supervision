@@ -62,7 +62,7 @@
 <div class="card"><div class="card-header d-flex align-items-center"><h3 class="card-title">项目规范快照</h3><button class="btn btn-sm btn-outline-primary ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#addStandardVersionModal">纳入规范版次</button></div><div class="table-responsive"><table class="table table-sm align-middle mb-0">
   <thead><tr><th>规范</th><th>规范版次</th><th>最近同步</th><th>标准项数</th><th>状态</th><th class="text-end">操作</th></tr></thead>
   <tbody>
-    <% (versions || []).forEach(version => { %><tr><td><%= version.standard_code %> · <%= version.standard_name %></td><td><%= version.version %></td><td><%= new Date(version.snapshot_at).toLocaleString('zh-CN') %></td><td><%= version.item_count %></td><td><% if (version.snapshot_outdated) { %><span class="badge text-bg-warning">待同步</span><div class="small text-secondary mt-1"><%= version.stale_count || 0 %> 项变更<% if (version.snapshot_missing_count) { %>，缺少 <%= version.snapshot_missing_count %> 项<% } %></div><% } else { %><span class="badge text-bg-success">已同步</span><% } %></td><td class="text-end"><form method="post" action="/projects/<%= project.id %>/standard-versions/<%= version.id %>/sync" data-confirm="将用规范库中“<%= version.standard_code %> · <%= version.version %>”当前内容更新本项目快照。已保存的章节应答、证据和监督记录保留；项目快照中不再存在于规范库的旧项不会自动删除。确认同步？" data-confirm-title="同步项目规范快照"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-sm <%= version.snapshot_outdated ? 'btn-warning' : 'btn-outline-primary' %>" type="submit"><%= version.snapshot_outdated ? '同步最新内容' : '重新同步' %></button></form></td></tr><% }) %>
+    <% (versions || []).forEach(version => { %><tr><td><%= version.standard_code %> · <%= version.standard_name %></td><td><%= version.version %></td><td><%= new Date(version.snapshot_at).toLocaleString('zh-CN') %></td><td><%= version.item_count %></td><td><% if (version.snapshot_outdated) { %><span class="badge text-bg-warning">待同步</span><div class="small text-secondary mt-1"><%= version.stale_count || 0 %> 项变更<% if (version.snapshot_missing_count) { %>，缺少 <%= version.snapshot_missing_count %> 项<% } %></div><% } else { %><span class="badge text-bg-success">已同步</span><% } %></td><td class="text-end"><button class="btn btn-sm <%= version.snapshot_outdated ? 'btn-warning' : 'btn-outline-primary' %>" type="button" data-version-id="<%= version.id %>" data-version-label="<%= version.standard_code %> · <%= version.version %>" onclick="openSnapshotSyncPreview(this)"><%= version.snapshot_outdated ? '查看变更' : '查看同步内容' %></button></td></tr><% }) %>
     <% if (!(versions || []).length) { %><tr><td colspan="6" class="text-center text-secondary py-4">该项目尚未纳入规范。可从规范库纳入一个规范版次。</td></tr><% } %>
   </tbody>
 </table></div></div>
@@ -117,3 +117,120 @@
     <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存配置</button></div>
   </form>
 </div></div></div>
+
+<div class="modal fade" id="snapshotSyncPreviewModal" tabindex="-1" aria-labelledby="snapshotSyncPreviewTitle" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+  <form id="snapshotSyncPreviewForm" method="post" action="">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="modal-header"><div><h2 class="modal-title fs-5" id="snapshotSyncPreviewTitle">同步变更预览</h2><div class="small text-secondary mt-1" id="snapshotSyncPreviewSubtitle"></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+    <div class="modal-body">
+      <div class="row g-2 mb-3" id="snapshotSyncSummary"></div>
+      <div class="alert alert-info py-2">同步只更新项目规范快照中的规范字段。已保存的章节应答、证据材料、监督记录保留；规范库中已不存在的旧快照项不会自动删除。</div>
+      <div class="alert alert-warning py-2 d-none" id="snapshotSyncAnsweredWarning"></div>
+      <div id="snapshotSyncPreviewBody"></div>
+      <div class="alert alert-danger mt-3 mb-0 d-none" id="snapshotSyncPreviewError"></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button type="submit" class="btn btn-warning" id="snapshotSyncConfirm" disabled>确认同步</button></div>
+  </form>
+</div></div></div>
+<style>
+  #snapshotSyncPreviewForm { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; max-height:100%; }
+  #snapshotSyncPreviewForm > .modal-body { min-height:0; overflow-y:auto; }
+  #snapshotSyncPreviewForm > .modal-footer { flex:0 0 auto; background:#fff; }
+  .snapshot-sync-item { border-left:3px solid #dc3545; }
+  .snapshot-sync-change { display:grid; grid-template-columns:8rem minmax(0,1fr); gap:.5rem; padding:.45rem 0; border-top:1px solid #eef0f2; }
+  .snapshot-sync-value { min-width:0; overflow-wrap:anywhere; white-space:pre-wrap; }
+  .snapshot-sync-fragment { color:#b42318; background:#fff1f0; border-radius:.15rem; padding:0 .08rem; font-weight:600; box-decoration-break:clone; -webkit-box-decoration-break:clone; }
+  @media (max-width: 767.98px) { .snapshot-sync-change { grid-template-columns:1fr; gap:.15rem; } }
+</style>
+<script>
+  const snapshotSyncState = { versionId: '' };
+  const snapshotEscape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+  const snapshotDisplay = value => {
+    if (Array.isArray(value)) return value.join(' / ');
+    return String(value ?? '').trim() || '（空）';
+  };
+  function snapshotDiffMarkup(oldValue, newValue) {
+    const oldText = snapshotDisplay(oldValue);
+    const newText = snapshotDisplay(newValue);
+    if (oldText === newText) return snapshotEscape(newText);
+    const oldChars = Array.from(oldText);
+    const newChars = Array.from(newText);
+    let prefix = 0;
+    while (prefix < oldChars.length && prefix < newChars.length && oldChars[prefix] === newChars[prefix]) prefix += 1;
+    let oldEnd = oldChars.length;
+    let newEnd = newChars.length;
+    while (oldEnd > prefix && newEnd > prefix && oldChars[oldEnd - 1] === newChars[newEnd - 1]) {
+      oldEnd -= 1;
+      newEnd -= 1;
+    }
+    const render = (chars, end) => snapshotEscape(chars.slice(0, prefix).join(''))
+      + (end > prefix ? `<mark class="snapshot-sync-fragment">${snapshotEscape(chars.slice(prefix, end).join(''))}</mark>` : '')
+      + snapshotEscape(chars.slice(end).join(''));
+    return { oldMarkup: render(oldChars, oldEnd), newMarkup: render(newChars, newEnd) };
+  }
+  function snapshotSummaryCard(label, value, color = '') {
+    const card = document.createElement('div');
+    card.className = 'col-6 col-md-3';
+    card.innerHTML = `<div class="border rounded p-2 h-100"><div class="small text-secondary">${snapshotEscape(label)}</div><div class="fs-5 fw-semibold ${color}">${snapshotEscape(value)}</div></div>`;
+    return card;
+  }
+  function renderSnapshotSyncPreview(preview) {
+    const summary = preview.summary || {};
+    document.getElementById('snapshotSyncSummary').replaceChildren(
+      snapshotSummaryCard('变更项', summary.changedCount || 0, 'text-danger'),
+      snapshotSummaryCard('新增项', summary.addedCount || 0, 'text-warning'),
+      snapshotSummaryCard('更新项', summary.updatedCount || 0, 'text-primary'),
+      snapshotSummaryCard('标准项总数', summary.totalCount || 0)
+    );
+    const warning = document.getElementById('snapshotSyncAnsweredWarning');
+    if (summary.answeredChangeCount) {
+      warning.textContent = `其中 ${summary.answeredChangeCount} 项已有项目应答。同步会更新规范内容，但不会清除已填写的应答和证据。`;
+      warning.classList.remove('d-none');
+    } else {
+      warning.classList.add('d-none');
+    }
+    const body = document.getElementById('snapshotSyncPreviewBody');
+    if (!(preview.items || []).length) {
+      body.innerHTML = '<div class="alert alert-success mb-0">项目快照已与规范库最新内容一致，无需变更。</div>';
+      document.getElementById('snapshotSyncConfirm').disabled = true;
+      return;
+    }
+    body.innerHTML = (preview.items || []).map(item => {
+      const heading = [item.standard_number, item.item_code, item.title].filter(Boolean).join(' · ');
+      const changes = item.is_added
+        ? '<div class="small text-secondary mt-1">规范库新增该标准项，同步后加入项目快照。</div>'
+        : (item.changes || []).map(change => {
+          const markup = snapshotDiffMarkup(change.old_value, change.new_value);
+          if (typeof markup === 'string') return '';
+          return `<div class="snapshot-sync-change"><div class="small fw-semibold">${snapshotEscape(change.label)}</div><div class="snapshot-sync-value"><div class="small text-secondary">同步前：${markup.oldMarkup}</div><div class="small">同步后：${markup.newMarkup}</div></div></div>`;
+        }).join('');
+      return `<section class="card mb-2 snapshot-sync-item"><div class="card-body py-2"><div class="d-flex flex-wrap align-items-center gap-2"><span class="badge ${item.is_added ? 'text-bg-warning' : 'text-bg-primary'}">${item.is_added ? '新增' : '更新'}</span><strong>${snapshotEscape(heading || item.standard_item_id)}</strong>${item.has_answer ? '<span class="badge text-bg-light border">已有应答</span>' : ''}</div>${changes}</div></section>`;
+    }).join('');
+    document.getElementById('snapshotSyncConfirm').disabled = false;
+  }
+  async function openSnapshotSyncPreview(button) {
+    snapshotSyncState.versionId = button.dataset.versionId;
+    const form = document.getElementById('snapshotSyncPreviewForm');
+    form.action = `/projects/<%= project.id %>/standard-versions/${encodeURIComponent(button.dataset.versionId)}/sync`;
+    document.getElementById('snapshotSyncPreviewSubtitle').textContent = button.dataset.versionLabel || '';
+    document.getElementById('snapshotSyncSummary').replaceChildren();
+    document.getElementById('snapshotSyncPreviewBody').innerHTML = '<div class="text-secondary py-4 text-center">正在比较项目快照与规范库最新内容...</div>';
+    const errorBox = document.getElementById('snapshotSyncPreviewError');
+    errorBox.classList.add('d-none');
+    document.getElementById('snapshotSyncConfirm').disabled = true;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('snapshotSyncPreviewModal')).show();
+    try {
+      const response = await fetch(`/api/projects/<%= project.id %>/standard-versions/${encodeURIComponent(button.dataset.versionId)}/sync-preview`, { headers: { accept: 'application/json' } });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.message || '变更预览加载失败');
+      renderSnapshotSyncPreview(body.data);
+    } catch (error) {
+      errorBox.textContent = error.message;
+      errorBox.classList.remove('d-none');
+      document.getElementById('snapshotSyncPreviewBody').replaceChildren();
+    }
+  }
+  document.getElementById('snapshotSyncPreviewModal').addEventListener('hidden.bs.modal', () => {
+    snapshotSyncState.versionId = '';
+  });
+</script>

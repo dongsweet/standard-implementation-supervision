@@ -141,6 +141,15 @@ class ProjectService extends Service {
     }
   }
 
+  async previewProjectStandardVersionChanges(projectId, standardVersionId) {
+    try {
+      return await this.repository.previewProjectStandardVersionChanges(projectId, standardVersionId);
+    } catch (error) {
+      if (error.code === 'PROJECT_STANDARD_VERSION_NOT_FOUND') this.ctx.throw(404, error.message);
+      throw error;
+    }
+  }
+
   async syncProjectStandardVersion(projectId, standardVersionId, actorId) {
     try {
       return await this.repository.syncProjectStandardVersion({ projectId, standardVersionId, actorId });

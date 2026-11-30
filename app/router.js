@@ -81,6 +81,7 @@ module.exports = app => {
   router.post('/projects/:projectId/members/:userId/delete', controller.project.removeMember);
   router.post('/projects/:projectId/chapters/:chapterId/responsibilities', controller.project.saveChapterResponsibilities);
   router.post('/projects/:projectId/standard-versions', controller.project.addStandardVersion);
+  router.get('/api/projects/:projectId/standard-versions/:standardVersionId/sync-preview', controller.project.previewStandardVersionChanges);
   router.post('/projects/:projectId/standard-versions/:standardVersionId/sync', controller.project.syncStandardVersion);
   router.post('/projects/:projectId/cloud-centers', controller.project.saveCloudCenters);
   router.post('/projects/:projectId/data-imports', controller.projectWorkbookImport.create);

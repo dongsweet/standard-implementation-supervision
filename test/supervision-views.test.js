@@ -369,6 +369,22 @@ test('marks definition field differences and expands hidden differences', { skip
   assert.match(html, /\.definition-diff-fragment \{ color: #b42318 !important; background: #fff1f0;/);
 });
 
+test('previews field-level project snapshot changes before syncing', () => {
+  const html = fs.readFileSync(path.join(viewRoot, 'projects/manage.ejs'), 'utf8');
+  assert.match(html, /openSnapshotSyncPreview\(this\)/);
+  assert.match(html, /id="snapshotSyncPreviewModal"/);
+  assert.match(html, /id="snapshotSyncPreviewBody"/);
+  assert.match(html, /id="snapshotSyncConfirm"/);
+  assert.match(html, /sync-preview/);
+  assert.match(html, /同步前：/);
+  assert.match(html, /同步后：/);
+  assert.match(html, /snapshot-sync-fragment/);
+  assert.match(html, /已有项目应答/);
+  assert.match(html, /不会清除已填写的应答和证据/);
+  assert.match(html, /#snapshotSyncPreviewForm > \.modal-body \{ min-height:0; overflow-y:auto; \}/);
+  assert.doesNotMatch(html, /data-confirm="将用规范库中/);
+});
+
 test('provides a template-based merge editor for plan candidates', () => {
   const html = fs.readFileSync(path.join(viewRoot, 'dedupe/index.ejs'), 'utf8');
   assert.match(html, /id="definitionMergeModal"/);
