@@ -18,7 +18,8 @@ test('auto-classifies parent guide items while preserving manual response requir
   assert.match(calls[0].sql, /response_requirement_source = 'auto'/);
   assert.match(calls[0].sql, /btrim\(COALESCE\(parent\.explanation, ''\)\) <> ''/);
   assert.match(calls[0].sql, /btrim\(COALESCE\(parent\.content, ''\)\) = ''/);
-  assert.match(calls[0].sql, /clauseAssignment/);
+  assert.match(calls[0].sql, /赋.*值/);
+  assert.doesNotMatch(calls[0].sql, /\.metadata/);
   assert.match(calls[0].sql, /\^\[a-z\]/);
   assert.match(calls[1].sql, /response_requirement = 'required'/);
   assert.deepEqual(calls.map(call => call.values), [ [ 'version-1' ], [ 'version-1' ] ]);

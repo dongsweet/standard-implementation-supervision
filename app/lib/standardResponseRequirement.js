@@ -9,7 +9,7 @@ async function applyResponseRequirementRules(client, versionId) {
       AND parent.response_requirement_source = 'auto'
       AND btrim(COALESCE(parent.explanation, '')) <> ''
       AND btrim(COALESCE(parent.content, '')) = ''
-      AND COALESCE(parent.metadata -> 'clauseAssignment', 'null'::jsonb) = 'null'::jsonb
+      AND NOT (COALESCE(parent.explanation, '') || E'\\n' || COALESCE(parent.content, '')) ~ '[\\[【][[:space:]]*[赋賦]值'
       AND EXISTS (
         SELECT 1
         FROM standard_items child
@@ -27,7 +27,7 @@ async function applyResponseRequirementRules(client, versionId) {
       AND (
         btrim(COALESCE(parent.explanation, '')) = ''
         OR btrim(COALESCE(parent.content, '')) <> ''
-        OR COALESCE(parent.metadata -> 'clauseAssignment', 'null'::jsonb) <> 'null'::jsonb
+        OR (COALESCE(parent.explanation, '') || E'\\n' || COALESCE(parent.content, '')) ~ '[\\[【][[:space:]]*[赋賦]值'
         OR NOT EXISTS (
           SELECT 1
           FROM standard_items child

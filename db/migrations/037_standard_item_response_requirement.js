@@ -32,7 +32,7 @@ exports.up = pgm => {
         response_requirement_source = 'auto'
     WHERE btrim(COALESCE(parent.explanation, '')) <> ''
       AND btrim(COALESCE(parent.content, '')) = ''
-      AND COALESCE(parent.metadata -> 'clauseAssignment', 'null'::jsonb) = 'null'::jsonb
+      AND NOT (COALESCE(parent.explanation, '') || E'\\n' || COALESCE(parent.content, '')) ~ '[\\[【][[:space:]]*[赋賦]值'
       AND EXISTS (
         SELECT 1
         FROM standard_items child
