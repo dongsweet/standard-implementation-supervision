@@ -28,7 +28,6 @@ test('saves project applicability and evidence separately from satisfaction stat
     status: 'partially_satisfied',
     actualEvidence: '账号管理制度、堡垒机配置截图',
     answerNotes: '新疆云中心双人复核待补证。',
-    responseRequirementOverride: 'required',
     ownerUserId: 'user-1',
   });
 
@@ -51,8 +50,7 @@ test('saves project applicability and evidence separately from satisfaction stat
     'partially_satisfied',
     '账号管理制度、堡垒机配置截图',
     '新疆云中心双人复核待补证。',
-    'required',
     'user-1',
   ]);
-  assert.match(queries[0].sql, /response_requirement_override/);
+  assert.doesNotMatch(queries[0].sql, /response_requirement_override/);
 });

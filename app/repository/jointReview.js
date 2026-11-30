@@ -68,7 +68,7 @@ class JointReviewRepository {
         SELECT psi.standard_item_id, si.chapter_id, psi.standard_number_snapshot, psi.item_code_snapshot,
                psi.title_snapshot AS title, psi.explanation_snapshot, psi.content_snapshot,
                psi.chapter_code_snapshot, psi.heading_path_snapshot,
-               COALESCE(psa.response_requirement_override, psi.response_requirement_snapshot) AS response_requirement,
+               psi.response_requirement_snapshot AS response_requirement,
                COALESCE(psa.is_key, false) AS is_key,
                COALESCE(psa.clause_assignment, '') AS clause_assignment,
                COALESCE(psa.assignment_details, '[]'::jsonb) AS assignment_details,
@@ -112,7 +112,7 @@ class JointReviewRepository {
         GROUP BY psi.standard_item_id, si.chapter_id, psi.standard_number_snapshot, psi.item_code_snapshot,
                  psi.title_snapshot, psi.explanation_snapshot, psi.content_snapshot,
                  psi.chapter_code_snapshot, psi.heading_path_snapshot, psi.response_requirement_snapshot,
-                 psa.response_requirement_override, psa.is_key, psa.clause_assignment,
+                 psa.is_key, psa.clause_assignment,
                  psa.assignment_details, psa.applicability, psa.status, psa.compliance_description,
                  psa.expected_evidence, psa.actual_evidence, psa.pending_evidence, psa.answer_notes,
                  review_note.note, review_note.updated_at, review_user.display_name

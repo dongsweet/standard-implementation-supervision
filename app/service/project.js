@@ -186,23 +186,8 @@ class ProjectService extends Service {
     if (!ANSWER_STATUSES.has(status)) this.ctx.throw(400, '无效的应答状态');
     const item = await this.repository.getProjectStandardItemContext(projectId, standardItemId);
     if (!item) this.ctx.throw(404, '项目标准项不存在');
-    const responseRequirement = [ 'required', 'not_required' ].includes(payload.responseRequirement)
-      ? payload.responseRequirement
-      : item.response_requirement_override || null;
-    if (responseRequirement === 'not_required') {
-      const hasAnswerContent = [
-        payload.isKey === true || payload.isKey === 'true' || payload.isKey === 'on',
-        payload.clauseAssignment,
-        payload.complianceDescription,
-        payload.expectedEvidence,
-        payload.actualEvidence,
-        payload.answerNotes,
-        applicability !== 'unspecified',
-        status !== 'unassessed',
-      ].some(Boolean) || (Array.isArray(payload.assignmentDetails) && payload.assignmentDetails.length > 0);
-      if (hasAnswerContent || item.has_answer_content) {
-        this.ctx.throw(409, '该标准项存在应答内容，不能直接标记为无需应答');
-      }
+    if (item.response_requirement_snapshot === 'not_required') {
+      this.ctx.throw(409, '该标准项在规范库中标记为无需应答');
     }
     let assignmentDetails = [];
     if (payload.assignmentDetails) {
@@ -235,7 +220,6 @@ class ProjectService extends Service {
       status,
       actualEvidence: String(payload.actualEvidence || '').trim() || null,
       answerNotes: String(payload.answerNotes || '').trim() || null,
-      responseRequirementOverride: responseRequirement,
       ownerUserId,
     });
   }

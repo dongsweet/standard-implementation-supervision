@@ -369,11 +369,15 @@ test('marks definition field differences and expands hidden differences', { skip
   assert.match(html, /\.definition-diff-fragment \{ color: #b42318 !important; background: #fff1f0;/);
 });
 
-test('keeps the response requirement adjustment control compact', () => {
-  const html = fs.readFileSync(path.join(viewRoot, 'projects/answer-standard.ejs'), 'utf8');
-  assert.match(html, /aria-label="调整为需要应答" title="调整为需要应答">需要？<\/button>/);
-  assert.match(html, /class="btn btn-link btn-sm p-0 text-nowrap"/);
-  assert.doesNotMatch(html, />调整为需要应答<\/button>/);
+test('shows response editing only for catalog-required items', () => {
+  const answerView = fs.readFileSync(path.join(viewRoot, 'projects/answer-standard.ejs'), 'utf8');
+  const catalogView = fs.readFileSync(path.join(viewRoot, 'standards/version.ejs'), 'utf8');
+  assert.doesNotMatch(answerView, /answer-col-requirement/);
+  assert.doesNotMatch(answerView, /name="responseRequirement"/);
+  assert.doesNotMatch(answerView, /需要？|调整为需要应答|无需填写/);
+  assert.match(answerView, /item\.response_requirement === 'required' && canEditItemAnswer\(item\)/);
+  assert.match(catalogView, /item\.responseRequirement === 'not_required' \? '无需应答' : '需要应答'/);
+  assert.match(catalogView, /规范库是唯一来源/);
 });
 
 test('previews field-level project snapshot changes before syncing', () => {

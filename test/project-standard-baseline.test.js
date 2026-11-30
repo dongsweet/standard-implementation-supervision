@@ -79,7 +79,8 @@ test('loads project overview as summaries without querying all standard item row
   assert.equal(result.versions[0].response_not_required_count, 26);
   assert.equal(result.versions[0].answered_count, 120);
   const versionQuery = queries.find(statement => statement.startsWith('SELECT psv.snapshot_at'));
-  assert.match(versionQuery, /response_requirement_override/);
+  assert.match(versionQuery, /response_requirement_snapshot/);
+  assert.doesNotMatch(versionQuery, /response_requirement_override/);
   assert.match(versionQuery, /response_required_count/);
   assert.equal(result.versions[0].snapshot_outdated, true);
   assert.equal(result.versions[0].snapshot_missing_count, 1);

@@ -32,7 +32,7 @@ try {
   if (error.code !== 'MODULE_NOT_FOUND') throw error;
 }
 
-test('rejects marking an item as not required when it already contains project answer data', { skip: !Service }, async () => {
+test('rejects answer edits for an item marked not required in the catalog', { skip: !Service }, async () => {
   const service = Object.create(Service.prototype);
   Object.defineProperty(service, 'repository', {
     value: {
@@ -41,9 +41,7 @@ test('rejects marking an item as not required when it already contains project a
           standard_item_id: 'item-1',
           explanation_snapshot: '云服务商应：',
           content_snapshot: '',
-          response_requirement_snapshot: 'required',
-          response_requirement_override: null,
-          has_answer_content: true,
+          response_requirement_snapshot: 'not_required',
         };
       },
     },
@@ -57,10 +55,9 @@ test('rejects marking an item as not required when it already contains project a
   });
   await assert.rejects(
     service.saveAnswer('project-1', 'item-1', {
-      responseRequirement: 'not_required',
       applicability: 'unspecified',
       status: 'unassessed',
     }, 'user-1'),
-    error => error.status === 409 && /存在应答内容/.test(error.message),
+    error => error.status === 409 && /规范库中标记为无需应答/.test(error.message),
   );
 });
