@@ -102,6 +102,7 @@ test('chapter owner answer page exposes editing only for assigned chapters', { s
   };
   const html = await ejs.renderFile(path.join(viewRoot, 'projects/answer-standard.ejs'), {
     project: { project_id: 'project-1', standard_version_id: 'version-1', standard_code: 'STD', standard_name: '标准', version: 'v1' },
+    currentProject: { id: 'project-1', name: '项目甲' },
     filters: { search: '', chapterCode: '', status: '', sortBy: 'standardNumber', sortDirection: 'asc' },
     pagination: { page: 1, pageSize: 'all', pageCount: 1, firstChapter: 1, lastChapter: 2, totalChapters: 2, totalItems: 2 },
     chapterOptions: [ { code: '8', name: '负责章节' }, { code: '9', name: '其他章节' } ],
