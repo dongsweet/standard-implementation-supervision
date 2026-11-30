@@ -3,10 +3,15 @@
 const Controller = require('egg').Controller;
 const { buildProjectAnswerWorkbook } = require('../lib/projectAnswerTemplate');
 const { buildAssignmentForm } = require('../lib/answerAssignment');
-const { canWriteProject, requireGlobalWrite, requireProject, requireProjectAdmin } = require('../lib/authorization');
+const { canManageProject, canWriteProject, requireGlobalWrite, requireProject, requireProjectAdmin } = require('../lib/authorization');
 
 class ProjectController extends Controller {
   async index() {
+    const roles = this.ctx.state.roles || [];
+    const canManageProjects = roles.some(role =>
+      (!role.projectId && role.code === 'system_admin')
+      || (role.projectId && role.code === 'project_admin'));
+    if (!canManageProjects) this.ctx.throw(403, '仅项目管理员可进入项目管理');
     const projects = await this.ctx.service.project.listProjects();
     await this.ctx.render('projects/index', {
       title: '项目管理',
@@ -56,12 +61,17 @@ class ProjectController extends Controller {
       return;
     }
     requireProject(this.ctx, currentProject.id);
-    const detail = await this.ctx.service.project.getProjectStandardAnswers(currentProject.id, this.ctx.params.standardVersionId, this.ctx.query);
+    const [ detail, editableChapterIds ] = await Promise.all([
+      this.ctx.service.project.getProjectStandardAnswers(currentProject.id, this.ctx.params.standardVersionId, this.ctx.query),
+      this.ctx.service.project.listUserResponsibleChapterIds(currentProject.id, this.ctx.session.userId),
+    ]);
     await this.ctx.render('projects/answer-standard', {
       title: `章节应答 · ${detail.project.standard_code} · ${detail.project.version}`,
       ...detail,
       csrf: this.ctx.csrf,
       canImport: canWriteProject(this.ctx.state.roles || [], currentProject.id),
+      canEditAllAnswers: canWriteProject(this.ctx.state.roles || [], currentProject.id),
+      editableChapterIds,
     });
   }
 
@@ -94,6 +104,10 @@ class ProjectController extends Controller {
     );
     const canEditPlan = (this.ctx.state.roles || []).some(role =>
       !role.projectId && [ 'system_admin', 'security_admin' ].includes(role.code));
+    const editableChapterIds = await this.ctx.service.project.listUserResponsibleChapterIds(
+      currentProject.id,
+      this.ctx.session.userId,
+    );
     let planEditor = {
       objectOptions: [], checkMethodOptions: [], centerOptions: [],
       checkLayerOptions: [], frequencyOptions: [],
@@ -110,7 +124,8 @@ class ProjectController extends Controller {
       ...detail,
       ...planEditor,
       currentProject,
-      canEditAnswer: canWriteProject(this.ctx.state.roles || [], currentProject.id),
+      canEditAllAnswers: canWriteProject(this.ctx.state.roles || [], currentProject.id),
+      editableChapterIds,
       canEditPlan,
       csrf: this.ctx.csrf,
     });
@@ -125,7 +140,13 @@ class ProjectController extends Controller {
   async detail() {
     requireProject(this.ctx, this.ctx.params.projectId);
     const detail = await this.ctx.service.project.getProjectDetail(this.ctx.params.projectId);
-    await this.ctx.render('projects/detail', { title: detail.project.name, ...detail, versionsInProject: detail.versions, csrf: this.ctx.csrf });
+    await this.ctx.render('projects/detail', {
+      title: detail.project.name,
+      ...detail,
+      versionsInProject: detail.versions,
+      canManageProject: canManageProject(this.ctx.state.roles || [], this.ctx.params.projectId),
+      csrf: this.ctx.csrf,
+    });
   }
 
   async manage() {
@@ -234,8 +255,19 @@ class ProjectController extends Controller {
     this.ctx.body = workbook;
   }
 
+  async requireStandardItemWrite(projectId, standardItemId) {
+    requireProject(this.ctx, projectId);
+    if (canWriteProject(this.ctx.state.roles || [], projectId)) return;
+    const responsible = await this.ctx.service.project.canUserEditStandardItem(
+      projectId,
+      standardItemId,
+      this.ctx.session.userId,
+    );
+    if (!responsible) this.ctx.throw(403, '仅项目管理员或该标准项所属章节负责人可编辑');
+  }
+
   async saveAnswer() {
-    requireProject(this.ctx, this.ctx.params.projectId, true);
+    await this.requireStandardItemWrite(this.ctx.params.projectId, this.ctx.params.standardItemId);
     await this.ctx.service.project.saveAnswer(this.ctx.params.projectId, this.ctx.params.standardItemId, this.ctx.request.body || {}, this.ctx.session.userId);
     const requestedReturnTo = String((this.ctx.request.body || {}).returnTo || '');
     const returnTo = requestedReturnTo.startsWith('/') && !requestedReturnTo.startsWith('//')
@@ -256,7 +288,7 @@ class ProjectController extends Controller {
 
   async saveStandardItemReviewNote() {
     const { projectId, standardItemId } = this.ctx.params;
-    requireProject(this.ctx, projectId, true);
+    await this.requireStandardItemWrite(projectId, standardItemId);
     await this.ctx.service.jointReview.saveStandardItemReviewNote(
       projectId,
       standardItemId,

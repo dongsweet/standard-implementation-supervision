@@ -319,7 +319,7 @@ class ProjectRepository {
     if (chapterCodes.length) {
       const dataParams = [ ...params, chapterCodes ];
       items = await this.pool.query(`
-      SELECT psi.standard_item_id, psi.standard_number_snapshot, psi.item_code_snapshot,
+      SELECT psi.standard_item_id, si.chapter_id, psi.standard_number_snapshot, psi.item_code_snapshot,
              psi.content_snapshot,
              psi.explanation_snapshot, psi.chapter_code_snapshot, psi.heading_path_snapshot,
              psi.title_snapshot AS title, COALESCE(sc.name, psi.chapter_code_snapshot) AS chapter_name,
@@ -382,6 +382,26 @@ class ProjectRepository {
       RETURNING id, name, status, source_project_id, project_manager_id, updated_at`,
     [ projectId, name ]);
     return result.rows[0] || null;
+  }
+
+  async listUserResponsibleChapterIds(projectId, userId) {
+    const result = await this.pool.query(`
+      SELECT chapter_id
+      FROM chapter_responsibilities
+      WHERE project_id = $1 AND user_id = $2`, [ projectId, userId ]);
+    return result.rows.map(row => String(row.chapter_id));
+  }
+
+  async isUserResponsibleForStandardItem({ projectId, standardItemId, userId }) {
+    const result = await this.pool.query(`
+      SELECT 1
+      FROM project_standard_items psi
+      JOIN standard_items si ON si.id = psi.standard_item_id
+      JOIN chapter_responsibilities cr
+        ON cr.project_id = psi.project_id AND cr.chapter_id = si.chapter_id
+      WHERE psi.project_id = $1 AND psi.standard_item_id = $2 AND cr.user_id = $3
+      LIMIT 1`, [ projectId, standardItemId, userId ]);
+    return result.rowCount > 0;
   }
 
   async getProjectManageDetail(projectId) {

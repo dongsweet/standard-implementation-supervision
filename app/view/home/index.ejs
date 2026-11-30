@@ -3,13 +3,18 @@
   <p class="mb-0">在同一工作区维护规范应答、分支机构落实情况、证据材料和持续监督记录。一次监督执行可以关联多个标准项，并逐项记录检查结论。</p>
 </div>
 
+<%
+const homeCaps = typeof capabilities === 'undefined' ? {} : capabilities;
+const homeCurrentProject = typeof currentProject === 'undefined' ? null : currentProject;
+const hasHomeProject = Boolean(homeCurrentProject && homeCaps.canReadCurrentProject);
+%>
 <div class="row g-3">
   <div class="col-12 col-xl-4">
     <div class="card h-100">
       <div class="card-header"><h3 class="card-title">项目协同与规范应答</h3></div>
       <div class="card-body">
         <p>按项目固定规范版本，分配章节负责人，记录章节应答、分支机构落实情况与支撑证据。</p>
-        <a class="btn btn-outline-primary" href="/standards">进入规范库</a>
+        <% if (homeCaps.globalRead) { %><a class="btn btn-outline-primary" href="/standards">进入规范库</a><% } else if (hasHomeProject) { %><a class="btn btn-outline-primary" href="/chapter-answers">进入章节应答</a><% } %>
       </div>
     </div>
   </div>
@@ -18,7 +23,7 @@
       <div class="card-header"><h3 class="card-title">持续监督与检查记录</h3></div>
       <div class="card-body">
         <p>监督定义可关联多个标准项；执行时保存一条检查记录，并在其下分别记录标准项结论。</p>
-        <span class="badge text-bg-secondary">模块建设中</span>
+        <% if (hasHomeProject) { %><a class="btn btn-outline-primary" href="/supervision-executions">进入检查记录</a><% } else { %><span class="badge text-bg-secondary">暂无项目</span><% } %>
       </div>
     </div>
   </div>
@@ -27,7 +32,7 @@
       <div class="card-header"><h3 class="card-title">监督定义去重复核</h3></div>
       <div class="card-body">
         <p>规则筛选和 AI 分析用于提供候选及差异说明；只有人工确认才会建立逻辑归并。</p>
-        <a class="btn btn-primary" href="/dedupe">打开候选复核</a>
+        <% if (homeCaps.globalRead) { %><a class="btn btn-primary" href="/dedupe">打开候选复核</a><% } else if (hasHomeProject) { %><a class="btn btn-primary" href="/joint-reviews?projectId=<%= encodeURIComponent(homeCurrentProject.id) %>">进入项目复核</a><% } %>
       </div>
     </div>
   </div>

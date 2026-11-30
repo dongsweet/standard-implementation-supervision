@@ -1,4 +1,7 @@
 <%
+const editableChapterIdSet = new Set(typeof editableChapterIds === 'undefined' ? [] : editableChapterIds.map(String));
+const canEditAllProjectAnswers = typeof canEditAllAnswers === 'undefined' ? false : canEditAllAnswers;
+const canEditItemAnswer = item => Boolean(item && (canEditAllProjectAnswers || editableChapterIdSet.has(String(item.chapter_id || ''))));
 const buildUrl = overrides => {
   const values = {
     search: filters.search,
@@ -120,7 +123,7 @@ const assignmentDisplayValue = detail => {
           <td><span class="badge <%= item.answer_status === 'satisfied' ? 'text-bg-success' : item.answer_status === 'partially_satisfied' ? 'text-bg-warning' : item.answer_status === 'not_satisfied' ? 'text-bg-danger' : 'text-bg-secondary' %>"><%= item.answer_status === 'satisfied' ? '符合' : item.answer_status === 'partially_satisfied' ? '部分符合' : item.answer_status === 'not_satisfied' ? '不符合' : '未标记' %></span></td>
           <td class="answer-item-copy"><%= item.actual_evidence || '-' %><% if (item.pending_evidence) { %><div class="small text-warning mt-1">待提供：<%= item.pending_evidence %></div><% } %></td>
           <td class="answer-item-copy"><%= item.compliance_description || '-' %><% if (item.answer_notes) { %><div class="small text-secondary mt-1">备注：<%= item.answer_notes %></div><% } %></td>
-          <td><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerModal-<%= item.standard_item_id %>">编辑</button></td>
+          <td><% if (canEditItemAnswer(item)) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerModal-<%= item.standard_item_id %>">编辑</button><% } else { %><span class="small text-secondary">只读</span><% } %></td>
         </tr>
       <% }) %><% if (!chapterItems.length) { %><tr><td colspan="10" class="text-center text-secondary py-3">本章节暂无符合筛选的标准项。</td></tr><% } %></tbody>
     </table></div>
@@ -129,7 +132,7 @@ const assignmentDisplayValue = detail => {
 
 <% if (pagination.pageCount > 1 && pagination.pageSize !== 'all') { %><div class="card mb-3"><div class="card-footer d-flex flex-wrap align-items-center gap-2 answer-chapter-pagination"><span class="small text-secondary">第 <%= pagination.page %> / <%= pagination.pageCount %> 页</span><nav class="ms-auto" aria-label="章节分页"><ul class="pagination pagination-sm"><li class="page-item <%= pagination.page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= pagination.page <= 1 ? '#' : chapterPageUrl(pagination.page - 1) %>">上一页</a></li><% for (let page = 1; page <= pagination.pageCount; page += 1) { %><li class="page-item <%= page === pagination.page ? 'active' : '' %>"><a class="page-link" href="<%= chapterPageUrl(page) %>"><%= page %></a></li><% } %><li class="page-item <%= pagination.page >= pagination.pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= pagination.page >= pagination.pageCount ? '#' : chapterPageUrl(pagination.page + 1) %>">下一页</a></li></ul></nav></div></div><% } %>
 
-<% items.forEach(item => { %>
+<% items.filter(item => canEditItemAnswer(item)).forEach(item => { %>
 <div class="modal fade" id="answerModal-<%= item.standard_item_id %>" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
   <form method="post" action="/projects/<%= currentProject.id %>/answers/<%= item.standard_item_id %>" data-answer-form><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= buildUrl({}) %>">
     <div class="modal-header"><h2 class="modal-title fs-5">编辑章节应答 · <%= item.item_code_snapshot %></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>

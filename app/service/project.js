@@ -168,6 +168,14 @@ class ProjectService extends Service {
     });
   }
 
+  async listUserResponsibleChapterIds(projectId, userId) {
+    return this.repository.listUserResponsibleChapterIds(projectId, userId);
+  }
+
+  async canUserEditStandardItem(projectId, standardItemId, userId) {
+    return this.repository.isUserResponsibleForStandardItem({ projectId, standardItemId, userId });
+  }
+
   async saveAnswer(projectId, standardItemId, payload, ownerUserId) {
     const applicability = String(payload.applicability || 'unspecified');
     const status = applicability === 'not_applicable'

@@ -1,7 +1,7 @@
 'use strict';
 
 const Controller = require('egg').Controller;
-const { requireProject } = require('../lib/authorization');
+const { canWriteProject, requireProject } = require('../lib/authorization');
 
 class SupervisionExecutionController extends Controller {
   async index() {
@@ -17,12 +17,13 @@ class SupervisionExecutionController extends Controller {
       ...await this.ctx.service.supervisionExecution.list(project.id),
       csrf: this.ctx.csrf,
       user: this.ctx.state.user,
+      canCreateExecution: canWriteProject(this.ctx.state.roles || [], project.id),
     });
   }
 
   async create() {
     const projectId = this.ctx.params.projectId;
-    requireProject(this.ctx, projectId, true);
+    requireProject(this.ctx, projectId);
     await this.ctx.service.supervisionExecution.create(projectId, this.ctx.request.body || {}, this.ctx.session.userId);
     this.ctx.redirect('/supervision-executions?notice=' + encodeURIComponent('检查记录已创建'));
   }

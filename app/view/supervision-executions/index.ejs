@@ -1,6 +1,6 @@
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <p class="text-secondary mb-0">当前项目：<strong><%= project.name %></strong>。一次检查执行可覆盖多个标准项，并分别保存检查结论。</p>
-  <% if (user && (user.roles || []).some(role => role.projectId === project.id || !role.projectId && ['system_admin', 'security_admin'].includes(role.code))) { %><button class="btn btn-primary ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#createExecutionModal">新建检查记录</button><% } %>
+  <% if (typeof canCreateExecution !== 'undefined' && canCreateExecution) { %><button class="btn btn-primary ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#createExecutionModal">新建检查记录</button><% } %>
 </div>
 
 <div class="card">

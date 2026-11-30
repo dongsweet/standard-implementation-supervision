@@ -1,3 +1,16 @@
+<%
+const caps = typeof capabilities === 'undefined' ? {} : capabilities;
+const layoutCurrentProject = typeof currentProject === 'undefined' ? null : currentProject;
+const hasProjectWorkspace = Boolean(layoutCurrentProject && caps.canReadCurrentProject);
+const canManageAnyProject = Boolean(caps.globalWrite || caps.anyProjectAdmin);
+const canUseJointReview = Boolean(caps.globalRead || hasProjectWorkspace);
+const jointReviewHref = caps.globalRead
+  ? '/joint-reviews'
+  : `/joint-reviews?projectId=${encodeURIComponent(layoutCurrentProject ? layoutCurrentProject.id : '')}`;
+const showProjectSection = Boolean(hasProjectWorkspace || canManageAnyProject);
+const showSupervisionSection = Boolean(hasProjectWorkspace || caps.globalRead);
+const showSystemSection = Boolean(caps.systemAdmin || caps.auditRead);
+%>
 <!doctype html>
 <html lang="zh-CN">
 <head>
@@ -47,7 +60,7 @@
               <label class="small text-secondary text-nowrap" for="currentProjectSelect">当前项目</label>
               <select id="currentProjectSelect" name="projectId" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="切换当前项目" style="max-width:260px">
                 <option value="">未选择</option>
-                <% (projects || []).forEach(project => { %><option value="<%= project.id %>" <%= currentProject && currentProject.id === project.id ? 'selected' : '' %>><%= project.name %></option><% }) %>
+                <% (projects || []).forEach(project => { %><option value="<%= project.id %>" <%= layoutCurrentProject && layoutCurrentProject.id === project.id ? 'selected' : '' %>><%= project.name %></option><% }) %>
               </select>
             </form>
           </li>
@@ -75,29 +88,27 @@
               <a href="/" class="nav-link <%= currentPath === '/' ? 'active' : '' %>"><span class="nav-icon">⌂</span><p>系统工作台</p></a>
             </li>
 
-            <li class="sidebar-section">项目协同</li>
-            <li class="nav-item"><a href="/project-overview" class="nav-link <%= currentPath.startsWith('/project-overview') ? 'active' : '' %>"><span class="nav-icon">⌂</span><p>项目总览</p></a></li>
-            <li class="nav-item"><a href="/projects" class="nav-link <%= currentPath.startsWith('/projects') ? 'active' : '' %>"><span class="nav-icon">▦</span><p>项目管理</p></a></li>
-            <li class="nav-item"><a href="/cloud-centers" class="nav-link <%= currentPath.startsWith('/cloud-centers') ? 'active' : '' %>"><span class="nav-icon">▧</span><p>分支机构管理</p></a></li>
+            <% if (showProjectSection) { %><li class="sidebar-section">项目协同</li><% } %>
+            <% if (hasProjectWorkspace) { %><li class="nav-item"><a href="/project-overview" class="nav-link <%= currentPath.startsWith('/project-overview') ? 'active' : '' %>"><span class="nav-icon">⌂</span><p>项目总览</p></a></li><% } %>
+            <% if (canManageAnyProject) { %><li class="nav-item"><a href="/projects" class="nav-link <%= currentPath.startsWith('/projects') ? 'active' : '' %>"><span class="nav-icon">▦</span><p>项目管理</p></a></li><% } %>
+            <% if (caps.globalRead) { %><li class="nav-item"><a href="/cloud-centers" class="nav-link <%= currentPath.startsWith('/cloud-centers') ? 'active' : '' %>"><span class="nav-icon">▧</span><p>分支机构管理</p></a></li><% } %>
 
-            <li class="sidebar-section">规范应答</li>
-            <li class="nav-item"><a href="/standards" class="nav-link <%= currentPath.startsWith('/standards') ? 'active' : '' %>"><span class="nav-icon">≡</span><p>规范库</p></a></li>
-            <li class="nav-item"><a href="/chapter-answers" class="nav-link <%= currentPath.startsWith('/chapter-answers') ? 'active' : '' %>"><span class="nav-icon">✓</span><p>章节应答</p></a></li>
-            <li class="nav-item"><a href="/standard-joint-check" class="nav-link <%= currentPath.startsWith('/standard-joint-check') ? 'active' : '' %>"><span class="nav-icon">▤</span><p>标准落实会审</p></a></li>
-            <li class="nav-item"><span class="nav-link disabled-item"><span class="nav-icon">▤</span><p>证据材料<span class="badge text-bg-secondary ms-auto">建设中</span></p></span></li>
+            <% if (hasProjectWorkspace || caps.globalRead) { %><li class="sidebar-section">规范应答</li><% } %>
+            <% if (caps.globalRead) { %><li class="nav-item"><a href="/standards" class="nav-link <%= currentPath.startsWith('/standards') ? 'active' : '' %>"><span class="nav-icon">≡</span><p>规范库</p></a></li><% } %>
+            <% if (hasProjectWorkspace) { %><li class="nav-item"><a href="/chapter-answers" class="nav-link <%= currentPath.startsWith('/chapter-answers') ? 'active' : '' %>"><span class="nav-icon">✓</span><p>章节应答</p></a></li>
+            <li class="nav-item"><a href="/standard-joint-check" class="nav-link <%= currentPath.startsWith('/standard-joint-check') ? 'active' : '' %>"><span class="nav-icon">▤</span><p>标准落实会审</p></a></li><% } %>
+            <% if (hasProjectWorkspace || caps.globalRead) { %><li class="nav-item"><span class="nav-link disabled-item"><span class="nav-icon">▤</span><p>证据材料<span class="badge text-bg-secondary ms-auto">建设中</span></p></span></li><% } %>
 
-            <li class="sidebar-section">持续监督</li>
-            <li class="nav-item"><a href="/supervision-definitions" class="nav-link <%= currentPath.startsWith('/supervision-definitions') || currentPath.startsWith('/supervision-plan-imports') ? 'active' : '' %>"><span class="nav-icon">◷</span><p>检查方案</p></a></li>
-              <li class="nav-item"><a href="/supervision-center-objects" class="nav-link <%= currentPath.startsWith('/supervision-center-objects') ? 'active' : '' %>"><span class="nav-icon">▦</span><p>检查对象</p></a></li>
-            <li class="nav-item">
-              <a href="/joint-reviews" class="nav-link <%= currentPath.startsWith('/joint-reviews') ? 'active' : '' %>"><span class="nav-icon">◎</span><p>联合复核</p></a>
-            </li>
-            <li class="nav-item"><a href="/supervision-executions" class="nav-link <%= currentPath.startsWith('/supervision-executions') ? 'active' : '' %>"><span class="nav-icon">☑</span><p>检查记录</p></a></li>
+            <% if (showSupervisionSection) { %><li class="sidebar-section">持续监督</li><% } %>
+            <% if (caps.globalRead) { %><li class="nav-item"><a href="/supervision-definitions" class="nav-link <%= currentPath.startsWith('/supervision-definitions') || currentPath.startsWith('/supervision-plan-imports') ? 'active' : '' %>"><span class="nav-icon">◷</span><p>检查方案</p></a></li>
+            <li class="nav-item"><a href="/supervision-center-objects" class="nav-link <%= currentPath.startsWith('/supervision-center-objects') ? 'active' : '' %>"><span class="nav-icon">▦</span><p>检查对象</p></a></li><% } %>
+            <% if (canUseJointReview) { %><li class="nav-item"><a href="<%= jointReviewHref %>" class="nav-link <%= currentPath.startsWith('/joint-reviews') ? 'active' : '' %>"><span class="nav-icon">◎</span><p>联合复核</p></a></li><% } %>
+            <% if (hasProjectWorkspace) { %><li class="nav-item"><a href="/supervision-executions" class="nav-link <%= currentPath.startsWith('/supervision-executions') ? 'active' : '' %>"><span class="nav-icon">☑</span><p>检查记录</p></a></li><% } %>
 
-            <li class="sidebar-section">系统管理</li>
-            <li class="nav-item"><a href="/users" class="nav-link <%= currentPath.startsWith('/users') ? 'active' : '' %>"><span class="nav-icon">⚙</span><p>用户与权限</p></a></li>
-            <li class="nav-item"><a href="/settings" class="nav-link <%= currentPath.startsWith('/settings') ? 'active' : '' %>"><span class="nav-icon">⚒</span><p>系统配置</p></a></li>
-            <li class="nav-item"><a href="/audit-logs" class="nav-link <%= currentPath.startsWith('/audit-logs') ? 'active' : '' %>"><span class="nav-icon">▣</span><p>审计日志</p></a></li>
+            <% if (showSystemSection) { %><li class="sidebar-section">系统管理</li><% } %>
+            <% if (caps.systemAdmin) { %><li class="nav-item"><a href="/users" class="nav-link <%= currentPath.startsWith('/users') ? 'active' : '' %>"><span class="nav-icon">⚙</span><p>用户与权限</p></a></li>
+            <li class="nav-item"><a href="/settings" class="nav-link <%= currentPath.startsWith('/settings') ? 'active' : '' %>"><span class="nav-icon">⚒</span><p>系统配置</p></a></li><% } %>
+            <% if (caps.auditRead) { %><li class="nav-item"><a href="/audit-logs" class="nav-link <%= currentPath.startsWith('/audit-logs') ? 'active' : '' %>"><span class="nav-icon">▣</span><p>审计日志</p></a></li><% } %>
           </ul>
         </nav>
       </div>

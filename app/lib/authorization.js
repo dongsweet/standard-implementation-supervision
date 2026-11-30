@@ -62,6 +62,11 @@ function requireProjectAdmin(ctx, projectId) {
   }
 }
 
+function canManageProject(roles, projectId) {
+  return hasRole(roles, 'system_admin')
+    || roles.some(role => role.projectId === projectId && role.code === 'project_admin');
+}
+
 function requireProject(ctx, projectId, write = false) {
   const roles = ctx.state.roles || [];
   if (!(write ? canWriteProject(roles, projectId) : canReadProject(roles, projectId))) {
@@ -72,9 +77,11 @@ function requireProject(ctx, projectId, write = false) {
 module.exports = {
   ROLE_DEFINITIONS,
   ROLE_NAME_MAP,
+  canManageProject,
   canReadProject,
   canWriteProject,
   hasGlobalRole,
+  hasProjectRole,
   hasRole,
   requireGlobalRead,
   requireAuditRead,

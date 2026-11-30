@@ -1,5 +1,16 @@
 'use strict';
 
+const {
+  canReadProject,
+  canWriteProject,
+  hasGlobalRole,
+  hasProjectRole,
+  hasRole,
+} = require('../lib/authorization');
+
+const GLOBAL_READ = new Set([ 'system_admin', 'audit_admin', 'security_admin' ]);
+const GLOBAL_WRITE = new Set([ 'system_admin', 'security_admin' ]);
+
 module.exports = () => {
   return async function authenticate(ctx, next) {
     if ([ '/login', '/health' ].includes(ctx.path) || ctx.path.startsWith('/public/')) return next();
@@ -37,7 +48,7 @@ module.exports = () => {
         SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
         WHERE ur.user_id = $1 AND ur.project_id = p.id
           AND r.code IN ('project_admin', 'operator')
-      ) OR p.project_manager_id = $1
+      )
       ORDER BY p.name`, [ userId ]);
     ctx.state.projects = projects.rows;
     const sessionProject = projects.rows.find(project => project.id === ctx.session.currentProjectId);
@@ -50,6 +61,29 @@ module.exports = () => {
       delete ctx.session.currentProjectId;
       ctx.state.currentProject = null;
     }
+
+    const roles = ctx.state.roles;
+    const currentProject = ctx.state.currentProject;
+    const responsibleChapterResult = currentProject
+      ? await ctx.app.db.query(`
+          SELECT chapter_id
+          FROM chapter_responsibilities
+          WHERE project_id = $1 AND user_id = $2`, [ currentProject.id, userId ])
+      : { rows: [] };
+    ctx.state.responsibleChapterIds = responsibleChapterResult.rows.map(row => String(row.chapter_id));
+    ctx.state.capabilities = {
+      globalRead: hasGlobalRole(roles, GLOBAL_READ),
+      globalWrite: hasGlobalRole(roles, GLOBAL_WRITE),
+      systemAdmin: hasRole(roles, 'system_admin'),
+      auditRead: hasGlobalRole(roles, GLOBAL_READ),
+      anyProjectAdmin: roles.some(role => role.projectId && role.code === 'project_admin'),
+      hasCurrentProject: Boolean(currentProject),
+      currentProjectAdmin: Boolean(currentProject && hasRole(roles, 'project_admin', currentProject.id)),
+      currentProjectMember: Boolean(currentProject && hasProjectRole(roles, currentProject.id)),
+      canReadCurrentProject: Boolean(currentProject && canReadProject(roles, currentProject.id)),
+      canWriteCurrentProject: Boolean(currentProject && canWriteProject(roles, currentProject.id)),
+      hasChapterResponsibilities: responsibleChapterResult.rows.length > 0,
+    };
     await next();
   };
 };
