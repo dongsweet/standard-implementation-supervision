@@ -78,13 +78,13 @@ class ProjectController extends Controller {
   async standardMatrixOverview() {
     const currentProject = this.ctx.state.currentProject;
     if (!currentProject) {
-      await this.ctx.render('projects/overview-empty', { title: '标准落实会审', csrf: this.ctx.csrf });
+      await this.ctx.render('projects/overview-empty', { title: '章节核对', csrf: this.ctx.csrf });
       return;
     }
     requireProject(this.ctx, currentProject.id);
     const overview = await this.ctx.service.project.getProjectAnswerOverview(currentProject.id);
     await this.ctx.render('projects/standard-matrix-overview', {
-      title: '标准落实会审',
+      title: '章节核对',
       ...overview,
       csrf: this.ctx.csrf,
     });
@@ -93,7 +93,7 @@ class ProjectController extends Controller {
   async standardMatrix() {
     const currentProject = this.ctx.state.currentProject;
     if (!currentProject) {
-      await this.ctx.render('projects/overview-empty', { title: '标准落实会审', csrf: this.ctx.csrf });
+      await this.ctx.render('projects/overview-empty', { title: '章节核对', csrf: this.ctx.csrf });
       return;
     }
     requireProject(this.ctx, currentProject.id);
@@ -120,7 +120,7 @@ class ProjectController extends Controller {
       return { ...item, assignment_form: buildAssignmentForm(source, item.assignment_details || []) };
     });
     await this.ctx.render('projects/standard-matrix', {
-      title: `标准落实会审 · ${detail.project.standard_code} · ${detail.project.version}`,
+      title: `章节核对 · ${detail.project.standard_code} · ${detail.project.version}`,
       ...detail,
       ...planEditor,
       currentProject,

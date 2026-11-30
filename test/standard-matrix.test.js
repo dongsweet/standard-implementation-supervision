@@ -84,7 +84,7 @@ test('renders the standard implementation review with inline answer, plan, and e
     frequencyOptions: [ '每年一次' ],
     csrf: 'test-token',
   });
-  assert.match(html, /标准落实会审/);
+  assert.match(html, /章节核对/);
   assert.match(html, /业务平台/);
   assert.match(html, /证据材料核查/);
   assert.match(html, /制度已落实/);
@@ -127,7 +127,7 @@ test('does not show edit controls to a read-only reviewer', { skip: !ejs }, asyn
     canEditAnswer: false, canEditPlan: false, objectOptions: [], checkMethodOptions: [],
     centerOptions: [], checkLayerOptions: [], frequencyOptions: [], csrf: 'test-token',
   });
-  assert.match(html, /标准落实会审/);
+  assert.match(html, /章节核对/);
   assert.doesNotMatch(html, />编辑应答</);
   assert.doesNotMatch(html, />新增检查</);
   assert.doesNotMatch(html, />核对备注</);
