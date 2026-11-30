@@ -373,6 +373,7 @@ test('shows response editing only for catalog-required items', () => {
   const answerView = fs.readFileSync(path.join(viewRoot, 'projects/answer-standard.ejs'), 'utf8');
   const catalogView = fs.readFileSync(path.join(viewRoot, 'standards/version.ejs'), 'utf8');
   assert.doesNotMatch(answerView, /answer-col-requirement/);
+  assert.doesNotMatch(answerView, /应答范围|无需应答/);
   assert.doesNotMatch(answerView, /name="responseRequirement"/);
   assert.doesNotMatch(answerView, /需要？|调整为需要应答|无需填写/);
   assert.match(answerView, /item\.response_requirement === 'required' && canEditItemAnswer\(item\)/);
