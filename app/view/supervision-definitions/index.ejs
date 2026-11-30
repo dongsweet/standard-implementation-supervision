@@ -78,13 +78,13 @@
 
 <div class="modal fade" id="definitionDetailModal" tabindex="-1" aria-labelledby="definitionDetailModalLabel" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h2 class="modal-title fs-5" id="definitionDetailModalLabel">检查方案详情</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div><div class="modal-body" id="definitionDetailBody"></div><div class="modal-footer"><a class="btn btn-outline-primary ms-auto" id="detailJointReviewLink" href="/joint-reviews">联合复核此方案</a><button type="button" class="btn btn-primary" data-bs-dismiss="modal">关闭</button></div></div></div></div>
 
-<div class="modal fade" id="planImportModal" tabindex="-1" aria-labelledby="planImportModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+<% if (globalPlanScope && user && (user.roles || []).some(role => !role.projectId && ['system_admin', 'security_admin'].includes(role.code))) { %><div class="modal fade" id="planImportModal" tabindex="-1" aria-labelledby="planImportModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
   <form method="post" action="/supervision-plan-imports" enctype="multipart/form-data"><input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="modal-header"><h2 class="modal-title fs-5" id="planImportModalLabel">导入检查方案</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
     <div class="modal-body"><p class="small text-secondary">上传后先校验标准化编号和方案字段，确认预览无误后才写入。X编号行会忽略；混合编号只保留有效系统标准化编号。执行结果、检查人、时间和证据不在此导入。</p><input class="form-control" type="file" name="file" accept=".xlsx" required><div class="form-text mt-2"><a href="/supervision-definitions/import-template">先下载检查方案导入模板</a></div></div>
     <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">上传并预览</button></div>
   </form>
-</div></div></div>
+</div></div></div><% } %>
 
 <datalist id="createObjectOptions"></datalist>
 <datalist id="editObjectOptions"></datalist>
