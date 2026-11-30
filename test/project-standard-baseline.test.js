@@ -39,7 +39,8 @@ test('adds a standard version and snapshots all of its items in one transaction'
   const versionInsert = queries.find(query => query.statement.startsWith('INSERT INTO project_standard_versions '));
   assert.deepEqual(versionInsert.values, [ 'project-1', 'version-1' ]);
   const snapshotInsert = queries.find(query => query.statement.startsWith('INSERT INTO project_standard_items '));
-  assert.match(snapshotInsert.statement, /SELECT \$1, si\.id, si\.standard_number, si\.item_code, si\.title, COALESCE\(si\.explanation, ''\), si\.content, sc\.code, si\.heading_path, now\(\)/);
+  assert.match(snapshotInsert.statement, /SELECT \$1, si\.id, si\.standard_number, si\.item_code, si\.title, COALESCE\(si\.explanation, ''\), si\.content, sc\.code, si\.heading_path, si\.response_requirement, now\(\)/);
+  assert.match(snapshotInsert.statement, /response_requirement_snapshot/);
   assert.match(snapshotInsert.statement, /WHERE si\.standard_version_id = \$2/);
   assert.doesNotMatch(snapshotInsert.statement, /parent\.explanation|LEFT JOIN standard_items parent/);
   assert.deepEqual(snapshotInsert.values, [ 'project-1', 'version-1' ]);
@@ -65,7 +66,8 @@ test('loads project overview as summaries without querying all standard item row
       queries.push(statement);
       if (statement.startsWith('SELECT p.*, source_project.name')) return { rows: [ { id: 'project-1', name: '项目A' } ], rowCount: 1 };
       if (statement.startsWith('SELECT psv.snapshot_at')) return { rows: [ {
-        standard_code: '31168', item_count: 526, answered_count: 120,
+        standard_code: '31168', item_count: 526, response_required_count: 500,
+        response_not_required_count: 26, answered_count: 120,
         library_item_count: 527, stale_count: 3,
       } ], rowCount: 1 };
       throw new Error(`Unexpected query: ${statement}`);
@@ -73,7 +75,12 @@ test('loads project overview as summaries without querying all standard item row
   });
   const result = await repository.getProjectDetail('project-1');
   assert.equal(result.versions[0].item_count, 526);
+  assert.equal(result.versions[0].response_required_count, 500);
+  assert.equal(result.versions[0].response_not_required_count, 26);
   assert.equal(result.versions[0].answered_count, 120);
+  const versionQuery = queries.find(statement => statement.startsWith('SELECT psv.snapshot_at'));
+  assert.match(versionQuery, /response_requirement_override/);
+  assert.match(versionQuery, /response_required_count/);
   assert.equal(result.versions[0].snapshot_outdated, true);
   assert.equal(result.versions[0].snapshot_missing_count, 1);
   assert.equal(queries.length, 2);
@@ -128,6 +135,8 @@ test('syncs a project standard snapshot atomically while preserving project answ
   assert.match(syncWrite.statement, /title_snapshot = EXCLUDED\.title_snapshot/);
   assert.match(syncWrite.statement, /explanation_snapshot = EXCLUDED\.explanation_snapshot/);
   assert.match(syncWrite.statement, /content_snapshot = EXCLUDED\.content_snapshot/);
+  assert.match(syncWrite.statement, /response_requirement_snapshot = EXCLUDED\.response_requirement_snapshot/);
+  assert.match(syncWrite.statement, /si\.response_requirement/);
   assert.ok(calls.some(call => call.statement.startsWith('UPDATE project_standard_versions SET snapshot_at')));
   assert.ok(calls.some(call => call.statement.startsWith('INSERT INTO audit_logs')));
   assert.ok(calls.some(call => call.statement === 'COMMIT'));
@@ -155,6 +164,7 @@ test('previews changed snapshot fields without writes or deletions', async () =>
               snapshot_content: '相同正文', latest_content: '相同正文',
               snapshot_chapter_code: '8', latest_chapter_code: '8',
               snapshot_heading_path: [ '旧路径' ], latest_heading_path: [ '旧路径' ],
+              snapshot_response_requirement: 'required', latest_response_requirement: 'required',
             },
             {
               standard_item_id: 'item-2', is_added: true, has_answer: false,
@@ -165,6 +175,7 @@ test('previews changed snapshot fields without writes or deletions', async () =>
               snapshot_content: '', latest_content: '新增正文',
               snapshot_chapter_code: '', latest_chapter_code: '8',
               snapshot_heading_path: [], latest_heading_path: [],
+              snapshot_response_requirement: 'required', latest_response_requirement: 'required',
             },
           ],
         };

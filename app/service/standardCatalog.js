@@ -184,6 +184,9 @@ class StandardCatalogService extends Service {
     const itemCode = String(payload.itemCode || '').trim();
     const content = String(payload.content || '').trim();
     const explanation = String(payload.explanation || '').trim();
+    const responseRequirement = [ 'required', 'not_required' ].includes(payload.responseRequirement)
+      ? payload.responseRequirement
+      : 'required';
     if (!itemCode) this.ctx.throw(400, '标准项编号不能为空');
     if (!content && !explanation) this.ctx.throw(400, '标准内容或条款说明不能为空');
     if (itemCode.length > 100) this.ctx.throw(400, '标准项编号不能超过100个字符');
@@ -195,6 +198,7 @@ class StandardCatalogService extends Service {
         title: String(payload.title || '').trim() || null,
         explanation: explanation || null,
         content,
+        responseRequirement,
         actorId,
       });
       if (!result) this.ctx.throw(404, '标准项不存在');

@@ -161,10 +161,28 @@ class ProjectRepository {
     const versions = await this.pool.query(`
       SELECT psv.snapshot_at, sv.id, sv.version, s.code AS standard_code, s.name AS standard_name,
              count(psi.standard_item_id)::integer AS item_count,
-             count(DISTINCT psa.standard_item_id) FILTER (WHERE psa.id IS NOT NULL)::integer AS answered_count,
-             count(DISTINCT psa.standard_item_id) FILTER (WHERE psa.status = 'satisfied')::integer AS satisfied_count,
-             count(DISTINCT psa.standard_item_id) FILTER (WHERE psa.status = 'partially_satisfied')::integer AS partially_satisfied_count,
-             count(DISTINCT psa.standard_item_id) FILTER (WHERE psa.status = 'not_satisfied')::integer AS not_satisfied_count,
+             count(psi.standard_item_id) FILTER (
+               WHERE COALESCE(psa.response_requirement_override, psi.response_requirement_snapshot) = 'required'
+             )::integer AS response_required_count,
+             count(psi.standard_item_id) FILTER (
+               WHERE COALESCE(psa.response_requirement_override, psi.response_requirement_snapshot) = 'not_required'
+             )::integer AS response_not_required_count,
+             count(DISTINCT psa.standard_item_id) FILTER (
+               WHERE psa.id IS NOT NULL
+                 AND COALESCE(psa.response_requirement_override, psi.response_requirement_snapshot) = 'required'
+             )::integer AS answered_count,
+             count(DISTINCT psa.standard_item_id) FILTER (
+               WHERE psa.status = 'satisfied'
+                 AND COALESCE(psa.response_requirement_override, psi.response_requirement_snapshot) = 'required'
+             )::integer AS satisfied_count,
+             count(DISTINCT psa.standard_item_id) FILTER (
+               WHERE psa.status = 'partially_satisfied'
+                 AND COALESCE(psa.response_requirement_override, psi.response_requirement_snapshot) = 'required'
+             )::integer AS partially_satisfied_count,
+             count(DISTINCT psa.standard_item_id) FILTER (
+               WHERE psa.status = 'not_satisfied'
+                 AND COALESCE(psa.response_requirement_override, psi.response_requirement_snapshot) = 'required'
+             )::integer AS not_satisfied_count,
              (SELECT count(*)::integer FROM standard_items library_item
               WHERE library_item.standard_version_id = sv.id) AS library_item_count,
              (SELECT count(*)::integer
@@ -178,7 +196,8 @@ class ProjectRepository {
                   OR COALESCE(stale.explanation_snapshot, '') IS DISTINCT FROM COALESCE(source.explanation, '')
                   OR stale.content_snapshot IS DISTINCT FROM source.content
                   OR stale.chapter_code_snapshot IS DISTINCT FROM chapter.code
-                  OR stale.heading_path_snapshot IS DISTINCT FROM source.heading_path)) AS stale_count
+                  OR stale.heading_path_snapshot IS DISTINCT FROM source.heading_path
+                  OR stale.response_requirement_snapshot IS DISTINCT FROM source.response_requirement)) AS stale_count
       FROM project_standard_versions psv
       JOIN standard_versions sv ON sv.id = psv.standard_version_id
       JOIN standards s ON s.id = sv.standard_id
@@ -205,10 +224,28 @@ class ProjectRepository {
       SELECT sv.id AS standard_version_id, sv.version, s.code AS standard_code,
              s.name AS standard_name, s.standard_type,
              count(psi.standard_item_id)::integer AS item_count,
-             count(DISTINCT psa.standard_item_id) FILTER (WHERE psa.id IS NOT NULL)::integer AS answered_count,
-             count(DISTINCT psa.standard_item_id) FILTER (WHERE psa.status = 'satisfied')::integer AS satisfied_count,
-             count(DISTINCT psa.standard_item_id) FILTER (WHERE psa.status = 'partially_satisfied')::integer AS partially_satisfied_count,
-             count(DISTINCT psa.standard_item_id) FILTER (WHERE psa.status = 'not_satisfied')::integer AS not_satisfied_count,
+             count(psi.standard_item_id) FILTER (
+               WHERE COALESCE(psa.response_requirement_override, psi.response_requirement_snapshot) = 'required'
+             )::integer AS response_required_count,
+             count(psi.standard_item_id) FILTER (
+               WHERE COALESCE(psa.response_requirement_override, psi.response_requirement_snapshot) = 'not_required'
+             )::integer AS response_not_required_count,
+             count(DISTINCT psa.standard_item_id) FILTER (
+               WHERE psa.id IS NOT NULL
+                 AND COALESCE(psa.response_requirement_override, psi.response_requirement_snapshot) = 'required'
+             )::integer AS answered_count,
+             count(DISTINCT psa.standard_item_id) FILTER (
+               WHERE psa.status = 'satisfied'
+                 AND COALESCE(psa.response_requirement_override, psi.response_requirement_snapshot) = 'required'
+             )::integer AS satisfied_count,
+             count(DISTINCT psa.standard_item_id) FILTER (
+               WHERE psa.status = 'partially_satisfied'
+                 AND COALESCE(psa.response_requirement_override, psi.response_requirement_snapshot) = 'required'
+             )::integer AS partially_satisfied_count,
+             count(DISTINCT psa.standard_item_id) FILTER (
+               WHERE psa.status = 'not_satisfied'
+                 AND COALESCE(psa.response_requirement_override, psi.response_requirement_snapshot) = 'required'
+             )::integer AS not_satisfied_count,
              (SELECT count(*)::integer FROM standard_items library_item
               WHERE library_item.standard_version_id = sv.id) AS library_item_count,
              (SELECT count(*)::integer
@@ -222,7 +259,8 @@ class ProjectRepository {
                   OR COALESCE(stale.explanation_snapshot, '') IS DISTINCT FROM COALESCE(source.explanation, '')
                   OR stale.content_snapshot IS DISTINCT FROM source.content
                   OR stale.chapter_code_snapshot IS DISTINCT FROM chapter.code
-                  OR stale.heading_path_snapshot IS DISTINCT FROM source.heading_path)) AS stale_count
+                  OR stale.heading_path_snapshot IS DISTINCT FROM source.heading_path
+                  OR stale.response_requirement_snapshot IS DISTINCT FROM source.response_requirement)) AS stale_count
       FROM project_standard_versions psv
       JOIN standard_versions sv ON sv.id = psv.standard_version_id
       JOIN standards s ON s.id = sv.standard_id
@@ -326,6 +364,8 @@ class ProjectRepository {
       SELECT psi.standard_item_id, si.chapter_id, psi.standard_number_snapshot, psi.item_code_snapshot,
              psi.content_snapshot,
              psi.explanation_snapshot, psi.chapter_code_snapshot, psi.heading_path_snapshot,
+             COALESCE(psa.response_requirement_override, psi.response_requirement_snapshot) AS response_requirement,
+             psa.response_requirement_override AS response_requirement_override,
              psi.title_snapshot AS title, COALESCE(sc.name, psi.chapter_code_snapshot) AS chapter_name,
              COALESCE(psa.is_key, false) AS is_key,
              COALESCE(psa.clause_assignment, '') AS clause_assignment,
@@ -498,9 +538,11 @@ class ProjectRepository {
       await client.query(`
         INSERT INTO project_standard_items
           (project_id, standard_item_id, standard_number_snapshot, item_code_snapshot, title_snapshot,
-           explanation_snapshot, content_snapshot, chapter_code_snapshot, heading_path_snapshot, snapshotted_at)
+           explanation_snapshot, content_snapshot, chapter_code_snapshot, heading_path_snapshot,
+           response_requirement_snapshot, snapshotted_at)
         SELECT $1, si.id, si.standard_number, si.item_code, si.title,
-               COALESCE(si.explanation, ''), si.content, sc.code, si.heading_path, now()
+               COALESCE(si.explanation, ''), si.content, sc.code, si.heading_path,
+               si.response_requirement, now()
         FROM standard_items si
         JOIN standard_chapters sc ON sc.id = si.chapter_id
         WHERE si.standard_version_id = $2
@@ -543,6 +585,8 @@ class ProjectRepository {
              COALESCE(sc.code, '') AS latest_chapter_code,
              COALESCE(psi.heading_path_snapshot, '[]'::jsonb) AS snapshot_heading_path,
              COALESCE(si.heading_path, '[]'::jsonb) AS latest_heading_path,
+             COALESCE(psi.response_requirement_snapshot, 'required') AS snapshot_response_requirement,
+             si.response_requirement AS latest_response_requirement,
              psa.id IS NOT NULL AS has_answer
       FROM standard_items si
       JOIN standard_chapters sc ON sc.id = si.chapter_id
@@ -560,6 +604,7 @@ class ProjectRepository {
           OR psi.content_snapshot IS DISTINCT FROM si.content
           OR psi.chapter_code_snapshot IS DISTINCT FROM sc.code
           OR psi.heading_path_snapshot IS DISTINCT FROM si.heading_path
+          OR psi.response_requirement_snapshot IS DISTINCT FROM si.response_requirement
         )
       ORDER BY sc.sort_order, si.standard_number, si.item_code`, [ projectId, standardVersionId ]);
     const total = await this.pool.query(
@@ -574,6 +619,7 @@ class ProjectRepository {
       [ 'content', '标准内容', 'snapshot_content', 'latest_content' ],
       [ 'chapter_code', '章节编号', 'snapshot_chapter_code', 'latest_chapter_code' ],
       [ 'heading_path', '标题路径', 'snapshot_heading_path', 'latest_heading_path' ],
+      [ 'response_requirement', '应答范围', 'snapshot_response_requirement', 'latest_response_requirement' ],
     ];
     const normalizeValue = value => {
       if (Array.isArray(value)) return JSON.stringify(value);
@@ -640,6 +686,7 @@ class ProjectRepository {
                  OR psi.content_snapshot IS DISTINCT FROM si.content
                  OR psi.chapter_code_snapshot IS DISTINCT FROM sc.code
                  OR psi.heading_path_snapshot IS DISTINCT FROM si.heading_path
+                 OR psi.response_requirement_snapshot IS DISTINCT FROM si.response_requirement
                ))::integer AS updated_count
         FROM standard_items si
         JOIN standard_chapters sc ON sc.id = si.chapter_id
@@ -650,9 +697,11 @@ class ProjectRepository {
       await client.query(`
         INSERT INTO project_standard_items
           (project_id, standard_item_id, standard_number_snapshot, item_code_snapshot, title_snapshot,
-           explanation_snapshot, content_snapshot, chapter_code_snapshot, heading_path_snapshot, snapshotted_at)
+           explanation_snapshot, content_snapshot, chapter_code_snapshot, heading_path_snapshot,
+           response_requirement_snapshot, snapshotted_at)
         SELECT $1, si.id, si.standard_number, si.item_code, si.title,
-               COALESCE(si.explanation, ''), si.content, sc.code, si.heading_path, now()
+               COALESCE(si.explanation, ''), si.content, sc.code, si.heading_path,
+               si.response_requirement, now()
         FROM standard_items si
         JOIN standard_chapters sc ON sc.id = si.chapter_id
         WHERE si.standard_version_id = $2
@@ -664,6 +713,7 @@ class ProjectRepository {
           content_snapshot = EXCLUDED.content_snapshot,
           chapter_code_snapshot = EXCLUDED.chapter_code_snapshot,
           heading_path_snapshot = EXCLUDED.heading_path_snapshot,
+          response_requirement_snapshot = EXCLUDED.response_requirement_snapshot,
           snapshotted_at = now()
         WHERE project_standard_items.standard_number_snapshot IS DISTINCT FROM EXCLUDED.standard_number_snapshot
           OR project_standard_items.item_code_snapshot IS DISTINCT FROM EXCLUDED.item_code_snapshot
@@ -671,7 +721,8 @@ class ProjectRepository {
           OR project_standard_items.explanation_snapshot IS DISTINCT FROM EXCLUDED.explanation_snapshot
           OR project_standard_items.content_snapshot IS DISTINCT FROM EXCLUDED.content_snapshot
           OR project_standard_items.chapter_code_snapshot IS DISTINCT FROM EXCLUDED.chapter_code_snapshot
-          OR project_standard_items.heading_path_snapshot IS DISTINCT FROM EXCLUDED.heading_path_snapshot`, [ projectId, standardVersionId ]);
+          OR project_standard_items.heading_path_snapshot IS DISTINCT FROM EXCLUDED.heading_path_snapshot
+          OR project_standard_items.response_requirement_snapshot IS DISTINCT FROM EXCLUDED.response_requirement_snapshot`, [ projectId, standardVersionId ]);
       await client.query(`
         UPDATE project_standard_versions SET snapshot_at = now()
         WHERE project_id = $1 AND standard_version_id = $2`, [ projectId, standardVersionId ]);
@@ -858,19 +909,38 @@ class ProjectRepository {
 
   async getProjectStandardItemContext(projectId, standardItemId) {
     const result = await this.pool.query(`
-      SELECT standard_item_id, item_code_snapshot, explanation_snapshot, content_snapshot
-      FROM project_standard_items
-      WHERE project_id = $1 AND standard_item_id = $2`, [ projectId, standardItemId ]);
+      SELECT psi.standard_item_id, psi.item_code_snapshot, psi.explanation_snapshot,
+             psi.content_snapshot, psi.response_requirement_snapshot,
+             psa.response_requirement_override,
+             (
+               psa.id IS NOT NULL AND (
+                 psa.is_key
+                 OR btrim(COALESCE(psa.clause_assignment, '')) <> ''
+                 OR COALESCE(psa.assignment_details, '[]'::jsonb) <> '[]'::jsonb
+                 OR btrim(COALESCE(psa.compliance_description, '')) <> ''
+                 OR btrim(COALESCE(psa.expected_evidence, '')) <> ''
+                 OR btrim(COALESCE(psa.actual_evidence, '')) <> ''
+                 OR btrim(COALESCE(psa.answer_notes, '')) <> ''
+                 OR COALESCE(psa.applicability, 'unspecified') <> 'unspecified'
+                 OR COALESCE(psa.status, 'unassessed') <> 'unassessed'
+               )
+             ) AS has_answer_content
+      FROM project_standard_items psi
+      LEFT JOIN project_standard_answers psa
+        ON psa.project_id = psi.project_id
+        AND psa.standard_item_id = psi.standard_item_id
+        AND psa.cloud_center_id IS NULL
+      WHERE psi.project_id = $1 AND psi.standard_item_id = $2`, [ projectId, standardItemId ]);
     return result.rows[0] || null;
   }
 
-  async saveAnswer({ projectId, standardItemId, isKey, clauseAssignment, assignmentDetails, complianceDescription, expectedEvidence, applicability, status, actualEvidence, answerNotes, ownerUserId }) {
+  async saveAnswer({ projectId, standardItemId, isKey, clauseAssignment, assignmentDetails, complianceDescription, expectedEvidence, applicability, status, actualEvidence, answerNotes, responseRequirementOverride, ownerUserId }) {
     const result = await this.pool.query(`
       INSERT INTO project_standard_answers
         (project_id, standard_item_id, is_key, clause_assignment, assignment_details,
          compliance_description, expected_evidence, applicability, status, actual_evidence,
-         answer_notes, owner_user_id, updated_at)
-      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, now())
+         answer_notes, response_requirement_override, owner_user_id, updated_at)
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, now())
       ON CONFLICT (project_id, standard_item_id) WHERE cloud_center_id IS NULL DO UPDATE SET
         is_key = EXCLUDED.is_key,
         clause_assignment = EXCLUDED.clause_assignment,
@@ -879,14 +949,16 @@ class ProjectRepository {
         expected_evidence = EXCLUDED.expected_evidence,
         applicability = EXCLUDED.applicability,
         status = EXCLUDED.status, actual_evidence = EXCLUDED.actual_evidence,
-        answer_notes = EXCLUDED.answer_notes, owner_user_id = EXCLUDED.owner_user_id,
+        answer_notes = EXCLUDED.answer_notes,
+        response_requirement_override = EXCLUDED.response_requirement_override,
+        owner_user_id = EXCLUDED.owner_user_id,
         updated_at = now()
       RETURNING *`, [
       projectId, standardItemId, isKey === true,
       clauseAssignment || null, JSON.stringify(assignmentDetails || []),
       complianceDescription || null, expectedEvidence || null,
       applicability, status, actualEvidence || null,
-      answerNotes || null, ownerUserId || null,
+      answerNotes || null, responseRequirementOverride || null, ownerUserId || null,
     ]);
     return result.rows[0];
   }

@@ -1,6 +1,7 @@
 'use strict';
 
 const { chapterStandardNumber, itemStandardNumber, recalculateStandardNumbers, topLevelChapterCode } = require('../lib/standardNumber');
+const { applyResponseRequirementRules } = require('../lib/standardResponseRequirement');
 
 function normalizeCode(value) {
   return String(value || '').normalize('NFKC').toUpperCase();
@@ -167,6 +168,7 @@ class StandardCatalogRepository {
         ]),
         { returning: 'id, item_code' });
       await recalculateStandardNumbers(client, standardVersion.id);
+      await applyResponseRequirementRules(client, standardVersion.id);
       await client.query('COMMIT');
       return {
         standardId: standard.id,
@@ -252,6 +254,7 @@ class StandardCatalogRepository {
           returning: 'id, item_code',
         });
       await recalculateStandardNumbers(client, versionId);
+      await applyResponseRequirementRules(client, versionId);
       await client.query('COMMIT');
       return { chapterCount: chapters.length, itemCount: items.length };
     } catch (error) {
@@ -312,7 +315,8 @@ class StandardCatalogRepository {
              count(si.id)::integer AS item_count,
              COALESCE(json_agg(json_build_object(
                'id', si.id, 'standardNumber', si.standard_number,
-               'itemCode', si.item_code, 'title', si.title, 'explanation', si.explanation, 'content', si.content, 'headingPath', si.heading_path,
+               'itemCode', si.item_code, 'title', si.title, 'explanation', si.explanation, 'content', si.content,
+               'headingPath', si.heading_path, 'responseRequirement', si.response_requirement,
                'sourcePageFrom', si.source_page_from, 'sourcePageTo', si.source_page_to
              ) ORDER BY si.import_order, si.item_code) FILTER (WHERE si.id IS NOT NULL), '[]'::json) AS items
       FROM standard_chapters sc
@@ -449,13 +453,13 @@ class StandardCatalogRepository {
     }
   }
 
-  async updateItem({ itemId, itemCode, title, explanation, content, actorId }) {
+  async updateItem({ itemId, itemCode, title, explanation, content, responseRequirement, actorId }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       const current = await client.query(`
         SELECT si.id, si.standard_version_id, si.item_code, si.title, si.explanation, si.content,
-               sv.version, s.code AS standard_code
+               si.response_requirement, sv.version, s.code AS standard_code
         FROM standard_items si
         JOIN standard_versions sv ON sv.id = si.standard_version_id
         JOIN standards s ON s.id = sv.standard_id
@@ -468,9 +472,10 @@ class StandardCatalogRepository {
       const before = current.rows[0];
       const result = await client.query(`
         UPDATE standard_items
-        SET item_code = $2, title = $3, explanation = $4, content = $5
+        SET item_code = $2, title = $3, explanation = $4, content = $5,
+            response_requirement = $6, response_requirement_source = 'manual'
         WHERE id = $1
-        RETURNING *`, [ itemId, itemCode, title, explanation, content ]);
+        RETURNING *`, [ itemId, itemCode, title, explanation, content, responseRequirement || before.response_requirement || 'required' ]);
       await client.query(`
         INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
         VALUES ($1, 'update_standard_item', 'standard_item', $2, $3)`, [
@@ -479,8 +484,11 @@ class StandardCatalogRepository {
         JSON.stringify({
           standardCode: before.standard_code,
           version: before.version,
-          before: { itemCode: before.item_code, title: before.title, explanation: before.explanation, content: before.content },
-          after: { itemCode, title, explanation, content },
+          before: {
+            itemCode: before.item_code, title: before.title, explanation: before.explanation,
+            content: before.content, responseRequirement: before.response_requirement,
+          },
+          after: { itemCode, title, explanation, content, responseRequirement },
         }),
       ]);
       await client.query('COMMIT');

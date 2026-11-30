@@ -1,5 +1,7 @@
 'use strict';
 
+const { applyResponseRequirementRules } = require('../lib/standardResponseRequirement');
+
 const { recalculateHierarchy } = require('../lib/standardOutline');
 const { chapterStandardNumber, recalculateStandardNumbers } = require('../lib/standardNumber');
 
@@ -267,6 +269,7 @@ class StandardImportJobRepository {
           [ 'TEMP', versionId, item.originalNumber ].join('-') ]);
       }
       await recalculateStandardNumbers(client, versionId);
+      await applyResponseRequirementRules(client, versionId);
 
       await client.query(`
         UPDATE standard_import_jobs

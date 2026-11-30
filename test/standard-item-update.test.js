@@ -13,7 +13,7 @@ function createRepository({ itemExists = true } = {}) {
       if ([ 'BEGIN', 'COMMIT', 'ROLLBACK' ].includes(statement)) return { rowCount: null, rows: [] };
       if (statement.startsWith('SELECT si.id, si.standard_version_id')) {
         return itemExists
-          ? { rowCount: 1, rows: [ { id: 'item-1', standard_version_id: 'version-1', item_code: '12.1.1 c)', title: '一般要求', explanation: null, content: '旧内容', version: '2023', standard_code: '31168' } ] }
+          ? { rowCount: 1, rows: [ { id: 'item-1', standard_version_id: 'version-1', item_code: '12.1.1 c)', title: '一般要求', explanation: null, content: '旧内容', response_requirement: 'required', version: '2023', standard_code: '31168' } ] }
           : { rowCount: 0, rows: [] };
       }
       if (statement.startsWith('UPDATE standard_items')) return { rowCount: 1, rows: [ { id: 'item-1', item_code: '12.1.1 c)', content: '按照[赋值：云服务商定义的频率]审查事件处理计划。' } ] };
@@ -33,12 +33,14 @@ test('updates a standard item content and records an audit entry', async () => {
     title: '一般要求',
     explanation: null,
     content: '按照[赋值：云服务商定义的频率]审查事件处理计划。',
+    responseRequirement: 'not_required',
     actorId: 'user-1',
   });
 
   assert.equal(result.id, 'item-1');
   assert.ok(calls.includes('COMMIT'));
   assert.ok(calls.some(statement => statement.startsWith('INSERT INTO audit_logs')));
+  assert.ok(calls.some(statement => statement.includes('response_requirement_source = \'manual\'')));
   assert.ok(!calls.includes('ROLLBACK'));
 });
 
