@@ -5,20 +5,14 @@
 
 <div class="modal fade" id="projectWorkbookImportModal" tabindex="-1" aria-labelledby="projectWorkbookImportModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form method="post" action="/projects/<%= project.id %>/data-imports" enctype="multipart/form-data"><input type="hidden" name="_csrf" value="<%= csrf %>"><div class="modal-header"><h2 class="modal-title fs-5" id="projectWorkbookImportModalLabel">导入项目整理工作簿</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div><div class="modal-body"><p class="small text-secondary">支持两类工作簿：项目整理宽表，以及“规范满足情况-赋值提取复核-终版.xlsx”这类按标准化编号整理的章节应答表。上传后先进行匹配、赋值明细和证据预览，再确认写入。</p><input class="form-control" type="file" name="file" accept=".xlsx" required><div class="form-text mt-2">规范满足表按标准化编号匹配当前项目标准项；赋值/选择明细会保留复核状态。</div></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">上传并预览</button></div></form></div></div></div>
 
-<div class="row g-3 mb-3">
-  <div class="col-12 col-xl-5"><div class="card h-100">
-    <div class="card-header d-flex align-items-center"><h3 class="card-title">项目信息</h3><button class="btn btn-sm btn-outline-primary ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#editProjectModal">编辑</button></div>
-    <div class="card-body"><dl class="row mb-0">
-      <dt class="col-sm-4">项目名称</dt><dd class="col-sm-8"><%= project.name %></dd>
-      <dt class="col-sm-4">项目状态</dt><dd class="col-sm-8"><span class="badge text-bg-secondary"><%= project.status %></span></dd>
-      <dt class="col-sm-4">基于项目</dt><dd class="col-sm-8"><%= project.source_project_name || '独立创建' %></dd>
-      <dt class="col-sm-4">纳入规范</dt><dd class="col-sm-8"><%= (versions || []).length %> 个版次</dd>
-    </dl></div>
-  </div></div>
-  <div class="col-12 col-xl-7"><div class="card h-100">
-    <div class="card-header d-flex align-items-center"><h3 class="card-title">项目管理员</h3><button class="btn btn-sm btn-outline-primary ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#projectManagerModal">指定管理员</button></div>
-    <div class="card-body"><div class="fw-semibold"><%= project.project_manager_name || '尚未指定' %></div><div class="form-text">项目管理员负责本项目的成员和章节负责人配置。</div></div>
-  </div></div>
+<div class="card mb-3">
+  <div class="card-header d-flex align-items-center"><h3 class="card-title">项目信息</h3><button class="btn btn-sm btn-outline-primary ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#editProjectModal">编辑</button></div>
+  <div class="card-body"><dl class="row mb-0">
+    <dt class="col-sm-2">项目名称</dt><dd class="col-sm-4"><%= project.name %></dd>
+    <dt class="col-sm-2">项目状态</dt><dd class="col-sm-4"><span class="badge text-bg-secondary"><%= project.status %></span></dd>
+    <dt class="col-sm-2">基于项目</dt><dd class="col-sm-4"><%= project.source_project_name || '独立创建' %></dd>
+    <dt class="col-sm-2">纳入规范</dt><dd class="col-sm-4"><%= (versions || []).length %> 个版次</dd>
+  </dl></div>
 </div>
 
 <div class="card mb-3">
@@ -94,20 +88,12 @@
   </form>
 </div></div></div>
 
-<div class="modal fade" id="projectManagerModal" tabindex="-1" aria-labelledby="projectManagerModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-  <form method="post" action="/projects/<%= project.id %>/manager"><input type="hidden" name="_csrf" value="<%= csrf %>">
-    <div class="modal-header"><h2 class="modal-title fs-5" id="projectManagerModalLabel">指定项目管理员</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
-    <div class="modal-body"><label class="form-label" for="projectManager">项目管理员</label><select class="form-select" id="projectManager" name="userId" required><option value="">请选择启用中的用户</option><% (availableUsers || []).forEach(account => { %><option value="<%= account.id %>" <%= project.project_manager_id === account.id ? 'selected' : '' %>><%= account.display_name %>（<%= account.username %>）</option><% }) %></select><div class="form-text">保存后会自动授予该账号本项目的“项目管理员”角色。</div></div>
-    <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存管理员</button></div>
-  </form>
-</div></div></div>
-
 <div class="modal fade" id="projectMemberModal" tabindex="-1" aria-labelledby="projectMemberModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
   <form method="post" action="/projects/<%= project.id %>/members"><input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="modal-header"><h2 class="modal-title fs-5" id="projectMemberModalLabel">添加或调整项目成员</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
     <div class="modal-body">
       <div class="mb-3"><label class="form-label" for="memberUserId">用户</label><select class="form-select" id="memberUserId" name="userId" required><option value="">请选择启用中的用户</option><% (availableUsers || []).forEach(account => { %><option value="<%= account.id %>"><%= account.display_name %>（<%= account.username %>）</option><% }) %></select></div>
-      <div><label class="form-label" for="memberRoleCode">项目角色</label><select class="form-select" id="memberRoleCode" name="roleCode" required><option value="project_admin">项目管理员</option><option value="operator">操作员</option></select><div class="form-text">对已在项目中的用户保存新角色，会替换其原项目角色。</div></div>
+      <div><label class="form-label" for="memberRoleCode">项目角色</label><select class="form-select" id="memberRoleCode" name="roleCode" required><option value="project_admin">项目管理员</option><option value="operator">操作员</option></select><div class="form-text">可分别添加多名“项目管理员”；对已有成员保存新角色会替换其原项目角色。项目必须至少保留一名管理员。</div></div>
     </div>
     <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存成员</button></div>
   </form>

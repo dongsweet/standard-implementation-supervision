@@ -1,5 +1,5 @@
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-  <div class="text-secondary">当前项目：<strong><%= project.name %></strong>　状态：<span class="badge text-bg-secondary"><%= project.status %></span><% if (project.project_manager_name) { %>　项目管理员：<strong><%= project.project_manager_name %></strong><% } %></div>
+  <div class="text-secondary">当前项目：<strong><%= project.name %></strong>　状态：<span class="badge text-bg-secondary"><%= project.status %></span></div>
   <div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-primary" href="/chapter-answers">进入章节应答</a><a class="btn btn-sm btn-outline-primary" href="/projects/<%= project.id %>/manage">管理项目规范快照</a></div>
 </div>
 <% const outdatedVersions = (versionsInProject || []).filter(version => version.snapshot_outdated); %>

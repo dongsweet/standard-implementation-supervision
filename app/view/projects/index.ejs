@@ -8,14 +8,14 @@
 <div class="card">
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
-      <thead><tr><th>项目名称</th><th>基于项目</th><th>状态</th><th>项目管理员</th><th>规范版本</th><th>分支机构</th><th>操作</th></tr></thead>
+      <thead><tr><th>项目名称</th><th>基于项目</th><th>状态</th><th>项目管理员（可多人）</th><th>规范版本</th><th>分支机构</th><th>操作</th></tr></thead>
       <tbody>
         <% projects.forEach(project => { %>
           <tr>
             <td><strong><%= project.name %></strong><% if (currentProject && currentProject.id === project.id) { %><span class="badge text-bg-primary ms-2">当前项目</span><% } %></td>
             <td><%= project.source_project_name || '独立创建' %></td>
             <td><span class="badge text-bg-secondary"><%= project.status %></span></td>
-            <td><%= project.project_manager_name || '-' %></td>
+            <td><%= project.project_admin_names || '-' %></td>
             <td><%= project.standard_version_count %></td>
             <td><%= project.cloud_center_count %></td>
             <td><a class="btn btn-sm btn-outline-primary" href="/projects/<%= project.id %>/manage">项目配置</a></td>
@@ -45,7 +45,7 @@
               <div class="form-text">选择后会复制该项目当前的规范基线和已有配置。创建完成后，两个项目独立维护，之后的变更不会互相同步。</div>
             </div>
             <div>
-              <label class="form-label" for="projectManagerId">项目管理员（可选）</label>
+              <label class="form-label" for="projectManagerId">初始项目管理员（可选）</label>
               <select class="form-select" id="projectManagerId" name="projectManagerId">
                 <option value="">稍后在项目配置中指定</option>
                 <% (activeUsers || []).forEach(account => { %><option value="<%= account.id %>"><%= account.display_name %>（<%= account.username %>）</option><% }) %>

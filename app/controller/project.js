@@ -157,12 +157,6 @@ class ProjectController extends Controller {
     this.ctx.redirect(`/projects/${this.ctx.params.projectId}/manage?notice=` + encodeURIComponent('项目成员已移除'));
   }
 
-  async setManager() {
-    requireProjectAdmin(this.ctx, this.ctx.params.projectId);
-    await this.ctx.service.project.setProjectManager(this.ctx.params.projectId, this.ctx.request.body.userId);
-    this.ctx.redirect(`/projects/${this.ctx.params.projectId}/manage?notice=` + encodeURIComponent('项目管理员已更新'));
-  }
-
   async saveChapterResponsibilities() {
     requireProjectAdmin(this.ctx, this.ctx.params.projectId);
     await this.ctx.service.project.replaceChapterResponsibilities(

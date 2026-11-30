@@ -100,6 +100,7 @@ class ProjectService extends Service {
       return await this.repository.setProjectMember({ projectId, userId, roleCode });
     } catch (error) {
       if ([ 'INVALID_MEMBER', 'INVALID_ROLE' ].includes(error.code)) this.ctx.throw(400, error.message);
+      if (error.code === 'LAST_PROJECT_ADMIN') this.ctx.throw(409, error.message);
       throw error;
     }
   }
@@ -109,18 +110,7 @@ class ProjectService extends Service {
     try {
       await this.repository.removeProjectMember(projectId, userId);
     } catch (error) {
-      if (error.code === 'CURRENT_MANAGER') this.ctx.throw(400, error.message);
-      throw error;
-    }
-  }
-
-  async setProjectManager(projectId, userId) {
-    const managerId = String(userId || '').trim();
-    if (!managerId) this.ctx.throw(400, '请选择项目管理员');
-    try {
-      await this.repository.setProjectManager(projectId, managerId);
-    } catch (error) {
-      if (error.code === 'INVALID_MANAGER') this.ctx.throw(400, error.message);
+      if ([ 'INVALID_MEMBER', 'LAST_PROJECT_ADMIN' ].includes(error.code)) this.ctx.throw(400, error.message);
       throw error;
     }
   }

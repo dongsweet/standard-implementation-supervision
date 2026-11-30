@@ -7,11 +7,18 @@ class ProjectRepository {
 
   async listProjects(userId) {
     const result = await this.pool.query(`
-      SELECT p.id, p.name, p.status, p.source_project_id, sp.name AS source_project_name, p.project_manager_id, u.display_name AS project_manager_name,
+      SELECT p.id, p.name, p.status, p.source_project_id, sp.name AS source_project_name,
+             COALESCE((
+               SELECT string_agg(admin_user.display_name, '、' ORDER BY admin_user.display_name, admin_user.username)
+               FROM user_roles admin_ur
+               JOIN roles admin_role ON admin_role.id = admin_ur.role_id
+                 AND admin_role.code = 'project_admin' AND admin_role.scope = 'project'
+               JOIN users admin_user ON admin_user.id = admin_ur.user_id AND admin_user.is_active = true
+               WHERE admin_ur.project_id = p.id
+             ), '') AS project_admin_names,
              count(DISTINCT psv.standard_version_id)::integer AS standard_version_count,
              count(DISTINCT pcc.cloud_center_id)::integer AS cloud_center_count
       FROM projects p
-      LEFT JOIN users u ON u.id = p.project_manager_id
       LEFT JOIN projects sp ON sp.id = p.source_project_id
       LEFT JOIN project_standard_versions psv ON psv.project_id = p.id
       LEFT JOIN project_cloud_centers pcc ON pcc.project_id = p.id
@@ -23,8 +30,8 @@ class ProjectRepository {
         SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
         WHERE ur.user_id = $1 AND ur.project_id = p.id
           AND r.code IN ('project_admin', 'operator')
-      ) OR p.project_manager_id = $1
-      GROUP BY p.id, u.display_name, sp.name
+      )
+      GROUP BY p.id, sp.name
       ORDER BY p.created_at DESC`, [ userId ]);
     return result.rows;
   }
@@ -597,7 +604,7 @@ class ProjectRepository {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const project = await client.query('SELECT id FROM projects WHERE id = $1', [ projectId ]);
+      const project = await client.query('SELECT id FROM projects WHERE id = $1 FOR UPDATE', [ projectId ]);
       const user = await client.query('SELECT id FROM users WHERE id = $1 AND is_active = true', [ userId ]);
       if (!project.rowCount || !user.rowCount) {
         const error = new Error('项目或用户不存在/已停用');
@@ -609,6 +616,24 @@ class ProjectRepository {
         error.code = 'INVALID_ROLE';
         throw error;
       }
+      const currentAdmin = await client.query(`
+        SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+        WHERE ur.user_id = $1 AND ur.project_id = $2
+          AND r.code = 'project_admin' AND r.scope = 'project'
+        LIMIT 1`, [ userId, projectId ]);
+      if (currentAdmin.rowCount && roleCode !== 'project_admin') {
+        const remainingAdmins = await client.query(`
+          SELECT count(*)::integer AS count
+          FROM user_roles ur
+          JOIN roles r ON r.id = ur.role_id AND r.code = 'project_admin' AND r.scope = 'project'
+          JOIN users u ON u.id = ur.user_id AND u.is_active = true
+          WHERE ur.project_id = $1 AND ur.user_id <> $2`, [ projectId, userId ]);
+        if (!Number(remainingAdmins.rows[0]?.count || 0)) {
+          const error = new Error('项目必须至少保留一名启用的项目管理员');
+          error.code = 'LAST_PROJECT_ADMIN';
+          throw error;
+        }
+      }
       await client.query(`
         DELETE FROM user_roles ur USING roles r
         WHERE ur.user_id = $1 AND ur.project_id = $2 AND ur.role_id = r.id AND r.scope = 'project'`, [ userId, projectId ]);
@@ -616,9 +641,6 @@ class ProjectRepository {
         INSERT INTO user_roles (user_id, role_id, project_id)
         SELECT $1, id, $2 FROM roles WHERE code = $3 AND scope = 'project'
         ON CONFLICT DO NOTHING`, [ userId, projectId, roleCode ]);
-      if (roleCode === 'project_admin') {
-        await client.query('UPDATE projects SET project_manager_id = COALESCE(project_manager_id, $2), updated_at = now() WHERE id = $1', [ projectId, userId ]);
-      }
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
@@ -629,35 +651,44 @@ class ProjectRepository {
   }
 
   async removeProjectMember(projectId, userId) {
-    const project = await this.pool.query('SELECT project_manager_id FROM projects WHERE id = $1', [ projectId ]);
-    if (project.rows[0] && project.rows[0].project_manager_id === userId) {
-      const error = new Error('请先指定新的项目管理员，再移除当前管理员');
-      error.code = 'CURRENT_MANAGER';
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const project = await client.query('SELECT id FROM projects WHERE id = $1 FOR UPDATE', [ projectId ]);
+      if (!project.rowCount) {
+        const error = new Error('项目不存在');
+        error.code = 'INVALID_MEMBER';
+        throw error;
+      }
+      const currentAdmin = await client.query(`
+        SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+        WHERE ur.user_id = $1 AND ur.project_id = $2
+          AND r.code = 'project_admin' AND r.scope = 'project'
+        LIMIT 1`, [ userId, projectId ]);
+      if (currentAdmin.rowCount) {
+        const remainingAdmins = await client.query(`
+          SELECT count(*)::integer AS count
+          FROM user_roles ur
+          JOIN roles r ON r.id = ur.role_id AND r.code = 'project_admin' AND r.scope = 'project'
+          JOIN users u ON u.id = ur.user_id AND u.is_active = true
+          WHERE ur.project_id = $1 AND ur.user_id <> $2`, [ projectId, userId ]);
+        if (!Number(remainingAdmins.rows[0]?.count || 0)) {
+          const error = new Error('项目必须至少保留一名启用的项目管理员');
+          error.code = 'LAST_PROJECT_ADMIN';
+          throw error;
+        }
+      }
+      await client.query(`
+        DELETE FROM user_roles ur USING roles r
+        WHERE ur.user_id = $1 AND ur.project_id = $2 AND ur.role_id = r.id AND r.scope = 'project'`, [ userId, projectId ]);
+      await client.query('DELETE FROM chapter_responsibilities WHERE project_id = $1 AND user_id = $2', [ projectId, userId ]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
       throw error;
+    } finally {
+      client.release();
     }
-    await this.pool.query(`
-      DELETE FROM user_roles ur USING roles r
-      WHERE ur.user_id = $1 AND ur.project_id = $2 AND ur.role_id = r.id AND r.scope = 'project'`, [ userId, projectId ]);
-    await this.pool.query('DELETE FROM chapter_responsibilities WHERE project_id = $1 AND user_id = $2', [ projectId, userId ]);
-  }
-
-  async setProjectManager(projectId, userId) {
-    const user = await this.pool.query('SELECT id FROM users WHERE id = $1 AND is_active = true', [ userId ]);
-    if (!user.rowCount) {
-      const error = new Error('项目管理员不存在或已停用');
-      error.code = 'INVALID_MANAGER';
-      throw error;
-    }
-    const result = await this.pool.query(`
-      UPDATE projects SET project_manager_id = $2, updated_at = now() WHERE id = $1 RETURNING id`, [ projectId, userId || null ]);
-    if (!result.rowCount) return null;
-    if (userId) {
-      await this.pool.query(`
-        INSERT INTO user_roles (user_id, role_id, project_id)
-        SELECT $2, id, $1 FROM roles WHERE code = 'project_admin'
-        ON CONFLICT DO NOTHING`, [ projectId, userId ]);
-    }
-    return result.rows[0];
   }
 
   async replaceChapterResponsibilities({ projectId, chapterId, userIds, assignedBy }) {
