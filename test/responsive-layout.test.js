@@ -7,17 +7,22 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '../app/view');
 
-test('keeps wide answer tables inside the viewport with an independently scrollable table region', () => {
+test('keeps the compact answer table inside the viewport without horizontal navigation', () => {
   const view = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
   assert.match(view, /\.answer-page-shell, \.answer-page-shell > \.card, \.answer-items-table-wrap \{ min-width: 0; max-width: 100%; \}/);
   assert.match(view, /\.answer-items-table-wrap \{ overflow-x: auto; overscroll-behavior-inline: contain;/);
-  assert.match(view, /\.answer-items-table \{ width: 96rem; min-width: 96rem;/);
-  assert.match(view, /\.answer-items-table \.answer-item-row > td:last-child \{ position:sticky; right:0;/);
-  assert.match(view, /\.answer-items-table thead th:last-child \{ position:sticky; right:0;/);
-  assert.match(view, /id="scrollAnswerActions" type="button">查看操作列/);
-  assert.match(view, /wrapper\.scrollTo\(\{ left: wrapper\.scrollWidth, behavior: 'smooth' \}\)/);
+  assert.match(view, /\.answer-items-table \{ width: 100%; min-width: 0; table-layout: fixed; font-size: \.82rem; \}/);
+  assert.doesNotMatch(view, /answer-item-row > td:last-child \{ position:sticky/);
+  assert.doesNotMatch(view, /id="scrollAnswerActions"/);
+  assert.match(view, /<col class="answer-col-identification"><col class="answer-col-content">/);
+  assert.match(view, /<th>标准项 \/ 编号<\/th>/);
+  assert.match(view, /\.answer-item-number \{ font-family:var\(--bs-font-monospace\); line-height:1\.35; overflow-wrap:anywhere;/);
   assert.match(view, /@media \(max-width: 575\.98px\) \{[\s\S]*\.answer-filter-form \{ grid-template-columns: 1fr; \}/);
   assert.match(view, /<div class="answer-page-shell">/);
+  assert.match(view, /class="card-footer answer-chapter-pagination"><div class="answer-filter-footer">/);
+  assert.doesNotMatch(view, /<label class="form-label small mb-1" for="answerSort">/);
+  assert.doesNotMatch(view, /<label class="form-label small mb-1" for="answerSortDirection">/);
+  assert.match(view, /id="collapseAnswerGroups" type="button">全部收起/);
 });
 
 test('provides a persistent desktop sidebar collapse control and mobile drawer toggle', () => {

@@ -42,25 +42,25 @@ const assignmentDisplayValue = detail => {
 <style>
   .answer-page-shell, .answer-page-shell > .card, .answer-items-table-wrap { min-width: 0; max-width: 100%; }
   .answer-items-table-wrap { overflow-x: auto; overscroll-behavior-inline: contain; -webkit-overflow-scrolling: touch; }
-  .answer-items-table { width: 96rem; min-width: 96rem; table-layout: fixed; }
-  .answer-items-table .answer-item-row > td:last-child { position:sticky; right:0; z-index:2; background:var(--bs-body-bg); box-shadow:-1px 0 0 var(--bs-border-color); }
-  .answer-items-table thead th:last-child { position:sticky; right:0; z-index:3; background:var(--bs-tertiary-bg); box-shadow:-1px 0 0 var(--bs-border-color); }
-  .answer-items-table th, .answer-items-table td { padding: .7rem .8rem; vertical-align: top; }
-  .answer-items-table .answer-col-number { width: 9.5%; }
-  .answer-items-table .answer-col-code { width: 5%; }
-  .answer-items-table .answer-col-title { width: 12%; }
-  .answer-items-table .answer-col-content { width: 17%; }
-  .answer-items-table .answer-col-assignment { width: 8%; }
-  .answer-items-table .answer-col-status { width: 5.5%; }
-  .answer-items-table .answer-col-evidence { width: 8%; }
-  .answer-items-table .answer-col-compliance-description { width: 24%; }
-  .answer-items-table .answer-col-action { width: 5.5%; }
-  .answer-items-table thead th { white-space: normal; overflow-wrap: anywhere; font-size: .9rem; }
-  .answer-item-number, .answer-item-code { white-space: nowrap; }
-  .answer-item-copy { line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+  .answer-items-table { width: 100%; min-width: 0; table-layout: fixed; font-size: .82rem; }
+  .answer-items-table th, .answer-items-table td { padding: .55rem .45rem; vertical-align: top; }
+  .answer-items-table .answer-col-identification { width: 17%; }
+  .answer-items-table .answer-col-content { width: 21%; }
+  .answer-items-table .answer-col-assignment { width: 10%; }
+  .answer-items-table .answer-col-applicability { width: 6%; }
+  .answer-items-table .answer-col-compliance { width: 6%; }
+  .answer-items-table .answer-col-evidence { width: 10%; }
+  .answer-items-table .answer-col-description { width: 24%; }
+  .answer-items-table .answer-col-action { width: 6%; }
+  .answer-items-table thead th { white-space: normal; overflow-wrap: anywhere; font-size: .78rem; line-height:1.35; }
+  .answer-item-number { font-family:var(--bs-font-monospace); line-height:1.35; overflow-wrap:anywhere; word-break:break-all; }
+  .answer-item-code { margin-top:.2rem; color:var(--bs-secondary-color); line-height:1.3; overflow-wrap:anywhere; }
+  .answer-item-title-inline { margin-top:.35rem; font-weight:600; line-height:1.35; }
+  .answer-item-copy { line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+  .answer-item-heading-path { font-size:.72rem; }
   .answer-item-explanation { margin-bottom: .45rem; padding: .35rem .6rem; border-left: 3px solid var(--bs-info); background: var(--bs-tertiary-bg); line-height: 1.55; }
   .answer-item-explanation-label { margin-right: .35rem; color: var(--bs-secondary-color); font-weight: 600; }
-  .answer-item-heading-path { display: flex; flex-direction: column; gap: .15rem; color: var(--bs-secondary-color); font-size: .82rem; line-height: 1.4; }
+  .answer-item-heading-path { display: flex; flex-direction: column; gap: .15rem; color: var(--bs-secondary-color); line-height: 1.35; }
   .answer-item-heading { overflow-wrap: anywhere; }
   .answer-item-title { margin-top: .35rem; font-weight: 600; line-height: 1.45; }
   .answer-heading-group-row td { padding: .35rem .75rem; background: var(--bs-tertiary-bg); }
@@ -68,21 +68,23 @@ const assignmentDisplayValue = detail => {
   .answer-heading-toggle-icon { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 1px solid var(--bs-border-color); border-radius: .25rem; font-weight: 700; }
   .answer-heading-group-count { margin-left: auto; color: var(--bs-secondary-color); font-size: .82rem; }
   .answer-chapter-pagination .pagination { margin-bottom: 0; }
-  .answer-filter-form { display: grid; grid-template-columns: minmax(15rem,2.1fr) minmax(10rem,1.2fr) minmax(9rem,1fr) minmax(7rem,.85fr) minmax(9rem,1fr) auto; gap: .5rem; align-items: end; }
+  .answer-filter-form { display:grid; grid-template-columns:minmax(13rem,1.6fr) minmax(11rem,1.1fr) minmax(9rem,.9fr) minmax(7rem,.7fr) minmax(8rem,.8fr) auto; gap:.45rem; align-items:end; }
   .answer-filter-form > .filter-field { min-width: 0; }
   .answer-filter-form .form-label { white-space: nowrap; }
-  .answer-filter-actions { display: flex; gap: .5rem; align-items: end; }
+  .answer-filter-actions { display:flex; gap:.35rem; align-items:end; }
+  .answer-filter-footer { display:flex; align-items:center; gap:.5rem; min-width:0; }
+  .answer-filter-footer .pagination { flex-wrap:nowrap; }
+  .answer-action-button { padding:.18rem .4rem; font-size:.76rem; white-space:nowrap; }
   @media (max-width: 991.98px) {
     .answer-filter-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
     .answer-filter-form .filter-search { grid-column: 1 / -1; }
-    .answer-items-table { min-width: 76rem; }
+    .answer-filter-footer { align-items:flex-start; flex-wrap:wrap; }
   }
   @media (max-width: 575.98px) {
     .answer-filter-form { grid-template-columns: 1fr; }
     .answer-filter-form .filter-search { grid-column: auto; }
-    .answer-chapter-pagination { align-items:flex-start !important; }
-    .answer-chapter-pagination nav { width:100%; }
-    .answer-chapter-pagination .pagination { flex-wrap:wrap; }
+    .answer-filter-footer { flex-direction:column; }
+    .answer-filter-footer nav { width:100%; overflow-x:auto; }
   }
 </style>
 
@@ -100,19 +102,11 @@ const assignmentDisplayValue = detail => {
       <div class="filter-field"><label class="form-label small mb-1" for="answerChapter">按章筛选</label><select class="form-select form-select-sm" id="answerChapter" name="chapterCode"><option value="">全部章节</option><% chapterOptions.forEach(chapter => { %><option value="<%= chapter.code %>" <%= filters.chapterCode === String(chapter.code) ? 'selected' : '' %>><%= chapter.code %> · <%= chapter.name %></option><% }) %></select></div>
       <div class="filter-field"><label class="form-label small mb-1" for="answerStatus">应答范围</label><select class="form-select form-select-sm" id="answerStatus" name="status"><option value="">全部标准项</option><option value="unassessed" <%= filters.status === 'unassessed' ? 'selected' : '' %>>待应答</option><option value="satisfied" <%= filters.status === 'satisfied' ? 'selected' : '' %>>符合</option><option value="partially_satisfied" <%= filters.status === 'partially_satisfied' ? 'selected' : '' %>>部分符合</option><option value="not_satisfied" <%= filters.status === 'not_satisfied' ? 'selected' : '' %>>不符合</option></select></div>
       <div class="filter-field"><label class="form-label small mb-1" for="answerPageSize">每页章节</label><select class="form-select form-select-sm" id="answerPageSize" name="chapterPageSize"><% [ ['1','1章'], ['2','2章'], ['5','5章'], ['10','10章'], ['20','20章'], ['all','全部'] ].forEach(option => { %><option value="<%= option[0] %>" <%= pagination.pageSize === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %></select></div>
-      <div class="filter-field"><label class="form-label small mb-1" for="answerSort">排序</label><select class="form-select form-select-sm" id="answerSort" name="sortBy"><option value="standardNumber" <%= filters.sortBy === 'standardNumber' ? 'selected' : '' %>>标准化编号</option><option value="itemCode" <%= filters.sortBy === 'itemCode' ? 'selected' : '' %>>原文编号</option><option value="chapter" <%= filters.sortBy === 'chapter' ? 'selected' : '' %>>章节</option><option value="status" <%= filters.sortBy === 'status' ? 'selected' : '' %>>应答状态</option></select></div>
-      <div class="filter-field"><label class="form-label small mb-1" for="answerSortDirection">顺序</label><select class="form-select form-select-sm" id="answerSortDirection" name="sortDirection"><option value="asc" <%= filters.sortDirection === 'asc' ? 'selected' : '' %>>正序</option><option value="desc" <%= filters.sortDirection === 'desc' ? 'selected' : '' %>>倒序</option></select></div>
       <div class="filter-field"><label class="form-label small mb-1" for="answerHeadingDepth">标题分组</label><select class="form-select form-select-sm" id="answerHeadingDepth"><option value="0">不分组</option><option value="3">到第2级标题</option><option value="4" selected>到第3级标题</option><option value="5">到第4级标题</option><option value="6">到第5级标题</option></select></div>
       <div class="answer-filter-actions"><button class="btn btn-sm btn-primary" type="submit">查找</button><a class="btn btn-sm btn-outline-secondary" href="/chapter-answers/<%= project.standard_version_id %>">重置</a></div>
     </form>
-    <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
-      <div class="small text-secondary">当前显示第 <%= pagination.firstChapter %>–<%= pagination.lastChapter %> 章，共 <%= pagination.totalChapters %> 章、<%= pagination.totalItems %> 项<% if (filters.search || filters.status || filters.chapterCode) { %>（筛选后）<% } %></div>
-      <div class="d-flex gap-2"><button class="btn btn-sm btn-outline-secondary" id="collapseAnswerGroups" type="button">全部收起</button><button class="btn btn-sm btn-outline-secondary" id="expandAnswerGroups" type="button">全部展开</button><button class="btn btn-sm btn-outline-primary" id="scrollAnswerActions" type="button">查看操作列</button></div>
-    </div>
   </div>
-  <% if (pagination.pageCount > 1 && pagination.pageSize !== 'all') { %>
-    <div class="card-footer d-flex flex-wrap align-items-center gap-2 answer-chapter-pagination"><span class="small text-secondary">第 <%= pagination.page %> / <%= pagination.pageCount %> 页</span><nav class="ms-auto" aria-label="章节分页"><ul class="pagination pagination-sm"><li class="page-item <%= pagination.page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= pagination.page <= 1 ? '#' : chapterPageUrl(pagination.page - 1) %>">上一页</a></li><% for (let page = 1; page <= pagination.pageCount; page += 1) { %><li class="page-item <%= page === pagination.page ? 'active' : '' %>"><a class="page-link" href="<%= chapterPageUrl(page) %>"><%= page %></a></li><% } %><li class="page-item <%= pagination.page >= pagination.pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= pagination.page >= pagination.pageCount ? '#' : chapterPageUrl(pagination.page + 1) %>">下一页</a></li></ul></nav></div>
-  <% } %>
+  <div class="card-footer answer-chapter-pagination"><div class="answer-filter-footer"><div class="d-flex gap-1"><button class="btn btn-outline-secondary answer-action-button" id="collapseAnswerGroups" type="button">全部收起</button><button class="btn btn-outline-secondary answer-action-button" id="expandAnswerGroups" type="button">全部展开</button></div><% if (pagination.pageCount > 1 && pagination.pageSize !== 'all') { %><nav class="ms-auto" aria-label="章节分页"><ul class="pagination pagination-sm"><li class="page-item <%= pagination.page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= pagination.page <= 1 ? '#' : chapterPageUrl(pagination.page - 1) %>">上一页</a></li><% for (let page = 1; page <= pagination.pageCount; page += 1) { %><li class="page-item <%= page === pagination.page ? 'active' : '' %>"><a class="page-link" href="<%= chapterPageUrl(page) %>"><%= page %></a></li><% } %><li class="page-item <%= pagination.page >= pagination.pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= pagination.page >= pagination.pageCount ? '#' : chapterPageUrl(pagination.page + 1) %>">下一页</a></li></ul></nav><% } %></div></div>
 </div>
 
 <% if (!chapters.length) { %><div class="card"><div class="card-body text-center text-secondary py-5">没有符合条件的标准项。</div></div><% } %>
@@ -120,13 +114,11 @@ const assignmentDisplayValue = detail => {
   <div class="card mb-3">
     <div class="card-header d-flex flex-wrap align-items-center gap-2"><h3 class="card-title mb-0"><%= chapter.code %> · <%= chapter.name %> <span class="badge text-bg-light ms-2"><%= chapter.item_count %> 项</span></h3><div class="ms-auto d-flex flex-wrap align-items-center gap-2"><% if (chapter.semantic_pending_count && chapter.chapter_id) { %><a class="btn btn-sm btn-warning" href="/joint-reviews?projectId=<%= project.project_id %>&chapterId=<%= chapter.chapter_id %>&reviewType=semantic_duplicate&humanDecision=pending"><%= chapter.semantic_pending_count %> 条语义判同待复核<% if (chapter.semantic_same_check_count) { %>（疑似同一项 <%= chapter.semantic_same_check_count %>）<% } %></a><% } %><% if (canImport && chapter.chapter_id) { %><form method="post" action="/joint-reviews/semantic-scan" class="m-0"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="projectId" value="<%= project.project_id %>"><button class="btn btn-sm btn-outline-primary" type="submit" title="扫描整个项目，不限制在当前章节">全项目语义判同</button></form><% } %></div></div>
     <div class="table-responsive answer-items-table-wrap"><table class="table table-sm table-striped align-middle mb-0 answer-items-table">
-      <colgroup><col class="answer-col-number"><col class="answer-col-code"><col class="answer-col-title"><col class="answer-col-content"><col class="answer-col-assignment"><col class="answer-col-status"><col class="answer-col-status"><col class="answer-col-evidence"><col class="answer-col-compliance-description"><col class="answer-col-action"></colgroup>
-      <thead><tr><th>标准化编号</th><th>原文编号</th><th>标准项标题</th><th>条款说明与标准内容</th><th>应答赋值</th><th>适用性</th><th>符合性</th><th>实际证据</th><th>制度符合性描述</th><th>操作</th></tr></thead>
+      <colgroup><col class="answer-col-identification"><col class="answer-col-content"><col class="answer-col-assignment"><col class="answer-col-applicability"><col class="answer-col-compliance"><col class="answer-col-evidence"><col class="answer-col-description"><col class="answer-col-action"></colgroup>
+      <thead><tr><th>标准项 / 编号</th><th>条款说明与标准内容</th><th>应答赋值</th><th>适用性</th><th>符合性</th><th>实际证据</th><th>制度符合性描述</th><th>操作</th></tr></thead>
       <tbody><% const chapterItems = items.filter(item => item.chapter_code_snapshot === chapter.code); const chapterItemsByCode = new Map(chapterItems.map(item => [String(item.item_code_snapshot || '').normalize('NFKC').trim().toLowerCase(), item])); chapterItems.forEach(item => { const headingPath = Array.isArray(item.heading_path_snapshot) ? item.heading_path_snapshot : []; const itemCode = String(item.item_code_snapshot || ''); const normalizedItemCode = itemCode.normalize('NFKC').trim().toLowerCase(); const parentCode = itemCode.replace(/\s+[a-z]\s*[)）)_]\s*$/i, '').normalize('NFKC').trim().toLowerCase(); const parentItem = parentCode !== normalizedItemCode ? chapterItemsByCode.get(parentCode) : null; const inheritedExplanation = parentItem && parentItem.explanation_snapshot && String(parentItem.explanation_snapshot).trim() === String(item.explanation_snapshot || '').trim(); const explanationText = inheritedExplanation ? '' : String(item.explanation_snapshot || '').trim(); const contentText = String(item.content_snapshot || '').trim(); const contentRepeatsExplanation = explanationText && contentText && explanationText === contentText; const lastHeading = headingPath[headingPath.length - 1]; const showTitle = item.title && (!lastHeading || String(lastHeading.title || '').trim() !== String(item.title).trim()); %>
         <tr class="answer-item-row" data-heading-path="<%= JSON.stringify(headingPath) %>">
-          <td class="answer-item-number font-monospace"><%= item.standard_number_snapshot %></td>
-          <td class="answer-item-code"><strong><%= item.item_code_snapshot %></strong></td>
-          <td><% if (headingPath.length) { %><div class="answer-item-heading-path"><% headingPath.forEach(heading => { %><div class="answer-item-heading" style="padding-left:<%= Math.max(0, Number(heading.level || 2) - 2) %>rem"><%= [heading.number, heading.title].filter(Boolean).join(' ') %></div><% }) %></div><% } %><% if (showTitle) { %><div class="answer-item-title"><%= item.title %></div><% } %><% if (!headingPath.length && !item.title) { %><span class="text-secondary">-</span><% } %></td>
+          <td><div class="answer-item-number"><%= item.standard_number_snapshot %></div><div class="answer-item-code"><strong><%= item.item_code_snapshot %></strong></div><% if (headingPath.length) { %><div class="answer-item-heading-path"><% headingPath.forEach(heading => { %><div class="answer-item-heading" style="padding-left:<%= Math.max(0, Number(heading.level || 2) - 2) * .45 %>rem"><%= [heading.number, heading.title].filter(Boolean).join(' ') %></div><% }) %></div><% } %><% if (showTitle) { %><div class="answer-item-title-inline"><%= item.title %></div><% } %><% if (!headingPath.length && !item.title) { %><span class="text-secondary">-</span><% } %></td>
           <td class="answer-item-copy"><% if (explanationText) { %><div class="answer-item-explanation"><span class="answer-item-explanation-label">说明：</span><span><%= explanationText %></span></div><% } %><% if (contentText && !contentRepeatsExplanation) { %><div><%= contentText %></div><% } %><% if (!explanationText && !contentText) { %><span class="text-secondary">-</span><% } %></td>
           <td class="answer-item-copy"><% if (Array.isArray(item.assignment_details) && item.assignment_details.length) { %><% item.assignment_details.filter(detail => detail.selected !== false).forEach(detail => { const detailLabel = detail.type === 'selection' ? '选择' : (detail.label || '需赋值项'); const detailClass = detail.parentSelectionId ? 'ms-3 border-start ps-2' : ''; %><div class="<%= detailClass %>"><span class="text-secondary"><%= detailLabel %>：</span><%= assignmentDisplayValue(detail) || '待确认' %><% if (detail.reviewRequired) { %><span class="badge text-bg-warning ms-1">待复核</span><% } %></div><% }) %><% } else { %><%= item.clause_assignment || '-' %><% } %></td>
           <td><span class="badge <%= item.applicability === 'applicable' ? 'text-bg-primary' : item.applicability === 'not_applicable' ? 'text-bg-secondary' : 'text-bg-light' %>"><%= item.applicability === 'applicable' ? '适用' : item.applicability === 'not_applicable' ? '不适用' : '未标记' %></span></td>
@@ -135,12 +127,12 @@ const assignmentDisplayValue = detail => {
           <td class="answer-item-copy"><%= item.compliance_description || '-' %><% if (item.answer_notes) { %><div class="small text-secondary mt-1">备注：<%= item.answer_notes %></div><% } %></td>
           <td><% if (canEditItemAnswer(item)) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerModal-<%= item.standard_item_id %>">编辑</button><% } else { %><span class="small text-secondary">只读</span><% } %></td>
         </tr>
-      <% }) %><% if (!chapterItems.length) { %><tr><td colspan="10" class="text-center text-secondary py-3">本章节暂无符合筛选的标准项。</td></tr><% } %></tbody>
+      <% }) %><% if (!chapterItems.length) { %><tr><td colspan="8" class="text-center text-secondary py-3">本章节暂无符合筛选的标准项。</td></tr><% } %></tbody>
     </table></div>
   </div>
 <% }) %>
 
-<% if (pagination.pageCount > 1 && pagination.pageSize !== 'all') { %><div class="card mb-3"><div class="card-footer d-flex flex-wrap align-items-center gap-2 answer-chapter-pagination"><span class="small text-secondary">第 <%= pagination.page %> / <%= pagination.pageCount %> 页</span><nav class="ms-auto" aria-label="章节分页"><ul class="pagination pagination-sm"><li class="page-item <%= pagination.page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= pagination.page <= 1 ? '#' : chapterPageUrl(pagination.page - 1) %>">上一页</a></li><% for (let page = 1; page <= pagination.pageCount; page += 1) { %><li class="page-item <%= page === pagination.page ? 'active' : '' %>"><a class="page-link" href="<%= chapterPageUrl(page) %>"><%= page %></a></li><% } %><li class="page-item <%= pagination.page >= pagination.pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= pagination.page >= pagination.pageCount ? '#' : chapterPageUrl(pagination.page + 1) %>">下一页</a></li></ul></nav></div></div><% } %>
+
 
 </div>
 <% items.filter(item => canEditItemAnswer(item)).forEach(item => { %>
@@ -269,12 +261,6 @@ const assignmentDisplayValue = detail => {
       });
       const target = form.querySelector('[data-role="assignment-details"]');
       if (target) target.value = JSON.stringify(details);
-    });
-  });
-
-  document.getElementById('scrollAnswerActions')?.addEventListener('click', () => {
-    document.querySelectorAll('.answer-items-table-wrap').forEach(wrapper => {
-      wrapper.scrollTo({ left: wrapper.scrollWidth, behavior: 'smooth' });
     });
   });
 
