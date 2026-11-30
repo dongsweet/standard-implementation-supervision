@@ -383,7 +383,7 @@ test('shows response editing only for catalog-required items', () => {
   assert.doesNotMatch(answerView, /应答范围|无需应答/);
   assert.doesNotMatch(answerView, /name="responseRequirement"/);
   assert.doesNotMatch(answerView, /需要？|调整为需要应答|无需填写/);
-  assert.match(answerView, /item\.response_requirement === 'required' && canEditItemAnswer\(item\)/);
+  assert.match(answerView, /item\.response_requirement === 'required' && item\.answer_editable/);
   assert.match(catalogView, /item\.responseRequirement === 'not_required' \? '无需应答' : '需要应答'/);
   assert.match(catalogView, /规范库是唯一来源/);
 });

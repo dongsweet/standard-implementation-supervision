@@ -130,7 +130,7 @@ const assignmentDisplayValue = detail => {
           <td><span class="badge <%= item.answer_status === 'satisfied' ? 'text-bg-success' : item.answer_status === 'partially_satisfied' ? 'text-bg-warning' : item.answer_status === 'not_satisfied' ? 'text-bg-danger' : 'text-bg-secondary' %>"><%= item.answer_status === 'satisfied' ? '符合' : item.answer_status === 'partially_satisfied' ? '部分符合' : item.answer_status === 'not_satisfied' ? '不符合' : '未标记' %></span></td>
           <td class="answer-item-copy"><%= item.actual_evidence || '-' %><% if (item.pending_evidence) { %><div class="small text-warning mt-1">待提供：<%= item.pending_evidence %></div><% } %></td>
           <td class="answer-item-copy"><%= item.compliance_description || '-' %><% if (item.answer_notes) { %><div class="small text-secondary mt-1">备注：<%= item.answer_notes %></div><% } %></td>
-          <td><% if (item.response_requirement === 'required' && canEditItemAnswer(item)) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerEditorModal-<%= item.standard_item_id %>">编辑</button><% } %></td>
+          <td><% if (item.response_requirement === 'required' && item.answer_editable) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerEditorModal-<%= item.standard_item_id %>">编辑</button><% } %></td>
         </tr>
       <% }) %><% if (!chapterItems.length) { %><tr><td colspan="8" class="text-center text-secondary py-3">本章节暂无符合筛选的标准项。</td></tr><% } %></tbody>
     </table></div>
@@ -140,12 +140,7 @@ const assignmentDisplayValue = detail => {
 
 
 </div>
-<%- include('./partials/answer-editor', {
-  answerEditorItems: items.filter(item => canEditItemAnswer(item) && item.response_requirement === 'required'),
-  answerEditorProjectId: currentProject.id,
-  answerEditorReturnTo: buildUrl({}),
-  answerEditorCsrf: csrf,
-}) %>
+<%- include('./partials/answer-editor') %>
 
 <script>
 (() => {

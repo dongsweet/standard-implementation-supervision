@@ -69,7 +69,7 @@ test('renders the standard implementation review with inline answer, plan, and e
     items: [ {
       standard_item_id: 'item-1', standard_number_snapshot: 'STD-1-001', item_code_snapshot: '1.1', title: '条款标题',
       explanation_snapshot: '', content_snapshot: '标准内容', chapter_code_snapshot: '1',
-      response_requirement: 'required', answer_status: 'satisfied', applicability: 'applicable', assignment_details: [], is_key: true,
+      response_requirement: 'required', answer_editable: true, answer_status: 'satisfied', applicability: 'applicable', assignment_details: [], is_key: true,
       clause_assignment: '', compliance_description: '制度已落实', actual_evidence: '', answer_notes: '',
       expected_evidence: '制度文件', review_note: '请专家确认适用范围', review_note_updated_by: '核对人',
       assignment_form: { hasStructuredControls: false, controls: [] },
@@ -77,6 +77,9 @@ test('renders the standard implementation review with inline answer, plan, and e
     } ],
     canEditAnswer: true,
     canEditPlan: true,
+    answerEditorProjectId: 'project-1',
+    answerEditorReturnTo: '/standard-joint-check/version-1',
+    answerEditorCsrf: 'test-token',
     objectOptions: [ { id: 'object-1', canonical_name: '业务系统', object_category: '应用系统', aliases: [] } ],
     checkMethodOptions: [ '证据材料核查' ],
     centerOptions: [ '云中心' ],
@@ -130,6 +133,7 @@ test('hides answer editing for items marked not required in the catalog', { skip
     } ],
     canEditAnswer: true, canEditPlan: true, objectOptions: [], checkMethodOptions: [],
     centerOptions: [], checkLayerOptions: [], frequencyOptions: [], csrf: 'test-token',
+    answerEditorProjectId: 'project-1', answerEditorReturnTo: '/standard-joint-check/version-1', answerEditorCsrf: 'test-token',
   });
   assert.match(html, /无需应答/);
   assert.doesNotMatch(html, />编辑应答<\/button>/);
@@ -149,6 +153,7 @@ test('does not show edit controls to a read-only reviewer', { skip: !ejs }, asyn
     } ],
     canEditAnswer: false, canEditPlan: false, objectOptions: [], checkMethodOptions: [],
     centerOptions: [], checkLayerOptions: [], frequencyOptions: [], csrf: 'test-token',
+    answerEditorProjectId: 'project-1', answerEditorReturnTo: '/standard-joint-check/version-1', answerEditorCsrf: 'test-token',
   });
   assert.match(html, /章节核对/);
   assert.doesNotMatch(html, />编辑应答</);

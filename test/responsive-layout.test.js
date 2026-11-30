@@ -72,8 +72,8 @@ test('keeps the shared answer editor compact with a fixed footer and wider descr
 test('shares one answer editor between chapter answers and chapter review', () => {
   const answerView = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
   const reviewView = fs.readFileSync(path.join(root, 'projects/standard-matrix.ejs'), 'utf8');
-  assert.match(answerView, /include\('\.\/partials\/answer-editor'/);
-  assert.match(reviewView, /include\('\.\/partials\/answer-editor'/);
+  assert.match(answerView, /include\('\.\/partials\/answer-editor'\)/);
+  assert.match(reviewView, /include\('\.\/partials\/answer-editor'\)/);
   assert.doesNotMatch(answerView, /id="answerEditorModal-/);
   assert.doesNotMatch(reviewView, /id="answerEditorModal-/);
   assert.doesNotMatch(reviewView, /matrixAnswerModal|name="expectedEvidence"/);

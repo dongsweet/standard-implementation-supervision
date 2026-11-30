@@ -66,13 +66,22 @@ class ProjectController extends Controller {
       this.ctx.service.project.getProjectStandardAnswers(currentProject.id, this.ctx.params.standardVersionId, this.ctx.query),
       this.ctx.service.project.listUserResponsibleChapterIds(currentProject.id, this.ctx.session.userId),
     ]);
+    const canEditAllAnswers = canWriteProject(this.ctx.state.roles || [], currentProject.id);
+    const editableChapterIdsSet = new Set(editableChapterIds.map(String));
+    detail.items = (detail.items || []).map(item => ({
+      ...item,
+      answer_editable: canEditAllAnswers || editableChapterIdsSet.has(String(item.chapter_id || '')),
+    }));
     await this.ctx.render('projects/answer-standard', {
       title: `章节应答 · ${detail.project.standard_code} · ${detail.project.version}`,
       ...detail,
       csrf: this.ctx.csrf,
-      canImport: canWriteProject(this.ctx.state.roles || [], currentProject.id),
-      canEditAllAnswers: canWriteProject(this.ctx.state.roles || [], currentProject.id),
+      canImport: canEditAllAnswers,
+      canEditAllAnswers,
       editableChapterIds,
+      answerEditorProjectId: currentProject.id,
+      answerEditorReturnTo: this.ctx.url,
+      answerEditorCsrf: this.ctx.csrf,
     });
   }
 
@@ -116,19 +125,28 @@ class ProjectController extends Controller {
     if (canEditPlan) {
       planEditor = await this.ctx.service.supervisionDefinition.list();
     }
+    const canEditAllAnswers = canWriteProject(this.ctx.state.roles || [], currentProject.id);
+    const editableChapterIdsSet = new Set(editableChapterIds.map(String));
     detail.items = (detail.items || []).map(item => {
       const source = [ item.explanation_snapshot, item.content_snapshot ].filter(Boolean).join('\n');
-      return { ...item, assignment_form: buildAssignmentForm(source, item.assignment_details || []) };
+      return {
+        ...item,
+        assignment_form: buildAssignmentForm(source, item.assignment_details || []),
+        answer_editable: canEditAllAnswers || editableChapterIdsSet.has(String(item.chapter_id || '')),
+      };
     });
     await this.ctx.render('projects/standard-matrix', {
       title: `章节核对 · ${detail.project.standard_code} · ${detail.project.version}`,
       ...detail,
       ...planEditor,
       currentProject,
-      canEditAllAnswers: canWriteProject(this.ctx.state.roles || [], currentProject.id),
+      canEditAllAnswers,
       editableChapterIds,
       canEditPlan,
       csrf: this.ctx.csrf,
+      answerEditorProjectId: currentProject.id,
+      answerEditorReturnTo: this.ctx.url,
+      answerEditorCsrf: this.ctx.csrf,
     });
   }
 
