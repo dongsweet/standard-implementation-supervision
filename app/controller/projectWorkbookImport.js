@@ -26,7 +26,10 @@ class ProjectWorkbookImportController extends Controller {
   async review() {
     const projectId = this.ctx.params.projectId;
     requireProject(this.ctx, projectId);
-    const review = await this.ctx.service.projectWorkbookImport.getReview(projectId, this.ctx.params.jobId);
+    const review = await this.ctx.service.projectWorkbookImport.getReview(projectId, this.ctx.params.jobId, {
+      previewPage: this.ctx.query.previewPage,
+      previewPageSize: this.ctx.query.previewPageSize,
+    });
     await this.ctx.render('projects/data-import-review', {
       title: `项目数据导入 · ${review.job.original_filename}`,
       project: this.ctx.state.projects.find(item => item.id === projectId) || this.ctx.state.currentProject,

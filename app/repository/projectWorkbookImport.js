@@ -148,8 +148,7 @@ function buildImportChanges(row, currentItem) {
   ];
   return candidates
     .filter(field => field.provided)
-    .map(field => ({ ...field, ...compareText(field.before, field.after) }))
-    .filter(field => field.changed);
+    .map(field => ({ ...field, ...compareText(field.before, field.after) }));
 }
 
 function sourceItemMap(items) {
@@ -264,7 +263,7 @@ class ProjectWorkbookImportRepository {
     return result.rows;
   }
 
-  async getReview(projectId, jobId) {
+  async getReview(projectId, jobId, { previewPage = 1, previewPageSize = 20 } = {}) {
     const [ job, cloudCenters, standardItems ] = await Promise.all([
       this.getJob(projectId, jobId),
       this.listProjectCloudCenters(projectId),
@@ -313,7 +312,8 @@ class ProjectWorkbookImportRepository {
         { ...row, standardItemId: unique[0].standard_item_id, itemCodeSnapshot: unique[0].item_code_snapshot },
         currentSource || unique[0]
       );
-      match.importChanges = buildImportChanges(match, unique[0]);
+      match.importFields = buildImportChanges(match, unique[0]);
+      match.importChanges = match.importFields.filter(field => field.changed);
       matches.push(match);
       if (row.sourceKind !== 'answer' && row.content && normalizedContent(row.content) !== normalizedContent(standardContentForComparison(unique[0]))) {
         contentDifferences.push({ sourceSheet: row.sourceSheet, sourceRow: row.sourceRow, clauseNumber: row.clauseNumber, snapshotContent: standardContentForComparison(unique[0]), importedContent: row.content });
@@ -322,6 +322,20 @@ class ProjectWorkbookImportRepository {
     const rowCount = (job.payload.rows || []).length;
     const supervisionDefinitionCount = (job.payload.rows || []).reduce((sum, row) => sum + (row.supervision || []).length, 0);
     const supervisionObservationCount = (job.payload.rows || []).reduce((sum, row) => sum + (row.supervision || []).reduce((count, item) => count + (item.observations || []).length, 0), 0);
+    const allPreviewRows = matches
+      .filter(row => (row.importFields || []).length)
+      .map(row => ({
+        clauseNumber: row.clauseNumber || row.standardNumber,
+        standardNumber: row.standardNumber,
+        sourceSheet: row.sourceSheet,
+        importFields: row.importFields,
+        changedFieldCount: row.importChanges.length,
+      }));
+    const allowedPageSizes = [ 20, 50, 100 ];
+    const pageSize = allowedPageSizes.includes(Number(previewPageSize)) ? Number(previewPageSize) : 20;
+    const pageCount = Math.max(1, Math.ceil(allPreviewRows.length / pageSize));
+    const page = Math.min(Math.max(Number(previewPage) || 1, 1), pageCount);
+    const start = (page - 1) * pageSize;
     return {
       job,
       cloudCenters,
@@ -343,17 +357,19 @@ class ProjectWorkbookImportRepository {
         assignmentReviewCount: matches.reduce((sum, row) => sum + (row.assignmentDetails || []).filter(detail => detail.reviewRequired).length, 0),
         changedFieldCount: matches.reduce((sum, row) => sum + (row.importChanges || []).length, 0),
         changedMatchCount: matches.filter(row => (row.importChanges || []).length).length,
+        previewMatchCount: allPreviewRows.length,
+        previewFieldCount: allPreviewRows.reduce((sum, row) => sum + row.importFields.length, 0),
         snapshotMissingCount: unmatched.filter(row => /项目快照缺少此项/.test(row.reason || '')).length,
       },
-      previewRows: matches
-        .filter(row => (row.importChanges || []).length)
-        .slice(0, 50)
-        .map(row => ({
-          clauseNumber: row.clauseNumber || row.standardNumber,
-          standardNumber: row.standardNumber,
-          sourceSheet: row.sourceSheet,
-          importChanges: row.importChanges,
-        })),
+      previewRows: allPreviewRows.slice(start, start + pageSize),
+      previewPagination: {
+        page,
+        pageSize,
+        pageCount,
+        total: allPreviewRows.length,
+        first: allPreviewRows.length ? start + 1 : 0,
+        last: Math.min(start + pageSize, allPreviewRows.length),
+      },
     };
   }
 

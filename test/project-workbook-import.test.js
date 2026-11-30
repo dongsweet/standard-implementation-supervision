@@ -297,7 +297,7 @@ test('compares imported answer fields with current project values', async () => 
   repository.getJob = async () => ({ payload: { importMode: 'answer', rows: [ {
     sourceKind: 'answer', sourceSheet: 'Sheet1', sourceRow: 3, standardNumber: 'STD-1',
     assignmentText: '每年一次', complianceDescription: '新的制度描述',
-    actualEvidence: '新的实际证据', answerNotes: '', applicability: null,
+    actualEvidence: '新的实际证据', answerNotes: '原备注', applicability: null,
     answerStatus: 'partially_satisfied', isKey: true,
   } ] } });
   repository.listProjectCloudCenters = async () => [];
@@ -312,14 +312,65 @@ test('compares imported answer fields with current project values', async () => 
   const review = await repository.getReview('project-1', 'job-1');
   assert.equal(review.summary.changedMatchCount, 1);
   assert.equal(review.summary.changedFieldCount, 5);
-  assert.deepEqual(review.previewRows[0].importChanges.map(change => change.label), [
+  assert.equal(review.summary.previewFieldCount, 6);
+  assert.deepEqual(review.matches[0].importChanges.map(change => change.label), [
     '应答赋值', '制度符合性描述', '实际证据', '符合性', '重点项',
   ]);
-  const status = review.previewRows[0].importChanges.find(change => change.label === '符合性');
+  assert.deepEqual(review.previewRows[0].importFields.map(field => field.label), [
+    '应答赋值', '制度符合性描述', '实际证据', '符合性', '重点项', '备注',
+  ]);
+  assert.equal(review.previewRows[0].importFields.find(field => field.label === '备注').changed, false);
+  const status = review.previewRows[0].importFields.find(change => change.label === '符合性');
   assert.equal(status.beforeSegments.map(segment => segment.text).join(''), '符合');
   assert.equal(status.afterSegments.map(segment => segment.text).join(''), '部分符合');
-  assert.equal(review.previewRows[0].importChanges.some(change => change.label === '适用性'), false);
-  assert.equal(review.previewRows[0].importChanges.some(change => change.label === '备注'), false);
+  assert.equal(review.previewRows[0].importFields.some(change => change.label === '适用性'), false);
+  assert.equal(review.previewRows[0].importFields.some(change => change.label === '备注' && change.changed), false);
+});
+
+test('previews filled rows even when every provided value is unchanged', async () => {
+  const repository = new ProjectWorkbookImportRepository({ query: async () => ({ rows: [] }) });
+  repository.getJob = async () => ({ payload: { importMode: 'answer', rows: [ {
+    sourceKind: 'answer', sourceSheet: 'Sheet1', sourceRow: 4, standardNumber: 'STD-SAME',
+    complianceDescription: '保持不变的描述',
+  } ] } });
+  repository.listProjectCloudCenters = async () => [];
+  repository.listProjectStandardItems = async () => [ {
+    standard_item_id: 'item-same', item_code_snapshot: '1.2', standard_number_snapshot: 'STD-SAME',
+    explanation_snapshot: null, content_snapshot: '普通条款。',
+    current_compliance_description: '保持不变的描述',
+  } ];
+  const review = await repository.getReview('project-1', 'job-1');
+  assert.equal(review.summary.previewMatchCount, 1);
+  assert.equal(review.summary.changedMatchCount, 0);
+  assert.equal(review.previewRows[0].importFields.length, 1);
+  assert.equal(review.previewRows[0].importFields[0].label, '制度符合性描述');
+  assert.equal(review.previewRows[0].importFields[0].changed, false);
+});
+
+test('paginates all filled preview rows on the server', async () => {
+  const payloadRows = Array.from({ length: 21 }, (_, index) => ({
+    sourceKind: 'answer', sourceSheet: 'Sheet1', sourceRow: index + 3,
+    standardNumber: `STD-${index + 1}`,
+    complianceDescription: `导入描述 ${index + 1}`,
+  }));
+  const standardItems = payloadRows.map((row, index) => ({
+    standard_item_id: `item-${index + 1}`, item_code_snapshot: `1.${index + 1}`,
+    standard_number_snapshot: row.standardNumber,
+    explanation_snapshot: null, content_snapshot: '普通条款。',
+    current_compliance_description: `当前描述 ${index + 1}`,
+  }));
+  const repository = new ProjectWorkbookImportRepository({ query: async () => ({ rows: [] }) });
+  repository.getJob = async () => ({ payload: { importMode: 'answer', rows: payloadRows } });
+  repository.listProjectCloudCenters = async () => [];
+  repository.listProjectStandardItems = async () => standardItems;
+  const review = await repository.getReview('project-1', 'job-1', { previewPage: 2, previewPageSize: 20 });
+  assert.equal(review.previewPagination.total, 21);
+  assert.equal(review.previewPagination.page, 2);
+  assert.equal(review.previewPagination.pageCount, 2);
+  assert.equal(review.previewPagination.first, 21);
+  assert.equal(review.previewPagination.last, 21);
+  assert.equal(review.previewRows.length, 1);
+  assert.equal(review.previewRows[0].standardNumber, 'STD-21');
 });
 
 test('does not import an assignment value when the matched standard item has no assignment placeholder', async () => {

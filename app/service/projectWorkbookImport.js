@@ -19,8 +19,8 @@ class ProjectWorkbookImportService extends Service {
     });
   }
 
-  async getReview(projectId, jobId) {
-    const result = await this.repository.getReview(projectId, jobId);
+  async getReview(projectId, jobId, pagination = {}) {
+    const result = await this.repository.getReview(projectId, jobId, pagination);
     if (!result) this.ctx.throw(404, '项目数据导入任务不存在');
     return result;
   }

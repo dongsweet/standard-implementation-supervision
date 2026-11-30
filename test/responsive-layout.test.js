@@ -31,12 +31,20 @@ test('keeps PDF review actions on one desktop row with readable button widths', 
 
 test('renders field-level import comparisons with partial highlighting', () => {
   const view = fs.readFileSync(path.join(root, 'projects/data-import-review.ejs'), 'utf8');
-  assert.match(view, /导入变更预览（前50项）/);
-  assert.match(view, /<th>当前值<\/th><th>导入后<\/th>/);
+  const overviewView = fs.readFileSync(path.join(root, 'projects/answer-overview.ejs'), 'utf8');
+  const manageView = fs.readFileSync(path.join(root, 'projects/manage.ejs'), 'utf8');
+  assert.match(overviewView, /按单元格导入/);
+  assert.match(manageView, /其他应答列只有填写的单元格会更新/);
+  assert.match(view, /导入内容预览/);
+  assert.match(view, /<th>当前值<\/th><th>导入后<\/th><th>结果<\/th>/);
   assert.match(view, /renderImportDiff\(change\.beforeSegments\)/);
   assert.match(view, /renderImportDiff\(change\.afterSegments\)/);
   assert.match(view, /\.import-diff-fragment \{ color:#b42318/);
-  assert.match(view, /本次导入没有会改变现有值的字段/);
+  assert.match(view, /没有填写任何应答字段的可预览行/);
+  assert.match(view, /有变化.*无变化/);
+  assert.match(view, /aria-label="导入预览分页"/);
+  assert.match(view, /\[20,50,100\]/);
+  assert.match(view, /按单元格导入/);
 });
 
 test('removes joint-review entry buttons from the chapter answer overview', () => {
