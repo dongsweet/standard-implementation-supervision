@@ -358,7 +358,7 @@ function formatAnswerAssignments(details, fallbackText = '') {
 
 function branchSheetContext(sheet) {
   const title = (sheet.rows?.[0] || []).map(cellText).find(Boolean) || '';
-  const match = String(title).match(/^\s*分支机构[：:]\s*(.+?)\s*[（(]\s*([^（）()]+)\s*[）)]/);
+  const match = String(title).match(/^\s*分支机构[：:]\s*(.*)\s*[（(]\s*([^（）()]+)\s*[）)]\s*(?:·|$)/);
   if (!match) return null;
   return { branchName: match[1].trim(), branchCode: match[2].trim() };
 }

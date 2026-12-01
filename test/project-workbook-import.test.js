@@ -164,7 +164,7 @@ test('parses multi-branch sheets and ignores sheets with no filled rows', () => 
     {
       name: '新疆',
       rows: [
-        [ '分支机构：新疆政务云（BRANCH-XJ） · 标准甲' ],
+        [ '分支机构：新疆政务云（曙光云）（BRANCH-XJ） · 标准甲' ],
         headers,
         [ '', '', '', '', '', '', '', '', '' ],
       ],
@@ -181,6 +181,17 @@ test('parses multi-branch sheets and ignores sheets with no filled rows', () => 
   assert.equal(result.rows[0].complianceDescription, '抚州措施');
   assert.deepEqual(result.branchSheets.map(sheet => sheet.sheetName), [ '抚州' ]);
   assert.equal(result.importedSheetCount, 1);
+
+  const parenthesizedTitle = parseBranchAnswerWorkbookRows([ {
+    name: '括号名称',
+    rows: [
+      [ '分支机构：新疆政务云（曙光云）（BRANCH-XJ） · 标准甲' ],
+      headers,
+      [ 'STD-07002', '7.1.1 a)', '新疆措施', '新疆证据', '适用', '符合', '' ],
+    ],
+  } ]);
+  assert.equal(parenthesizedTitle.rows[0].branchName, '新疆政务云（曙光云）');
+  assert.equal(parenthesizedTitle.rows[0].branchCode, 'BRANCH-XJ');
 });
 
 test('parses the branch answer template description column', () => {
