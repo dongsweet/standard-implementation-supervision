@@ -217,6 +217,7 @@ test('saves the edited template fields before merging the other plan', { skip: !
       if (statement.startsWith('DELETE FROM supervision_definition_centers')) return { rows: [], rowCount: 1 };
       if (statement.startsWith('INSERT INTO supervision_definition_standard_items')) return { rows: [], rowCount: 1 };
       if (statement.startsWith('INSERT INTO supervision_definition_centers')) return { rows: [], rowCount: 1 };
+      if (statement.startsWith('UPDATE supervision_definitions SET change_history')) return { rows: [], rowCount: 1 };
       if (statement.startsWith('INSERT INTO audit_logs')) return { rows: [], rowCount: 1 };
       throw new Error('Unexpected query: ' + statement);
     },
