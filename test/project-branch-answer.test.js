@@ -116,6 +116,25 @@ test('multi-branch workbook template rows expose snapshot identifiers', async ()
   assert.doesNotMatch(queryText, /ORDER BY psi\.chapter_code_snapshot/);
 });
 
+test('branch workbook templates expose only branch-supported columns', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const template = fs.readFileSync(path.join(__dirname, '../app/lib/projectAnswerTemplate.js'), 'utf8');
+  const controller = fs.readFileSync(path.join(__dirname, '../app/controller/projectBranchAnswer.js'), 'utf8');
+  const branchHeaders = template.match(/const BRANCH_SUMMARY_HEADERS = \[([\s\S]*?)\];/)?.[1] || '';
+  assert.match(branchHeaders, /标准化编号/);
+  assert.match(branchHeaders, /条款号/);
+  assert.match(branchHeaders, /安全措施运行情况描述/);
+  assert.match(branchHeaders, /实际证据/);
+  assert.match(branchHeaders, /适用性标记/);
+  assert.match(branchHeaders, /符合性标记/);
+  assert.match(branchHeaders, /备注/);
+  assert.doesNotMatch(branchHeaders, /重点项|应答赋值/);
+  assert.match(template, /branchFormat: true/);
+  assert.match(controller, /buildBranchAnswerWorkbook\(\{\s*branches: \[ branch \]/);
+  assert.doesNotMatch(controller, /buildProjectAnswerWorkbook/);
+});
+
 test('branch answer overview selects a standard and branch before opening details', () => {
   const fs = require('node:fs');
   const path = require('node:path');

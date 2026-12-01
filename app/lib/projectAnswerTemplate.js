@@ -14,6 +14,16 @@ const SUMMARY_HEADERS = [
   '备注',
 ];
 
+const BRANCH_SUMMARY_HEADERS = [
+  '标准化编号',
+  '条款号',
+  '安全措施运行情况描述',
+  '实际证据',
+  '适用性标记',
+  '符合性标记',
+  '备注',
+];
+
 const APPLICABILITY_LABELS = {
   unspecified: '未标记',
   applicable: '适用',
@@ -124,7 +134,7 @@ function uniqueSheetName(base, usedNames, version = '') {
 }
 
 function addStandardSheet(workbook, rows, sheetName, {
-  complianceDescriptionLabel = '制度符合性描述',
+  branchFormat = false,
   sheetTitle = '',
 } = {}) {
   const sheet = workbook.addWorksheet(sheetName, { views: [ { state: 'frozen', ySplit: 2 } ] });
@@ -134,13 +144,14 @@ function addStandardSheet(workbook, rows, sheetName, {
     text(sample.standard_code),
     text(sample.standard_version),
   ].filter(Boolean).join(' · ');
+  const headers = branchFormat ? BRANCH_SUMMARY_HEADERS : SUMMARY_HEADERS;
+  const lastColumn = headers.length;
+  const lastColumnLetter = String.fromCharCode(64 + lastColumn);
   sheet.addRow([ sheetTitle || standardTitle ]);
-  sheet.mergeCells('A1:I1');
+  sheet.mergeCells(`A1:${lastColumnLetter}1`);
   sheet.getCell('A1').font = { bold: true, size: 14, color: { argb: 'FF1F4D36' } };
   sheet.getCell('A1').alignment = { vertical: 'middle' };
   sheet.getRow(1).height = 28;
-  const headers = SUMMARY_HEADERS.slice();
-  headers[4] = complianceDescriptionLabel;
   sheet.addRow(headers);
   styleHeader(sheet.getRow(2));
 
@@ -148,28 +159,31 @@ function addStandardSheet(workbook, rows, sheetName, {
     sheet.addRow([
       text(row.standardNumber || row.standard_number_snapshot),
       text(row.clauseNumber || row.item_code_snapshot),
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
+      ...Array(Math.max(0, lastColumn - 2)).fill(''),
     ]);
   }
   const dataEnd = Math.max(3, sheet.rowCount);
   for (let rowNumber = 3; rowNumber <= dataEnd; rowNumber += 1) {
     sheet.getRow(rowNumber).alignment = { vertical: 'top', wrapText: true };
   }
-  setColumns(sheet, [ 23, 16, 12, 42, 58, 38, 13, 13, 32 ]);
-  sheet.autoFilter = 'A2:I2';
-  sheet.dataValidations.add(`C3:C${dataEnd}`, {
-    type: 'list', allowBlank: true, formulae: [ '"是,否"' ],
-  });
-  sheet.dataValidations.add(`G3:G${dataEnd}`, {
+  setColumns(
+    sheet,
+    branchFormat
+      ? [ 23, 16, 58, 38, 13, 13, 32 ]
+      : [ 23, 16, 12, 42, 58, 38, 13, 13, 32 ],
+  );
+  sheet.autoFilter = `A2:${lastColumnLetter}2`;
+  if (!branchFormat) {
+    sheet.dataValidations.add(`C3:C${dataEnd}`, {
+      type: 'list', allowBlank: true, formulae: [ '"是,否"' ],
+    });
+  }
+  const applicabilityColumn = branchFormat ? 'E' : 'G';
+  const statusColumn = branchFormat ? 'F' : 'H';
+  sheet.dataValidations.add(`${applicabilityColumn}3:${applicabilityColumn}${dataEnd}`, {
     type: 'list', allowBlank: true, formulae: [ '"未标记,适用,不适用"' ],
   });
-  sheet.dataValidations.add(`H3:H${dataEnd}`, {
+  sheet.dataValidations.add(`${statusColumn}3:${statusColumn}${dataEnd}`, {
     type: 'list', allowBlank: true, formulae: [ '"未标记,符合,部分符合,不符合"' ],
   });
   return sheet;
@@ -197,7 +211,7 @@ async function buildBranchAnswerWorkbook({ branches = [], rows = [] } = {}) {
   for (const branch of branches) {
     const sheetName = uniqueSheetName(branchSheetName(branch), usedNames);
     addStandardSheet(workbook, rows, sheetName, {
-      complianceDescriptionLabel: '安全措施运行情况描述',
+      branchFormat: true,
       sheetTitle: `分支机构：${text(branch.name)}（${text(branch.code)}） · ${standardTitle}`,
     });
   }
@@ -224,7 +238,7 @@ async function buildProjectAnswerWorkbook({ rows = [], complianceDescriptionLabe
   for (const standardRows of grouped.values()) {
     const base = safeSheetBase(standardRows);
     const sheetName = uniqueSheetName(base, usedNames, standardRows[0]?.standard_version);
-    addStandardSheet(workbook, standardRows, sheetName, { complianceDescriptionLabel });
+    addStandardSheet(workbook, standardRows, sheetName);
   }
   if (!grouped.size) {
     const sheet = workbook.addWorksheet('标准应答');

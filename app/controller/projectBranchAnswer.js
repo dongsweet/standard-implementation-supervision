@@ -3,10 +3,7 @@
 const Controller = require('egg').Controller;
 const { canWriteProject, requireProject } = require('../lib/authorization');
 const { appendNotice } = require('../lib/redirectNotice');
-const {
-  buildBranchAnswerWorkbook,
-  buildProjectAnswerWorkbook,
-} = require('../lib/projectAnswerTemplate');
+const { buildBranchAnswerWorkbook } = require('../lib/projectAnswerTemplate');
 
 class ProjectBranchAnswerController extends Controller {
   async index() {
@@ -118,9 +115,9 @@ class ProjectBranchAnswerController extends Controller {
       branch.id,
       versionId,
     );
-    const workbook = await buildProjectAnswerWorkbook({
+    const workbook = await buildBranchAnswerWorkbook({
+      branches: [ branch ],
       rows,
-      complianceDescriptionLabel: '安全措施运行情况描述',
     });
     const safeProject = String(currentProject.name || '项目').replace(/[\\/:*?"<>|]/g, '_');
     const safeBranch = String(branch.name || '分支').replace(/[\\/:*?"<>|]/g, '_');
