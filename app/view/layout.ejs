@@ -110,7 +110,7 @@ const showSystemSection = Boolean(caps.systemAdmin || caps.auditRead);
             <% if (caps.globalRead) { %><li class="nav-item"><a href="/standards" class="nav-link <%= currentPath.startsWith('/standards') ? 'active' : '' %>"><span class="nav-icon">≡</span><p>规范库</p></a></li><% } %>
             <% if (hasProjectWorkspace) { %><li class="nav-item"><a href="/chapter-answers" class="nav-link <%= currentPath.startsWith('/chapter-answers') ? 'active' : '' %>"><span class="nav-icon">✓</span><p>章节应答</p></a></li>
             <li class="nav-item"><a href="/standard-joint-check" class="nav-link <%= currentPath.startsWith('/standard-joint-check') ? 'active' : '' %>"><span class="nav-icon">▤</span><p>章节核对</p></a></li><% } %>
-            <% if (hasProjectWorkspace || caps.globalRead) { %><li class="nav-item"><a href="/branch-answers" class="nav-link <%= currentPath.startsWith('/branch-answers') ? 'active' : '' %>"><span class="nav-icon">⌂</span><p>分支机构安全措施</p></a></li><% } %>
+            <% if (hasProjectWorkspace || caps.globalRead) { %><li class="nav-item"><a href="/branch-answers" class="nav-link <%= currentPath.startsWith('/branch-answers') ? 'active' : '' %>"><span class="nav-icon">⌂</span><p>分支应答</p></a></li><% } %>
             <% if (hasProjectWorkspace || caps.globalRead) { %><li class="nav-item"><a href="/evidence" class="nav-link <%= currentPath.startsWith('/evidence') ? 'active' : '' %>"><span class="nav-icon">▤</span><p>证据材料</p></a></li><% } %>
 
             <% if (showSupervisionSection) { %><li class="sidebar-section">持续监督</li><% } %>

@@ -49,7 +49,7 @@ const canEditItemAnswer = item => item.answer_editable === true;
   <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
     <div>
       <div class="small text-secondary mb-1"><%= selectedVersion.standard_code %> · <%= selectedVersion.standard_name %> · <%= selectedVersion.version %>　/　<%= branch.name %>（<%= branch.code %>）</div>
-      <h2 class="h4 mb-1">分支机构安全措施</h2>
+      <h2 class="h4 mb-1">分支应答</h2>
       <div class="text-secondary">当前项目：<strong><%= currentProject.name %></strong>　维护本分支安全措施运行情况、实际证据和符合性标记。</div>
     </div>
     <div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="/branch-answers">返回选择标准与分支</a><a class="btn btn-sm btn-outline-secondary" href="/project-overview">返回项目总览</a></div>

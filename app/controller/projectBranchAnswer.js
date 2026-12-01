@@ -8,13 +8,13 @@ class ProjectBranchAnswerController extends Controller {
   async index() {
     const currentProject = this.ctx.state.currentProject;
     if (!currentProject) {
-      await this.ctx.render('projects/overview-empty', { title: '分支机构安全措施', csrf: this.ctx.csrf });
+      await this.ctx.render('projects/overview-empty', { title: '分支应答', csrf: this.ctx.csrf });
       return;
     }
     requireProject(this.ctx, currentProject.id);
     const context = await this.ctx.service.projectBranchAnswer.getContext(currentProject.id);
     await this.ctx.render('projects/branch-answer-overview', {
-      title: `分支机构安全措施 · ${currentProject.name}`,
+      title: `分支应答 · ${currentProject.name}`,
       currentProject,
       ...context,
       canEditAllAnswers: canWriteProject(this.ctx.state.roles || [], currentProject.id),
@@ -25,7 +25,7 @@ class ProjectBranchAnswerController extends Controller {
   async detail() {
     const currentProject = this.ctx.state.currentProject;
     if (!currentProject) {
-      await this.ctx.render('projects/overview-empty', { title: '分支机构安全措施', csrf: this.ctx.csrf });
+      await this.ctx.render('projects/overview-empty', { title: '分支应答', csrf: this.ctx.csrf });
       return;
     }
     requireProject(this.ctx, currentProject.id);
@@ -53,7 +53,7 @@ class ProjectBranchAnswerController extends Controller {
       answer_editable: canEditAllAnswers || editableChapterIdsSet.has(String(item.chapter_id || '')),
     }));
     await this.ctx.render('projects/branch-answers', {
-      title: `分支机构安全措施 · ${answerData.project.standard_code || currentProject.name}`,
+      title: `分支应答 · ${answerData.project.standard_code || currentProject.name}`,
       currentProject,
       branch,
       selectedVersion,
@@ -86,7 +86,7 @@ class ProjectBranchAnswerController extends Controller {
     const returnTo = requestedReturnTo.startsWith('/branch-answers') && !requestedReturnTo.startsWith('//')
       ? requestedReturnTo
       : '/branch-answers';
-    this.ctx.redirect(appendNotice(returnTo, '分支机构安全措施已保存'));
+    this.ctx.redirect(appendNotice(returnTo, '分支应答已保存'));
   }
 
   async requireBranchAnswerWrite(projectId, branchId, standardItemId) {
