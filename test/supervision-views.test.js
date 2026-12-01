@@ -228,6 +228,7 @@ test('renders joint review page with a single optional scope filter', { skip: !e
     objectId: '',
     standardItemId: '',
     projectId: '',
+    chapterId: '',
     reviewType: '',
     humanDecision: '',
     reviews: [],
@@ -361,7 +362,7 @@ test('marks definition field differences and expands hidden differences', { skip
     },
     csrf: 'test-token',
   });
-  assert.match(html, /发现 3 项差异/);
+  assert.match(html, /<span class="text-danger fw-semibold">3 项差异<\/span>/);
   assert.match(html, /text-bg-danger">适用机构<\/span>/);
   assert.match(html, /text-bg-danger">执行频率<\/span>/);
   assert.match(html, /text-bg-danger">检查步骤<\/span>/);
