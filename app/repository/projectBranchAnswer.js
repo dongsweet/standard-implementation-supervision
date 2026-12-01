@@ -61,7 +61,6 @@ class ProjectBranchAnswerRepository {
     const predicates = [
       'psi.project_id = $1',
       'si.standard_version_id = $2',
-      'psa.cloud_center_id = $3',
       "psi.response_requirement_snapshot = 'required'",
     ];
     if (chapterCode) {

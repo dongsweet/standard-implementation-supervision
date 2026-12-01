@@ -41,7 +41,10 @@ test('loads branch answer context and excludes answer-not-required items', async
   assert.ok(queries.filter(query => query.statement.includes('psa.cloud_center_id'))
     .every(query => query.values[2] === 'branch-1'));
   assert.ok(queries.some(query => query.statement.includes('psi.response_requirement_snapshot = \'required\'')));
-  assert.ok(queries.some(query => query.statement.includes('psa.cloud_center_id = $3')));
+  assert.ok(queries.filter(query => query.statement.includes('LEFT JOIN project_standard_answers psa'))
+    .every(query => query.statement.includes('psa.cloud_center_id = $3')));
+  assert.ok(queries.filter(query => query.statement.includes('WHERE'))
+    .every(query => !query.statement.includes('WHERE psa.cloud_center_id')));
 });
 
 test('saves a branch answer in its branch-specific row', async () => {
