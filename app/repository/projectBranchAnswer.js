@@ -41,6 +41,24 @@ class ProjectBranchAnswerRepository {
     return result.rowCount > 0;
   }
 
+  async listWorkbookTemplateRows(projectId, standardVersionId) {
+    const result = await this.pool.query(`
+      SELECT psi.standard_item_id,
+             psi.item_code_snapshot AS clause_number,
+             psi.standard_number_snapshot AS standard_number,
+             psi.response_requirement_snapshot AS response_requirement,
+             sv.version AS standard_version, s.code AS standard_code, s.name AS standard_name
+      FROM project_standard_items psi
+      JOIN standard_items si ON si.id = psi.standard_item_id
+      JOIN standard_versions sv ON sv.id = si.standard_version_id
+      JOIN standards s ON s.id = sv.standard_id
+      WHERE psi.project_id = $1
+        AND si.standard_version_id = $2
+        AND psi.response_requirement_snapshot = 'required'
+      ORDER BY psi.chapter_code_snapshot, psi.standard_number_snapshot`, [ projectId, standardVersionId ]);
+    return result.rows;
+  }
+
   async listTemplateRows(projectId, branchId, standardVersionId) {
     const result = await this.pool.query(`
       SELECT psi.standard_item_id, psi.item_code_snapshot,

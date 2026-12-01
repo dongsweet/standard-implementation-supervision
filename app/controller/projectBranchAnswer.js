@@ -3,7 +3,10 @@
 const Controller = require('egg').Controller;
 const { canWriteProject, requireProject } = require('../lib/authorization');
 const { appendNotice } = require('../lib/redirectNotice');
-const { buildProjectAnswerWorkbook } = require('../lib/projectAnswerTemplate');
+const {
+  buildBranchAnswerWorkbook,
+  buildProjectAnswerWorkbook,
+} = require('../lib/projectAnswerTemplate');
 
 class ProjectBranchAnswerController extends Controller {
   async index() {
@@ -71,6 +74,30 @@ class ProjectBranchAnswerController extends Controller {
       answerEditorShowPriority: false,
       answerEditorShowAssignments: false,
     });
+  }
+
+  async downloadWorkbookTemplate() {
+    const currentProject = this.ctx.state.currentProject;
+    if (!currentProject) this.ctx.throw(400, '请先选择项目');
+    requireProject(this.ctx, currentProject.id);
+    const versionId = String(this.ctx.params.standardVersionId || '');
+    if (!await this.ctx.service.projectBranchAnswer.projectHasVersion(currentProject.id, versionId)) {
+      this.ctx.throw(404, '规范版本未纳入当前项目');
+    }
+    const context = await this.ctx.service.projectBranchAnswer.getContext(currentProject.id);
+    if (!context.branches.length) this.ctx.throw(409, '当前项目没有已纳入的分支机构');
+    const rows = await this.ctx.service.projectBranchAnswer.listWorkbookTemplateRows(currentProject.id, versionId);
+    const workbook = await buildBranchAnswerWorkbook({
+      branches: context.branches,
+      rows,
+    });
+    const safeProject = String(currentProject.name || '项目').replace(/[\\/:*?"<>|]/g, '_');
+    this.ctx.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    this.ctx.set(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(`${safeProject}-分支应答汇总导入模板.xlsx`)}`,
+    );
+    this.ctx.body = workbook;
   }
 
   async downloadTemplate() {

@@ -57,6 +57,7 @@ module.exports = app => {
   router.get('/chapter-answers', controller.project.answers);
   router.get('/chapter-answers/:standardVersionId', controller.project.standardAnswers);
   router.get('/branch-answers', controller.projectBranchAnswer.index);
+  router.get('/branch-answers/:standardVersionId/workbook-template', controller.projectBranchAnswer.downloadWorkbookTemplate);
   router.get('/branch-answers/:standardVersionId/:branchId', controller.projectBranchAnswer.detail);
   router.get('/branch-answers/:standardVersionId/:branchId/import-template', controller.projectBranchAnswer.downloadTemplate);
   router.post('/projects/:projectId/branch-answers/:branchId/standard-items/:standardItemId', controller.projectBranchAnswer.saveAnswer);

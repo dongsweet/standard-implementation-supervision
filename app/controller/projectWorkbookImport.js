@@ -24,7 +24,7 @@ class ProjectWorkbookImportController extends Controller {
     } catch (error) {
       if ([ 400, 404, 409 ].includes(error.status)) {
         const branchReturn = String((this.ctx.request.body || {}).returnTo || '');
-        const returnTo = branchReturn.startsWith('/branch-answers/') && !branchReturn.startsWith('//')
+        const returnTo = branchReturn.startsWith('/branch-answers') && !branchReturn.startsWith('//')
           ? branchReturn
           : '/chapter-answers';
         this.ctx.redirect(appendNotice(
@@ -61,9 +61,9 @@ class ProjectWorkbookImportController extends Controller {
     requireProjectAdmin(this.ctx, projectId);
     try {
       const result = await this.ctx.service.projectWorkbookImport.apply(projectId, this.ctx.params.jobId, this.ctx.request.body || {}, this.ctx.session.userId);
-      if (result.importScope === 'branch') {
+      if (result.importScope === 'branch' || result.importScope === 'branches') {
         const requestedReturnTo = String((this.ctx.request.body || {}).returnTo || '');
-        const returnTo = requestedReturnTo.startsWith('/branch-answers/') && !requestedReturnTo.startsWith('//')
+        const returnTo = requestedReturnTo.startsWith('/branch-answers') && !requestedReturnTo.startsWith('//')
           ? requestedReturnTo
           : '/branch-answers';
         this.ctx.redirect(appendNotice(

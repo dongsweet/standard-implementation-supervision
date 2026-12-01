@@ -35,6 +35,10 @@ class ProjectBranchAnswerService extends Service {
     return this.repository.listTemplateRows(projectId, branchId, standardVersionId);
   }
 
+  async listWorkbookTemplateRows(projectId, standardVersionId) {
+    return this.repository.listWorkbookTemplateRows(projectId, standardVersionId);
+  }
+
   async getAnswerPage(projectId, branchId, standardVersionId, query = {}) {
     return this.repository.getAnswerPage({
       projectId,

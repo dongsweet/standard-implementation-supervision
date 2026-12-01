@@ -356,7 +356,54 @@ function formatAnswerAssignments(details, fallbackText = '') {
   return formatSubmittedDetails(details).clauseAssignment;
 }
 
-function parseAnswerWorkbookRows(sheets) {
+function branchSheetContext(sheet) {
+  const title = (sheet.rows?.[0] || []).map(cellText).find(Boolean) || '';
+  const match = String(title).match(/^\s*分支机构[：:]\s*(.+?)\s*[（(]\s*([^（）()]+)\s*[）)]/);
+  if (!match) return null;
+  return { branchName: match[1].trim(), branchCode: match[2].trim() };
+}
+
+function parseBranchAnswerWorkbookRows(sheets) {
+  const branchSheets = [];
+  const rows = [];
+  let detectedSheetCount = 0;
+  for (const sheet of sheets) {
+    const context = branchSheetContext(sheet);
+    if (!context) continue;
+    detectedSheetCount += 1;
+    const parsed = parseAnswerWorkbookRows([ sheet ], { allowEmpty: true });
+    if (!parsed) throw importError(`分支机构工作表“${sheet.name}”缺少“标准化编号”或应答列`);
+    if (!parsed.rows.length) continue;
+    branchSheets.push({
+      ...context,
+      sheetName: sheet.name,
+      filledRowCount: parsed.rows.length,
+    });
+    for (const row of parsed.rows) {
+      rows.push({
+        ...row,
+        sourceBranchSheet: sheet.name,
+        branchName: context.branchName,
+        branchCode: context.branchCode,
+      });
+    }
+  }
+  if (!detectedSheetCount) return null;
+  if (!rows.length) throw importError('没有找到填写了内容的分支机构工作表');
+  return {
+    rows,
+    branchSheets,
+    importedSheetCount: branchSheets.length,
+    skippedSheetCount: sheets.length - branchSheets.length,
+    cloudCenterNames: [],
+    importMode: 'answer',
+    importScope: 'branches',
+    assignmentDetailCount: 0,
+    assignmentReviewCount: 0,
+  };
+}
+
+function parseAnswerWorkbookRows(sheets, { allowEmpty = false } = {}) {
   const detailSheet = sheets.find(sheet => findHeaderRow(sheet.rows || [], [ '标准化编号', '原文占位符' ]));
   const summarySheets = sheets.filter(sheet => sheet !== detailSheet
     && findHeaderRow(sheet.rows || [], [ '标准化编号' ])
@@ -535,7 +582,7 @@ function parseAnswerWorkbookRows(sheets) {
   const rows = [ ...byNumber.values() ].filter(row => row.assignmentText || row.complianceDescription
     || row.actualEvidence || row.answerNotes || row.isKey !== null || row.applicability !== null
     || row.answerStatus !== null || row.assignmentDetails.length || row.projectSequence || row.content || row.explanation);
-  if (!rows.length) throw importError('未找到可导入的规范满足数据；请确认文件包含“标准化编号”列');
+  if (!rows.length && !allowEmpty) throw importError('未找到可导入的规范满足数据；请确认文件包含“标准化编号”列');
   const assignmentDetailCount = rows.reduce((sum, row) => sum + row.assignmentDetails.length, 0);
   const assignmentReviewCount = rows.reduce((sum, row) => sum + row.assignmentDetails.filter(item => item.reviewRequired).length, 0);
   return {
@@ -697,6 +744,8 @@ async function parseProjectWorkbookFile(filePath, fileName) {
     worksheet.eachRow({ includeEmpty: true }, row => { rows[row.number - 1] = (row.values || []).slice(1).map(cellText); });
     return { name: worksheet.name, rows };
   });
+  const branchPayload = parseBranchAnswerWorkbookRows(sheets);
+  if (branchPayload) return branchPayload;
   const answerPayload = parseAnswerWorkbookRows(sheets);
   if (answerPayload) return answerPayload;
   return parseProjectRows(sheets);
@@ -708,6 +757,7 @@ module.exports = {
   formatAnswerAssignments,
   parseProjectRows,
   parseAnswerWorkbookRows,
+  parseBranchAnswerWorkbookRows,
   parseProjectWorkbookFile,
   parseApplicability,
   parseAnswerStatus,

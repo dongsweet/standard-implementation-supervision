@@ -99,6 +99,7 @@ test('branch answer overview selects a standard and branch before opening detail
   const detail = fs.readFileSync(path.join(__dirname, '../app/view/projects/branch-answers.ejs'), 'utf8');
   assert.match(router, /router\.get\('\/branch-answers', controller\.projectBranchAnswer\.index\)/);
   assert.match(router, /router\.get\('\/branch-answers\/:standardVersionId\/:branchId', controller\.projectBranchAnswer\.detail\)/);
+  assert.match(router, /branch-answers\/:standardVersionId\/workbook-template/);
   assert.match(router, /branch-answers\/:standardVersionId\/:branchId\/import-template/);
   assert.match(router, /branch-answers\/:branchId\/standard-items\/:standardItemId/);
   assert.match(controller, /async detail\(\)/);
@@ -106,6 +107,9 @@ test('branch answer overview selects a standard and branch before opening detail
   assert.match(overview, /id="branchOverviewVersion"/);
   assert.match(overview, /class="card h-100 text-reset text-decoration-none branch-overview-option"/);
   assert.match(overview, /\/branch-answers\/' \+ encodeURIComponent\(selectedVersionId\)/);
+  assert.match(overview, /id="branchWorkbookImportModal"/);
+  assert.match(overview, /\/workbook-template/);
+  assert.match(overview, /分支机构：名称（编码）/);
   assert.doesNotMatch(detail, /id="branchAnswerBranch"/);
   assert.doesNotMatch(detail, /id="branchAnswerStandardVersion"/);
   assert.match(detail, /name="branchId" value="<%= branch\.id %>"/);

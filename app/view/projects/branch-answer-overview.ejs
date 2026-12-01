@@ -7,8 +7,31 @@
     <h2 class="h4 mb-1">分支应答</h2>
     <div class="text-secondary">当前项目：<strong><%= currentProject.name %></strong>　先选择规范版本和分支机构，再进入安全措施明细。</div>
   </div>
-  <div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="/project-overview">返回项目总览</a></div>
+  <div class="ms-auto d-flex flex-wrap gap-2">
+    <% if (branches.length && versions.length && canEditAllAnswers) { %><a class="btn btn-sm btn-outline-secondary" id="branchWorkbookTemplate" href="#">下载全部分支导入模板</a><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#branchWorkbookImportModal">批量导入分支应答</button><% } %>
+    <a class="btn btn-sm btn-outline-secondary" href="/project-overview">返回项目总览</a>
+  </div>
 </div>
+
+<% if (branches.length && versions.length && canEditAllAnswers) { %>
+  <div class="modal fade" id="branchWorkbookImportModal" tabindex="-1" aria-labelledby="branchWorkbookImportModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+      <form method="post" action="/projects/<%= currentProject.id %>/data-imports" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <input type="hidden" name="standardVersionId" id="branchWorkbookVersionId" value="<%= selectedVersionId %>">
+        <input type="hidden" name="returnTo" value="/branch-answers">
+        <div class="modal-header"><div><h2 class="modal-title fs-5" id="branchWorkbookImportModalLabel">批量导入分支应答</h2><div class="small text-secondary">一个工作簿可包含多个分支机构 Sheet</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+        <div class="modal-body">
+          <p class="small text-secondary mb-3">每个 Sheet 对应一个分支机构，Sheet 顶部必须保留“分支机构：名称（编码）”标题。只有填写了内容的 Sheet、行和单元格参与导入；空白 Sheet、空行和空单元格不会写入。</p>
+          <a class="btn btn-sm btn-outline-secondary mb-3" id="branchWorkbookTemplateModalLink" href="#">下载全部分支导入模板</a>
+          <input class="form-control" type="file" name="file" accept=".xlsx" required>
+          <div class="form-text mt-2">上传后按分支机构分组预览，再确认写入。模板中的标准化编号和条款号请勿修改。</div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">上传并预览</button></div>
+      </form>
+    </div></div>
+  </div>
+<% } %>
 
 <% if (!branches.length) { %>
   <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2"><span>当前项目尚未纳入分支机构，请先在项目管理中配置。</span><% if (canEditAllAnswers) { %><a class="btn btn-sm btn-warning ms-auto" href="/projects/<%= currentProject.id %>/manage">前往配置</a><% } %></div>
@@ -44,12 +67,19 @@
     const versionSelect = document.getElementById('branchOverviewVersion');
     if (!versionSelect) return;
     const initialVersion = <%= JSON.stringify(selectedVersionId) %>;
-    versionSelect.value = initialVersion;
+    versionSelect.value = initialVersion || versionSelect.value;
     const updateLinks = () => {
       const versionId = versionSelect.value;
       document.querySelectorAll('.branch-overview-option').forEach(link => {
         link.href = '/branch-answers/' + encodeURIComponent(versionId) + '/' + encodeURIComponent(link.dataset.branchId);
       });
+      const templateUrl = '/branch-answers/' + encodeURIComponent(versionId) + '/workbook-template';
+      const templateLink = document.getElementById('branchWorkbookTemplate');
+      const modalTemplateLink = document.getElementById('branchWorkbookTemplateModalLink');
+      const workbookVersion = document.getElementById('branchWorkbookVersionId');
+      if (templateLink) templateLink.href = templateUrl;
+      if (modalTemplateLink) modalTemplateLink.href = templateUrl;
+      if (workbookVersion) workbookVersion.value = versionId;
     };
     versionSelect.addEventListener('change', updateLinks);
     updateLinks();

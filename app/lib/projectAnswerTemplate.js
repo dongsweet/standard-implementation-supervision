@@ -47,14 +47,25 @@ function setColumns(worksheet, widths) {
   });
 }
 
-function addInstructionSheet(workbook) {
+function addInstructionSheet(workbook, { branchWorkbook = false } = {}) {
   const sheet = workbook.addWorksheet('填写说明', { views: [ { state: 'frozen', ySplit: 1 } ] });
-  sheet.addRow([ '项目应答导入模板填写说明' ]);
+  sheet.addRow([ branchWorkbook ? '分支应答汇总导入模板填写说明' : '项目应答导入模板填写说明' ]);
   sheet.mergeCells('A1:B1');
   sheet.getCell('A1').font = { bold: true, size: 15, color: { argb: 'FF1F4D36' } };
   sheet.getCell('A1').alignment = { vertical: 'middle' };
   sheet.getRow(1).height = 30;
-  const rows = [
+  const rows = branchWorkbook ? [
+    [ '工作表', '说明' ],
+    [ '分支工作表', '每个分支机构一个工作表，第一行必须保留“分支机构：名称（编码）”标题。' ],
+    [ '空白工作表', '没有填写任何应答字段的分支机构 Sheet 会被忽略，不会清空已有内容。' ],
+    [ '条款号', '已按当前项目标准快照预填，用于定位条款，请勿修改。' ],
+    [ '部分导入', '只填写本次需要修改的单元格即可；留空字段保持该分支的现有值。' ],
+    [ '实际证据', '可填写多条证据名称，每行一条或使用分号分隔；系统会建立分支应答证据关联。' ],
+    [ '适用性标记', '可填：未标记、适用、不适用。留空保持现有值；填写“未标记”才会清空。' ],
+    [ '符合性标记', '可填：未标记、符合、部分符合、不符合。留空保持现有值；填写“未标记”才会清空。' ],
+    [ '空白行', '未填写任何应答字段的条款会被忽略，不会清空该分支中的现有值。' ],
+    [ '标准化编号', '按当前项目预填，用于精确匹配标准项，请勿删除或修改。' ],
+  ] : [
     [ '工作表', '说明' ],
     [ '标准工作表', '每个标准单独一个工作表，工作表名称就是可读的标准名称。' ],
     [ '条款号', '已按当前项目标准快照预填，用于定位条款，请勿修改。' ],
@@ -112,7 +123,10 @@ function uniqueSheetName(base, usedNames, version = '') {
   return candidate;
 }
 
-function addStandardSheet(workbook, rows, sheetName, { complianceDescriptionLabel = '制度符合性描述' } = {}) {
+function addStandardSheet(workbook, rows, sheetName, {
+  complianceDescriptionLabel = '制度符合性描述',
+  sheetTitle = '',
+} = {}) {
   const sheet = workbook.addWorksheet(sheetName, { views: [ { state: 'frozen', ySplit: 2 } ] });
   const sample = rows[0] || {};
   const standardTitle = [
@@ -120,7 +134,7 @@ function addStandardSheet(workbook, rows, sheetName, { complianceDescriptionLabe
     text(sample.standard_code),
     text(sample.standard_version),
   ].filter(Boolean).join(' · ');
-  sheet.addRow([ standardTitle ]);
+  sheet.addRow([ sheetTitle || standardTitle ]);
   sheet.mergeCells('A1:I1');
   sheet.getCell('A1').font = { bold: true, size: 14, color: { argb: 'FF1F4D36' } };
   sheet.getCell('A1').alignment = { vertical: 'middle' };
@@ -161,6 +175,39 @@ function addStandardSheet(workbook, rows, sheetName, { complianceDescriptionLabe
   return sheet;
 }
 
+function branchSheetName(branch) {
+  return text(branch.name || branch.code || '分支机构')
+    .replace(/[\\/:*?\[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 31) || '分支机构';
+}
+
+async function buildBranchAnswerWorkbook({ branches = [], rows = [] } = {}) {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = '安全规范落实与持续监管系统';
+  workbook.created = new Date();
+  addInstructionSheet(workbook, { branchWorkbook: true });
+  const standardTitle = [
+    text(rows[0]?.standard_name) || text(rows[0]?.standard_code) || '分支应答',
+    text(rows[0]?.standard_code),
+    text(rows[0]?.standard_version),
+  ].filter(Boolean).join(' · ');
+  const usedNames = new Set([ '填写说明' ]);
+  for (const branch of branches) {
+    const sheetName = uniqueSheetName(branchSheetName(branch), usedNames);
+    addStandardSheet(workbook, rows, sheetName, {
+      complianceDescriptionLabel: '安全措施运行情况描述',
+      sheetTitle: `分支机构：${text(branch.name)}（${text(branch.code)}） · ${standardTitle}`,
+    });
+  }
+  if (!branches.length) {
+    const sheet = workbook.addWorksheet('分支机构');
+    sheet.addRow([ '当前项目没有可导入的分支机构' ]);
+  }
+  return Buffer.from(await workbook.xlsx.writeBuffer());
+}
+
 async function buildProjectAnswerWorkbook({ rows = [], complianceDescriptionLabel = '制度符合性描述' } = {}) {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = '安全规范落实与持续监管系统';
@@ -190,5 +237,6 @@ module.exports = {
   APPLICABILITY_LABELS,
   STATUS_LABELS,
   SUMMARY_HEADERS,
+  buildBranchAnswerWorkbook,
   buildProjectAnswerWorkbook,
 };

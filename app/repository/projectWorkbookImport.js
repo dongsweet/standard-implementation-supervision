@@ -263,6 +263,28 @@ class ProjectWorkbookImportRepository {
     return result.rows;
   }
 
+  async listProjectBranchAnswerStates(projectId, standardVersionId) {
+    const result = await this.pool.query(`
+      SELECT psi.standard_item_id, psa.cloud_center_id,
+             psa.clause_assignment AS current_clause_assignment,
+             COALESCE(psa.assignment_details, '[]'::jsonb) AS current_assignment_details,
+             psa.compliance_description AS current_compliance_description,
+             psa.actual_evidence AS current_actual_evidence,
+             psa.applicability AS current_applicability,
+             psa.status AS current_status,
+             psa.is_key AS current_is_key,
+             psa.answer_notes AS current_answer_notes
+      FROM project_standard_answers psa
+      JOIN project_standard_items psi
+        ON psi.project_id = psa.project_id
+        AND psi.standard_item_id = psa.standard_item_id
+      JOIN standard_items si ON si.id = psi.standard_item_id
+      WHERE psa.project_id = $1
+        AND psa.cloud_center_id IS NOT NULL
+        AND si.standard_version_id = $2`, [ projectId, standardVersionId ]);
+    return result.rows;
+  }
+
   async getProjectBranch(projectId, branchId) {
     const result = await this.pool.query(`
       SELECT cc.id, cc.code, cc.name
@@ -293,21 +315,35 @@ class ProjectWorkbookImportRepository {
   async getReview(projectId, jobId, { previewPage = 1, previewPageSize = 20, previewChangedOnly = false } = {}) {
     const job = await this.getJob(projectId, jobId);
     if (!job) return null;
-    const branchImport = job.payload.importScope === 'branch';
-    const targetBranchId = branchImport ? job.payload.targetBranchId : null;
-    const [ cloudCenters, standardItems ] = await Promise.all([
+    const branchSheetImport = job.payload.importScope === 'branches';
+    const branchImport = job.payload.importScope === 'branch' || branchSheetImport;
+    const targetBranchId = job.payload.importScope === 'branch' ? job.payload.targetBranchId : null;
+    const [ cloudCenters, standardItems, branchAnswerStates ] = await Promise.all([
       this.listProjectCloudCenters(projectId),
       this.listProjectStandardItems(
         projectId,
         targetBranchId,
         branchImport ? job.payload.standardVersionId : null,
       ),
+      branchSheetImport
+        ? this.listProjectBranchAnswerStates(projectId, job.payload.standardVersionId)
+        : Promise.resolve([]),
     ]);
+    const branchStateByKey = new Map(branchAnswerStates.map(state => [
+      [ state.standard_item_id, state.cloud_center_id ].join('|'),
+      state,
+    ]));
     const branch = targetBranchId
       ? cloudCenters.find(center => String(center.id) === String(targetBranchId)) || null
       : null;
-    if (branchImport && !branch) {
+    const projectBranchIds = new Set(cloudCenters.map(center => String(center.id)));
+    if (job.payload.importScope === 'branch' && !branch) {
       const error = new Error('导入任务对应的分支机构已不属于当前项目');
+      error.code = 'PROJECT_IMPORT_BRANCH_NOT_FOUND';
+      throw error;
+    }
+    if (branchSheetImport && (job.payload.rows || []).some(row => !projectBranchIds.has(String(row.branchId || '')))) {
+      const error = new Error('工作簿中至少一个分支机构已不属于当前项目');
       error.code = 'PROJECT_IMPORT_BRANCH_NOT_FOUND';
       throw error;
     }
@@ -349,11 +385,15 @@ class ProjectWorkbookImportRepository {
         continue;
       }
       const currentSource = sourceById.get(unique[0].standard_item_id);
+      const state = branchSheetImport
+        ? branchStateByKey.get([ unique[0].standard_item_id, row.branchId ].join('|'))
+        : null;
+      const currentItem = state ? { ...unique[0], ...state } : unique[0];
       const match = normalizeAnswerRow(
         { ...row, standardItemId: unique[0].standard_item_id, itemCodeSnapshot: unique[0].item_code_snapshot },
-        currentSource || unique[0]
+        currentSource || currentItem
       );
-      match.importFields = buildImportChanges(match, unique[0], { branchImport });
+      match.importFields = buildImportChanges(match, currentItem, { branchImport });
       match.importChanges = match.importFields.filter(field => field.changed);
       matches.push(match);
       if (row.sourceKind !== 'answer' && row.content && normalizedContent(row.content) !== normalizedContent(standardContentForComparison(unique[0]))) {
@@ -369,6 +409,8 @@ class ProjectWorkbookImportRepository {
         clauseNumber: row.clauseNumber || row.standardNumber,
         standardNumber: row.standardNumber,
         sourceSheet: row.sourceSheet,
+        branchName: row.branchName || null,
+        branchCode: row.branchCode || null,
         importFields: row.importFields,
         changedFieldCount: row.importChanges.length,
       }));
@@ -386,7 +428,9 @@ class ProjectWorkbookImportRepository {
       cloudCenters,
       cloudGroups: job.payload.cloudCenterNames || [],
       branch,
+      branchSheets: job.payload.branchSheets || [],
       branchImport,
+      branchSheetImport,
       matches,
       unmatched,
       contentDifferences,
@@ -400,9 +444,12 @@ class ProjectWorkbookImportRepository {
         supervisionDefinitionCount,
         supervisionObservationCount,
         importMode: job.payload.importMode || 'project',
-        importScope: branchImport ? 'branch' : 'global',
+        importScope: branchSheetImport ? 'branches' : branchImport ? 'branch' : 'global',
         targetBranchId: targetBranchId || null,
         targetBranchName: branch?.name || null,
+        branchCount: branchSheetImport
+          ? new Set((job.payload.rows || []).map(row => row.branchId)).size
+          : targetBranchId ? 1 : 0,
         assignmentDetailCount: branchImport ? 0 : matches.reduce((sum, row) => sum + (row.assignmentDetails || []).length, 0),
         assignmentReviewCount: branchImport ? 0 : matches.reduce((sum, row) => sum + (row.assignmentDetails || []).filter(detail => detail.reviewRequired).length, 0),
         changedFieldCount: matches.reduce((sum, row) => sum + (row.importChanges || []).length, 0),
@@ -445,14 +492,23 @@ class ProjectWorkbookImportRepository {
         error.code = 'PROJECT_IMPORT_NOT_READY';
         throw error;
       }
-      const branchImport = job.payload.importScope === 'branch';
-      const targetBranchId = branchImport ? String(job.payload.targetBranchId || '') : '';
+      const branchSheetImport = job.payload.importScope === 'branches';
+      const branchImport = job.payload.importScope === 'branch' || branchSheetImport;
+      const targetBranchId = job.payload.importScope === 'branch'
+        ? String(job.payload.targetBranchId || '')
+        : '';
       const projectCentersResult = await client.query(`
         SELECT cc.id, cc.code, cc.name FROM project_cloud_centers pcc
         JOIN cloud_centers cc ON cc.id = pcc.cloud_center_id
         WHERE pcc.project_id = $1 ORDER BY cc.name, cc.code`, [ projectId ]);
-      if (branchImport && !projectCentersResult.rows.some(center => String(center.id) === targetBranchId)) {
+      const projectBranchIds = new Set(projectCentersResult.rows.map(center => String(center.id)));
+      if (job.payload.importScope === 'branch' && !projectBranchIds.has(targetBranchId)) {
         const error = new Error('导入任务对应的分支机构已不属于当前项目');
+        error.code = 'PROJECT_IMPORT_BRANCH_NOT_FOUND';
+        throw error;
+      }
+      if (branchSheetImport && (job.payload.rows || []).some(row => !projectBranchIds.has(String(row.branchId || '')))) {
+        const error = new Error('工作簿中至少一个分支机构已不属于当前项目');
         error.code = 'PROJECT_IMPORT_BRANCH_NOT_FOUND';
         throw error;
       }
@@ -485,7 +541,9 @@ class ProjectWorkbookImportRepository {
         ? itemResult.rows.map(item => ({ ...item, id: item.source_item_id || item.standard_item_id }))
         : [];
       const centersById = new Map(projectCentersResult.rows.map(center => [ center.id, center ]));
-      const chosenCenters = branchImport ? [ targetBranchId ] : cloudCenterIds.map(id => id || null);
+      const chosenCenters = job.payload.importScope === 'branch'
+        ? [ targetBranchId ]
+        : branchSheetImport ? [] : cloudCenterIds.map(id => id || null);
       const activeCenterIds = chosenCenters.filter(Boolean);
       if (!branchImport && new Set(activeCenterIds).size !== activeCenterIds.length) {
         const error = new Error('同一个分支机构不能映射到多个分支机构列组');
@@ -568,7 +626,7 @@ class ProjectWorkbookImportRepository {
       const evidenceCache = new Map();
       const addEvidence = async (answerId, value, metadata) => {
         for (const name of splitEvidence(value)) {
-          const key = [ projectId, name ].join('|');
+          const key = [ projectId, metadata.cloudCenterId || '', name ].join('|');
           let evidenceId = evidenceCache.get(key);
           if (!evidenceId) {
             const created = await client.query(`
@@ -626,6 +684,7 @@ class ProjectWorkbookImportRepository {
           const hasBranchData = Boolean(row.complianceDescription || row.actualEvidence
             || row.applicability != null || row.answerStatus != null || row.answerNotes);
           if (hasBranchData) {
+            const branchId = branchSheetImport ? String(row.branchId || '') : targetBranchId;
             const cloudAnswer = await client.query(`
               INSERT INTO project_standard_answers
                 (project_id, standard_item_id, cloud_center_id, compliance_description,
@@ -640,13 +699,13 @@ class ProjectWorkbookImportRepository {
                 answer_notes = COALESCE(EXCLUDED.answer_notes, project_standard_answers.answer_notes),
                 updated_at = now()
               RETURNING id`, [
-              projectId, row.standardItemId, targetBranchId,
+              projectId, row.standardItemId, branchId,
               row.complianceDescription || null, row.actualEvidence || null,
               row.applicability ?? null, row.answerStatus ?? null, row.answerNotes || null,
             ]);
             cloudAnswerCount += 1;
             await addEvidence(cloudAnswer.rows[0].id, row.actualEvidence, {
-              scope: 'cloud-center', cloudCenterId: targetBranchId,
+              scope: 'cloud-center', cloudCenterId: branchId,
             });
           }
         } else {
@@ -775,7 +834,7 @@ class ProjectWorkbookImportRepository {
       await client.query(`
         UPDATE project_data_import_jobs
         SET status = 'applied', cloud_mapping = $3::jsonb, applied_at = now()
-        WHERE project_id = $1 AND id = $2`, [ projectId, jobId, JSON.stringify({ chosenCenters, importScope: branchImport ? 'branch' : 'global' }) ]);
+        WHERE project_id = $1 AND id = $2`, [ projectId, jobId, JSON.stringify({ chosenCenters, importScope: branchSheetImport ? 'branches' : branchImport ? 'branch' : 'global' }) ]);
       await client.query('COMMIT');
       return {
         matchedCount: matches.length,
@@ -783,8 +842,8 @@ class ProjectWorkbookImportRepository {
         contentDifferenceCount: contentDifferences.length,
         assignmentDetailCount: branchImport ? 0 : matches.reduce((sum, row) => sum + (row.assignmentDetails || []).length, 0),
         assignmentReviewCount: branchImport ? 0 : matches.reduce((sum, row) => sum + (row.assignmentDetails || []).filter(detail => detail.reviewRequired).length, 0),
-        importScope: branchImport ? 'branch' : 'global',
-        targetBranchId: branchImport ? targetBranchId : null,
+        importScope: branchSheetImport ? 'branches' : branchImport ? 'branch' : 'global',
+        targetBranchId: job.payload.importScope === 'branch' ? targetBranchId : null,
         answerCount,
         cloudAnswerCount,
         definitionCount: definitionsByHash.size,

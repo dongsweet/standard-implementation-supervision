@@ -2,7 +2,15 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseProjectRows, parseAnswerWorkbookRows, parseApplicability, parseAnswerStatus, parseStatus, splitEvidence } = require('../app/lib/projectWorkbookImport');
+const {
+  parseProjectRows,
+  parseAnswerWorkbookRows,
+  parseBranchAnswerWorkbookRows,
+  parseApplicability,
+  parseAnswerStatus,
+  parseStatus,
+  splitEvidence,
+} = require('../app/lib/projectWorkbookImport');
 const { ProjectWorkbookImportRepository } = require('../app/repository/projectWorkbookImport');
 const { parseSubmittedAssignmentText } = require('../app/lib/answerAssignment');
 let ExcelJS;
@@ -139,6 +147,40 @@ test('normalizes simple status and skips default empty evidence', () => {
   assert.equal(parseStatus('不适用').applicability, 'not_applicable');
   assert.deepEqual(splitEvidence('默认：无'), []);
   assert.deepEqual(splitEvidence('证据1\n无\n证据2'), [ '证据1', '证据2' ]);
+});
+
+test('parses multi-branch sheets and ignores sheets with no filled rows', () => {
+  const headers = [ '标准化编号', '条款号', '是否重点项', '应答赋值', '安全措施运行情况描述', '实际证据', '适用性标记', '符合性标记', '备注' ];
+  const result = parseBranchAnswerWorkbookRows([
+    {
+      name: '抚州',
+      rows: [
+        [ '分支机构：抚州政务云（BRANCH-FZ） · 标准甲' ],
+        headers,
+        [ 'STD-07002', '7.1.1 a)', '', '', '抚州措施', '抚州证据', '适用', '符合', '' ],
+        [ 'STD-07003', '7.1.1 b)', '', '', '', '', '', '', '' ],
+      ],
+    },
+    {
+      name: '新疆',
+      rows: [
+        [ '分支机构：新疆政务云（BRANCH-XJ） · 标准甲' ],
+        headers,
+        [ '', '', '', '', '', '', '', '', '' ],
+      ],
+    },
+    {
+      name: '空表',
+      rows: [ [ '没有填写' ] ],
+    },
+  ]);
+  assert.equal(result.importScope, 'branches');
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.rows[0].branchName, '抚州政务云');
+  assert.equal(result.rows[0].branchCode, 'BRANCH-FZ');
+  assert.equal(result.rows[0].complianceDescription, '抚州措施');
+  assert.deepEqual(result.branchSheets.map(sheet => sheet.sheetName), [ '抚州' ]);
+  assert.equal(result.importedSheetCount, 1);
 });
 
 test('parses the branch answer template description column', () => {
@@ -458,6 +500,52 @@ test('previews a branch import against the selected branch and excludes global-o
   assert.equal(review.previewRows[0].importFields.some(field => field.label === '重点项'), false);
 });
 
+test('previews multi-branch rows against each target branch independently', async () => {
+  const repository = new ProjectWorkbookImportRepository({ query: async () => ({ rows: [] }) });
+  repository.getJob = async () => ({ payload: {
+    importMode: 'answer', importScope: 'branches', standardVersionId: 'version-1',
+    branchSheets: [
+      { sheetName: '抚州', branchName: '抚州', branchCode: 'FZ', branchId: 'branch-fz', filledRowCount: 1 },
+      { sheetName: '新疆', branchName: '新疆', branchCode: 'XJ', branchId: 'branch-xj', filledRowCount: 1 },
+    ],
+    rows: [ {
+      sourceKind: 'answer', sourceSheet: '抚州', sourceRow: 3,
+      standardNumber: 'STD-07002', branchName: '抚州', branchCode: 'FZ', branchId: 'branch-fz',
+      complianceDescription: '抚州新措施', actualEvidence: '相同证据名称',
+    }, {
+      sourceKind: 'answer', sourceSheet: '新疆', sourceRow: 3,
+      standardNumber: 'STD-07002', branchName: '新疆', branchCode: 'XJ', branchId: 'branch-xj',
+      complianceDescription: '新疆新措施', actualEvidence: '相同证据名称',
+    } ],
+  } });
+  repository.listProjectCloudCenters = async () => [
+    { id: 'branch-fz', code: 'FZ', name: '抚州' },
+    { id: 'branch-xj', code: 'XJ', name: '新疆' },
+  ];
+  repository.listProjectStandardItems = async () => [ {
+    standard_item_id: 'item-07002', item_code_snapshot: '7.1.1 a)',
+    standard_number_snapshot: 'STD-07002', explanation_snapshot: null, content_snapshot: '条款正文。',
+  } ];
+  repository.listProjectBranchAnswerStates = async () => [
+    {
+      standard_item_id: 'item-07002', cloud_center_id: 'branch-fz',
+      current_compliance_description: '抚州旧措施', current_actual_evidence: '相同证据名称',
+    },
+    {
+      standard_item_id: 'item-07002', cloud_center_id: 'branch-xj',
+      current_compliance_description: '新疆旧措施', current_actual_evidence: '相同证据名称',
+    },
+  ];
+  const review = await repository.getReview('project-1', 'job-1');
+  assert.equal(review.branchSheetImport, true);
+  assert.equal(review.summary.importScope, 'branches');
+  assert.equal(review.summary.branchCount, 2);
+  assert.equal(review.summary.evidenceItemCount, 2);
+  assert.deepEqual(review.previewRows.map(row => row.branchName), [ '抚州', '新疆' ]);
+  assert.deepEqual(review.previewRows.map(row => row.importFields[0].before), [ '抚州旧措施', '新疆旧措施' ]);
+  assert.deepEqual(review.previewRows.map(row => row.importFields[1].changed), [ false, false ]);
+});
+
 test('does not import an assignment value when the matched standard item has no assignment placeholder', async () => {
   const repository = new ProjectWorkbookImportRepository({ query: async () => ({ rows: [] }) });
   repository.getJob = async () => ({ payload: { importMode: 'answer', rows: [ {
@@ -625,6 +713,75 @@ test('writes only the selected branch answer and its evidence during branch impo
   assert.equal(result.evidenceCount, 2);
   assert.equal(result.definitionCount, 0);
   assert.equal(result.executionCount, 0);
+});
+
+test('writes each multi-branch sheet to its own branch and keeps same-name evidence isolated', async () => {
+  const calls = [];
+  const payload = {
+    importMode: 'answer', importScope: 'branches', standardVersionId: 'version-1',
+    rows: [ {
+      sourceKind: 'answer', standardNumber: 'STD-07002', clauseNumber: '7.1.1 a)',
+      sourceSheet: '抚州', branchName: '抚州', branchCode: 'FZ', branchId: 'branch-fz',
+      complianceDescription: '抚州措施', actualEvidence: '同名证据',
+      applicability: 'applicable', answerStatus: 'satisfied', answerNotes: '',
+      assignmentDetails: [], cloudCenters: {}, supervision: [],
+    }, {
+      sourceKind: 'answer', standardNumber: 'STD-07002', clauseNumber: '7.1.1 a)',
+      sourceSheet: '新疆', branchName: '新疆', branchCode: 'XJ', branchId: 'branch-xj',
+      complianceDescription: '新疆措施', actualEvidence: '同名证据',
+      applicability: 'applicable', answerStatus: 'partially_satisfied', answerNotes: '',
+      assignmentDetails: [], cloudCenters: {}, supervision: [],
+    } ],
+  };
+  const client = {
+    async query(sql, values) {
+      const statement = sql.replace(/\s+/g, ' ').trim();
+      calls.push({ statement, values });
+      if ([ 'BEGIN', 'COMMIT', 'ROLLBACK' ].includes(statement)) return { rowCount: 0, rows: [] };
+      if (statement.includes('FROM project_data_import_jobs') && statement.includes('FOR UPDATE')) {
+        return { rowCount: 1, rows: [ { id: 'job-1', status: 'ready', original_filename: 'branches.xlsx', payload } ] };
+      }
+      if (statement.includes('FROM project_cloud_centers')) {
+        return { rowCount: 2, rows: [
+          { id: 'branch-fz', code: 'FZ', name: '抚州' },
+          { id: 'branch-xj', code: 'XJ', name: '新疆' },
+        ] };
+      }
+      if (statement.includes('WITH project_items AS')) return { rowCount: 1, rows: [ {
+        standard_item_id: 'item-07002', source_item_id: 'item-07002',
+        item_code_snapshot: '7.1.1 a)', standard_number_snapshot: 'STD-07002',
+        explanation_snapshot: null, content_snapshot: '条款正文。',
+        item_code: '7.1.1 a)', standard_number: 'STD-07002',
+        explanation: null, content: '条款正文。', snapshot_missing: false, chapter_code: '7',
+      } ] };
+      if (statement.startsWith('INSERT INTO project_standard_answers')) {
+        return { rowCount: 1, rows: [ { id: `answer-${values[2]}` } ] };
+      }
+      if (statement.startsWith('INSERT INTO evidence_materials')) {
+        return { rowCount: 1, rows: [ { id: `evidence-${values[2]}` } ] };
+      }
+      if (statement.startsWith('INSERT INTO answer_evidence')) return { rowCount: 1, rows: [] };
+      if (statement.startsWith('UPDATE project_data_import_jobs')) return { rowCount: 1, rows: [] };
+      throw new Error(`Unexpected query: ${statement}`);
+    },
+    release() {},
+  };
+  const repository = new ProjectWorkbookImportRepository({ connect: async () => client });
+  const result = await repository.apply({
+    projectId: 'project-1', jobId: 'job-1', cloudCenterIds: [],
+    acknowledgeUnmatched: false, acknowledgeContentDifferences: false,
+    acknowledgeAssignmentReview: false, actorId: 'user-1',
+  });
+  const answerWrites = calls.filter(call => call.statement.startsWith('INSERT INTO project_standard_answers'));
+  const evidenceWrites = calls.filter(call => call.statement.startsWith('INSERT INTO evidence_materials'));
+  assert.deepEqual(answerWrites.map(call => call.values[2]), [ 'branch-fz', 'branch-xj' ]);
+  assert.deepEqual(answerWrites.map(call => call.values[3]), [ '抚州措施', '新疆措施' ]);
+  assert.equal(evidenceWrites.length, 2);
+  assert.deepEqual(evidenceWrites.map(call => JSON.parse(call.values[2]).cloudCenterId), [ 'branch-fz', 'branch-xj' ]);
+  assert.equal(result.importScope, 'branches');
+  assert.equal(result.targetBranchId, null);
+  assert.equal(result.cloudAnswerCount, 2);
+  assert.equal(result.evidenceCount, 2);
 });
 
 test('does not add a missing parent standard item during answer import', async () => {
