@@ -373,6 +373,40 @@ test('paginates all filled preview rows on the server', async () => {
   assert.equal(review.previewRows[0].standardNumber, 'STD-21');
 });
 
+test('filters preview by rows with changes while retaining the whole row fields', async () => {
+  const repository = new ProjectWorkbookImportRepository({ query: async () => ({ rows: [] }) });
+  repository.getJob = async () => ({ payload: { importMode: 'answer', rows: [
+    {
+      sourceKind: 'answer', sourceSheet: 'Sheet1', sourceRow: 2,
+      standardNumber: 'STD-CHANGED', complianceDescription: '新描述',
+      actualEvidence: '相同证据',
+    },
+    {
+      sourceKind: 'answer', sourceSheet: 'Sheet1', sourceRow: 3,
+      standardNumber: 'STD-SAME', complianceDescription: '相同描述',
+    },
+  ] } });
+  repository.listProjectCloudCenters = async () => [];
+  repository.listProjectStandardItems = async () => [ {
+    standard_item_id: 'item-changed', item_code_snapshot: '1.1', standard_number_snapshot: 'STD-CHANGED',
+    explanation_snapshot: null, content_snapshot: '普通条款。',
+    current_compliance_description: '旧描述', current_actual_evidence: '相同证据',
+  }, {
+    standard_item_id: 'item-same', item_code_snapshot: '1.2', standard_number_snapshot: 'STD-SAME',
+    explanation_snapshot: null, content_snapshot: '普通条款。',
+    current_compliance_description: '相同描述',
+  } ];
+  const all = await repository.getReview('project-1', 'job-1');
+  const onlyChanged = await repository.getReview('project-1', 'job-1', { previewChangedOnly: true });
+  assert.equal(all.previewPagination.total, 2);
+  assert.equal(onlyChanged.previewChangedOnly, true);
+  assert.equal(onlyChanged.previewPagination.total, 1);
+  assert.equal(onlyChanged.previewRows.length, 1);
+  assert.equal(onlyChanged.previewRows[0].standardNumber, 'STD-CHANGED');
+  assert.equal(onlyChanged.previewRows[0].importFields.length, 2);
+  assert.deepEqual(onlyChanged.previewRows[0].importFields.map(field => field.changed), [ true, false ]);
+});
+
 test('does not import an assignment value when the matched standard item has no assignment placeholder', async () => {
   const repository = new ProjectWorkbookImportRepository({ query: async () => ({ rows: [] }) });
   repository.getJob = async () => ({ payload: { importMode: 'answer', rows: [ {

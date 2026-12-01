@@ -45,6 +45,10 @@ test('renders field-level import comparisons with partial highlighting', () => {
   assert.match(view, /aria-label="导入预览分页"/);
   assert.match(view, /\[20,50,100\]/);
   assert.match(view, /按单元格导入/);
+  assert.match(view, /id="previewChangedOnly"/);
+  assert.match(view, /仅显示有变化的行/);
+  assert.match(view, /previewChangedOnlyUrl/);
+  assert.match(view, /这些行的无变化字段仍会保留/);
 });
 
 test('allows each environment to use a distinct session cookie name', () => {

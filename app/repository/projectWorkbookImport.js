@@ -263,7 +263,7 @@ class ProjectWorkbookImportRepository {
     return result.rows;
   }
 
-  async getReview(projectId, jobId, { previewPage = 1, previewPageSize = 20 } = {}) {
+  async getReview(projectId, jobId, { previewPage = 1, previewPageSize = 20, previewChangedOnly = false } = {}) {
     const [ job, cloudCenters, standardItems ] = await Promise.all([
       this.getJob(projectId, jobId),
       this.listProjectCloudCenters(projectId),
@@ -331,9 +331,13 @@ class ProjectWorkbookImportRepository {
         importFields: row.importFields,
         changedFieldCount: row.importChanges.length,
       }));
+    const changedOnly = previewChangedOnly === true || previewChangedOnly === 'true' || previewChangedOnly === '1';
+    const filteredPreviewRows = changedOnly
+      ? allPreviewRows.filter(row => row.changedFieldCount > 0)
+      : allPreviewRows;
     const allowedPageSizes = [ 20, 50, 100 ];
     const pageSize = allowedPageSizes.includes(Number(previewPageSize)) ? Number(previewPageSize) : 20;
-    const pageCount = Math.max(1, Math.ceil(allPreviewRows.length / pageSize));
+    const pageCount = Math.max(1, Math.ceil(filteredPreviewRows.length / pageSize));
     const page = Math.min(Math.max(Number(previewPage) || 1, 1), pageCount);
     const start = (page - 1) * pageSize;
     return {
@@ -361,14 +365,15 @@ class ProjectWorkbookImportRepository {
         previewFieldCount: allPreviewRows.reduce((sum, row) => sum + row.importFields.length, 0),
         snapshotMissingCount: unmatched.filter(row => /项目快照缺少此项/.test(row.reason || '')).length,
       },
-      previewRows: allPreviewRows.slice(start, start + pageSize),
+      previewRows: filteredPreviewRows.slice(start, start + pageSize),
+      previewChangedOnly: changedOnly,
       previewPagination: {
         page,
         pageSize,
         pageCount,
-        total: allPreviewRows.length,
-        first: allPreviewRows.length ? start + 1 : 0,
-        last: Math.min(start + pageSize, allPreviewRows.length),
+        total: filteredPreviewRows.length,
+        first: filteredPreviewRows.length ? start + 1 : 0,
+        last: Math.min(start + pageSize, filteredPreviewRows.length),
       },
     };
   }

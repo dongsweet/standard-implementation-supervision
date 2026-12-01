@@ -29,6 +29,7 @@ class ProjectWorkbookImportController extends Controller {
     const review = await this.ctx.service.projectWorkbookImport.getReview(projectId, this.ctx.params.jobId, {
       previewPage: this.ctx.query.previewPage,
       previewPageSize: this.ctx.query.previewPageSize,
+      previewChangedOnly: this.ctx.query.previewChangedOnly,
     });
     await this.ctx.render('projects/data-import-review', {
       title: `项目数据导入 · ${review.job.original_filename}`,
