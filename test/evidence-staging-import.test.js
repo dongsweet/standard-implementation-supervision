@@ -23,8 +23,12 @@ test('normalizes a staged evidence manifest row and validates its content hash',
 });
 
 test('prevents staged import path traversal and chooses MIME types', () => {
+  const path = require('node:path');
   const root = 'F:\\temp\\cloud-evidence-staging-20261202';
-  assert.equal(resolveStagedPath(root, '证据文件\\01-制度规范\\baseline\\制度.pdf').startsWith(root), true);
+  assert.equal(
+    resolveStagedPath(root, '证据文件\\01-制度规范\\baseline\\制度.pdf').startsWith(path.resolve(root)),
+    true
+  );
   assert.throws(() => resolveStagedPath(root, '..\\outside.pdf'), /越界/);
   assert.equal(mimeTypeFor('proof.pdf'), 'application/pdf');
   assert.equal(mimeTypeFor('scan-report.zip'), 'application/zip');
