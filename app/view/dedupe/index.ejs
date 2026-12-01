@@ -110,6 +110,8 @@
   .definition-preview-final > div { padding:.5rem .6rem; border-bottom:1px solid var(--bs-border-color); }
   .definition-preview-final > .label { color:var(--bs-secondary-color); background:var(--bs-tertiary-bg); font-size:.82rem; }
   .definition-preview-final > .value { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.86rem; }
+  .definition-preview-added { margin:0 .05rem; }
+  .definition-preview-legend { line-height:1.6; }
   #definitionMergeForm { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; max-height: 100%; }
   #definitionMergeForm > .modal-body { min-height: 0; overflow-y: auto; }
   #definitionMergeForm > .modal-footer { flex: 0 0 auto; background: #fff; }
@@ -677,13 +679,33 @@
   function appendPreviewRows(container, rows) {
     const grid = document.createElement('div');
     grid.className = 'definition-preview-final';
-    for (const [label, value] of rows) {
+    for (const [label, value, options = {}] of rows) {
       const labelElement = document.createElement('div');
       labelElement.className = 'label';
       labelElement.textContent = label;
       const valueElement = document.createElement('div');
       valueElement.className = 'value';
-      valueElement.textContent = value;
+      if (Array.isArray(value)) {
+        if (!value.length) {
+          valueElement.textContent = '未指定';
+        } else {
+          value.forEach((item, index) => {
+            if (index) valueElement.append(document.createTextNode('、'));
+            const displayValue = options.format ? options.format(item) : previewDisplayValue(item);
+            const itemKey = options.keyOf ? options.keyOf(item) : item;
+            if (options.addedKeys?.has(String(itemKey))) {
+              const mark = document.createElement('mark');
+              mark.className = 'definition-diff-fragment definition-preview-added';
+              mark.textContent = displayValue;
+              valueElement.appendChild(mark);
+            } else {
+              valueElement.append(document.createTextNode(displayValue));
+            }
+          });
+        }
+      } else {
+        valueElement.textContent = previewDisplayValue(value, options.key);
+      }
       grid.append(labelElement, valueElement);
     }
     container.appendChild(grid);
@@ -701,44 +723,49 @@
       return;
     }
     const finalDefinition = preview.finalDefinition;
+    const addedCenters = preview.addedCenters || [];
+    const addedStandards = preview.addedStandardItems || [];
     const heading = document.createElement('h3');
     heading.className = 'h6 mb-2';
     heading.textContent = `执行后的保留方案：${mergeNumberLabel(finalDefinition.plan_number)} · ${finalDefinition.object_name || '未填写对象'}`;
     content.appendChild(heading);
-    appendPreviewRows(content, [
-      [ '检查对象', previewDisplayValue(finalDefinition.object_name, 'object_name') ],
-      [ '对象分类', previewDisplayValue(finalDefinition.object_category, 'object_category') ],
-      [ '检查层面', previewDisplayValue(finalDefinition.check_layer, 'check_layer') ],
-      [ '适用机构', previewDisplayValue(finalDefinition.centers, 'centers') ],
-      [ '检查方法', previewDisplayValue(splitMethods(finalDefinition.check_method), 'check_method') ],
-      [ '检查描述', previewDisplayValue(finalDefinition.description, 'description') ],
-      [ '检查步骤', previewDisplayValue(finalDefinition.steps, 'steps') ],
-      [ '执行频率', previewDisplayValue(finalDefinition.frequency, 'frequency') ],
-      [ '执行方式', previewDisplayValue(finalDefinition.access_mode, 'access_mode') ],
-      [ '检查范围', previewDisplayValue(finalDefinition.scope, 'scope') ],
-      [ '公认对象', previewDisplayValue(finalDefinition.recognized_object, 'recognized_object') ],
-      [ '重点项', previewDisplayValue(finalDefinition.priority, 'priority') ],
-      [ '关联标准项', previewDisplayValue((finalDefinition.standard_items || []).map(item => mergeStandardItemLabel(item)), 'standard_items') ],
-      [ '参考判定', previewDisplayValue(finalDefinition.reference_result, 'reference_result') ],
-      [ '参考材料', previewDisplayValue(finalDefinition.reference_materials, 'reference_materials') ],
-    ]);
-    const impact = document.createElement('div');
-    impact.className = 'mt-3 small';
-    const addedCenters = preview.addedCenters || [];
-    const addedStandards = preview.addedStandardItems || [];
-    impact.innerHTML = '<div class="fw-semibold mb-1">归并后额外并入</div>';
-    const centerLine = document.createElement('div');
-    centerLine.textContent = `适用机构：${addedCenters.length ? addedCenters.join('、') : '无新增'}`;
-    const standardLine = document.createElement('div');
-    standardLine.textContent = `标准项：${addedStandards.length ? addedStandards.map(item => mergeStandardItemLabel(item)).join('、') : '无新增'}`;
-    impact.append(centerLine, standardLine);
+    const legend = document.createElement('div');
+    legend.className = 'small text-secondary definition-preview-legend mb-2';
+    const legendMark = document.createElement('mark');
+    legendMark.className = 'definition-diff-fragment definition-preview-added';
+    legendMark.textContent = '红色';
+    legend.append(legendMark, document.createTextNode(' 表示本次归并新增；未标红内容沿用保留方案。'));
     if ((preview.conflicts || []).length) {
       const conflictLine = document.createElement('div');
-      conflictLine.className = 'text-secondary mt-2';
-      conflictLine.textContent = `以下被归并方案差异不会覆盖保留方案：${preview.conflicts.join('、')}`;
-      impact.appendChild(conflictLine);
+      conflictLine.textContent = `被归并方案在${preview.conflicts.join('、')}上的差异不会覆盖保留方案。`;
+      legend.appendChild(conflictLine);
     }
-    content.appendChild(impact);
+    content.appendChild(legend);
+    appendPreviewRows(content, [
+      [ '检查对象', finalDefinition.object_name, { key: 'object_name' } ],
+      [ '对象分类', finalDefinition.object_category, { key: 'object_category' } ],
+      [ '检查层面', finalDefinition.check_layer, { key: 'check_layer' } ],
+      [ '适用机构', finalDefinition.centers, {
+        addedKeys: new Set(addedCenters.map(String)),
+        format: item => String(item || ''),
+        keyOf: item => String(item || ''),
+      } ],
+      [ '检查方法', splitMethods(finalDefinition.check_method), { key: 'check_method' } ],
+      [ '检查描述', finalDefinition.description, { key: 'description' } ],
+      [ '检查步骤', finalDefinition.steps, { key: 'steps' } ],
+      [ '执行频率', finalDefinition.frequency, { key: 'frequency' } ],
+      [ '执行方式', finalDefinition.access_mode, { key: 'access_mode' } ],
+      [ '检查范围', finalDefinition.scope, { key: 'scope' } ],
+      [ '公认对象', finalDefinition.recognized_object, { key: 'recognized_object' } ],
+      [ '重点项', finalDefinition.priority, { key: 'priority' } ],
+      [ '关联标准项', finalDefinition.standard_items || [], {
+        addedKeys: new Set(addedStandards.map(item => String(item.id))),
+        format: mergeStandardItemLabel,
+        keyOf: item => String(item.id || ''),
+      } ],
+      [ '参考判定', finalDefinition.reference_result, { key: 'reference_result' } ],
+      [ '参考材料', finalDefinition.reference_materials, { key: 'reference_materials' } ],
+    ]);
   }
   async function openDefinitionReviewPreview(button) {
     const select = button.closest('.definition-review-cell')?.querySelector('.definition-review-select');

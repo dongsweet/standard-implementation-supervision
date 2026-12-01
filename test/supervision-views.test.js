@@ -290,12 +290,15 @@ test('labels both plan numbers and execution counts consistently in dedupe resul
   assert.match(html, /onclick="openDefinitionReviewPreview\(this\)" disabled>预览并执行/);
   assert.match(html, /id="definitionReviewPreviewModal"/);
   assert.match(html, /执行后的保留方案：/);
-  assert.match(html, /归并后额外并入/);
+  assert.match(html, /definition-preview-added/);
+  assert.match(html, /表示本次归并新增；未标红内容沿用保留方案/);
+  assert.match(html, /被归并方案在\$\{preview\.conflicts\.join\('、'\)\}上的差异不会覆盖保留方案/);
+  assert.doesNotMatch(html, /归并后额外并入/);
+  assert.match(html, /addedKeys: new Set\(addedCenters\.map\(String\)\)/);
+  assert.match(html, /addedKeys: new Set\(addedStandards\.map\(item => String\(item\.id\)\)\)/);
   assert.match(html, /<option value="merge-a">保留 A（<%= numberLabel\(item\.plan_number\) %>），将 B 归并到 A<\/option>/);
   assert.match(html, /<option value="merge-b">保留 B（<%= numberLabel\(item\.candidate_plan_number\) %>），将 A 归并到 B<\/option>/);
   assert.match(html, /两条检查方案均保持原样，只会保存本次人工复核结论/);
-  assert.match(html, /适用机构：\$\{addedCenters\.length/);
-  assert.match(html, /标准项：\$\{addedStandards\.length/);
   assert.match(html, /确认合并/);
   assert.doesNotMatch(html, /<th style="width:25rem">人工复核<\/th>/);
   assert.match(html, /A · <%= numberLabel\(item\.plan_number\) %>/);
