@@ -168,7 +168,10 @@ test('previews the exact merge result without writing data', { skip: !Service },
   assert.deepEqual(preview.finalDefinition.centers, [ '云中心', '总部' ]);
   assert.deepEqual(preview.addedCenters, [ '总部' ]);
   assert.deepEqual(preview.addedStandardItems.map(item => item.id), [ 'item-2' ]);
-  assert.deepEqual(preview.conflicts, [ '执行频率', '执行方式', '重点项', '是否公认对象' ]);
+  assert.deepEqual(preview.conflicts, [
+    '检查方法', '检查项描述', '检查步骤', '检查频率',
+    '执行方式', '是否公认对象', '重点项',
+  ]);
   assert.doesNotMatch(databaseQuery, /INSERT|UPDATE|DELETE/);
 });
 
@@ -198,7 +201,7 @@ test('saves the edited template fields before merging the other plan', { skip: !
       statements.push({ statement, values });
       if ([ 'BEGIN', 'COMMIT', 'ROLLBACK' ].includes(statement)) return { rows: [], rowCount: 0 };
       if (statement.startsWith('INSERT INTO supervision_definition_reviews')) return { rows: [ { id: 'review-1' } ], rowCount: 1 };
-      if (statement.startsWith('SELECT id, frequency, steps')) {
+      if (statement.startsWith('SELECT id, plan_number, frequency, steps')) {
         return {
           rows: [
             { id: 'left-id', status: 'active' },
