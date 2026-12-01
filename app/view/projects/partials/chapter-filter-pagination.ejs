@@ -1,9 +1,15 @@
 <%
 const chapterControlMode = typeof controlMode === 'undefined' ? 'answer' : controlMode;
+const controlIdPrefix = typeof controlIdPrefix === 'string' && controlIdPrefix ? controlIdPrefix : chapterControlMode;
+const chapterControlIdPrefix = controlIdPrefix;
 const chapterControlAction = String(controlAction || '');
+const chapterControlResetUrl = String(typeof resetUrl === 'string' ? resetUrl : chapterControlAction);
 const chapterControlFilters = filters || {};
 const chapterControlPagination = pagination || {};
 const chapterControlOptions = Array.isArray(chapterOptions) ? chapterOptions : [];
+const chapterControlHiddenFields = controlHiddenFields && typeof controlHiddenFields === 'object'
+  ? controlHiddenFields
+  : {};
 const chapterControlPageUrl = typeof pageUrl === 'function' ? pageUrl : () => '#';
 const MAX_VISIBLE_PAGES = 7;
 const visiblePages = [];
@@ -22,19 +28,20 @@ const answerStatuses = [ ['', '全部标准项'], ['unassessed', '待应答'], [
 <div class="card-body">
 <div class="chapter-filter-panel">
   <form method="get" action="<%= chapterControlAction %>" class="filter-form <%= chapterControlMode %>-filter-form">
-    <div class="filter-field filter-search"><label class="form-label" for="<%= chapterControlMode %>Search">搜索条款</label><input class="form-control form-control-sm" id="<%= chapterControlMode %>Search" name="search" value="<%= chapterControlFilters.search || '' %>" placeholder="编号、标题、正文或说明"></div>
-    <div class="filter-field"><label class="form-label" for="<%= chapterControlMode %>Chapter">按章筛选</label><select class="form-select form-select-sm" id="<%= chapterControlMode %>Chapter" name="chapterCode"><option value="">全部章节</option><% chapterControlOptions.forEach(chapter => { %><option value="<%= chapter.code %>" <%= chapterControlFilters.chapterCode === String(chapter.code) ? 'selected' : '' %>><%= chapter.code %> · <%= chapter.name %></option><% }) %></select></div>
-    <div class="filter-field"><label class="form-label" for="<%= chapterControlMode %>Status">应答状态</label><select class="form-select form-select-sm" id="<%= chapterControlMode %>Status" name="status"><% answerStatuses.forEach(option => { %><option value="<%= option[0] %>" <%= chapterControlFilters.status === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %></select></div>
-    <% if (chapterControlMode === 'answer') { %><div class="filter-field"><label class="form-label" for="<%= chapterControlMode %>Applicability">适用性</label><select class="form-select form-select-sm" id="answerApplicability" name="applicability"><option value="">全部</option><option value="applicable" <%= chapterControlFilters.applicability === 'applicable' ? 'selected' : '' %>>适用</option><option value="not_applicable" <%= chapterControlFilters.applicability === 'not_applicable' ? 'selected' : '' %>>不适用</option><option value="unspecified" <%= chapterControlFilters.applicability === 'unspecified' ? 'selected' : '' %>>未标记</option></select></div><% } %>
-    <div class="filter-field"><label class="form-label" for="<%= chapterControlMode %>PageSize">每页章节</label><select class="form-select form-select-sm" id="<%= chapterControlMode %>PageSize" name="chapterPageSize"><% chapterPageSizes.forEach(option => { %><option value="<%= option[0] %>" <%= chapterControlPagination.pageSize === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %></select></div>
-    <div class="filter-field"><label class="form-label" for="<%= chapterControlMode %>HeadingDepth">标题分组</label><select class="form-select form-select-sm" id="<%= chapterControlMode %>HeadingDepth"><option value="0">不分组</option><option value="3">到第2级标题</option><option value="4" selected>到第3级标题</option><option value="5">到第4级标题</option><option value="6">到第5级标题</option></select></div>
-    <div class="filter-actions"><button class="btn btn-sm btn-primary" type="submit">查找</button><a class="btn btn-sm btn-outline-secondary" href="<%= chapterControlAction %>">重置</a></div>
+    <% Object.entries(chapterControlHiddenFields).forEach(([name, value]) => { %><input type="hidden" name="<%= name %>" value="<%= value %>"><% }) %>
+    <div class="filter-field filter-search"><label class="form-label" for="<%= chapterControlIdPrefix %>Search">搜索条款</label><input class="form-control form-control-sm" id="<%= chapterControlIdPrefix %>Search" name="search" value="<%= chapterControlFilters.search || '' %>" placeholder="编号、标题、正文或说明"></div>
+    <div class="filter-field"><label class="form-label" for="<%= chapterControlIdPrefix %>Chapter">按章筛选</label><select class="form-select form-select-sm" id="<%= chapterControlIdPrefix %>Chapter" name="chapterCode"><option value="">全部章节</option><% chapterControlOptions.forEach(chapter => { %><option value="<%= chapter.code %>" <%= chapterControlFilters.chapterCode === String(chapter.code) ? 'selected' : '' %>><%= chapter.code %> · <%= chapter.name %></option><% }) %></select></div>
+    <div class="filter-field"><label class="form-label" for="<%= chapterControlIdPrefix %>Status">应答状态</label><select class="form-select form-select-sm" id="<%= chapterControlIdPrefix %>Status" name="status"><% answerStatuses.forEach(option => { %><option value="<%= option[0] %>" <%= chapterControlFilters.status === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %></select></div>
+    <% if (chapterControlMode === 'answer' || chapterControlMode === 'branch') { %><div class="filter-field"><label class="form-label" for="<%= chapterControlIdPrefix %>Applicability">适用性</label><select class="form-select form-select-sm" id="<%= chapterControlMode === 'answer' ? 'answerApplicability' : chapterControlIdPrefix + 'Applicability' %>" name="applicability"><option value="">全部</option><option value="applicable" <%= chapterControlFilters.applicability === 'applicable' ? 'selected' : '' %>>适用</option><option value="not_applicable" <%= chapterControlFilters.applicability === 'not_applicable' ? 'selected' : '' %>>不适用</option><option value="unspecified" <%= chapterControlFilters.applicability === 'unspecified' ? 'selected' : '' %>>未标记</option></select></div><% } %>
+    <div class="filter-field"><label class="form-label" for="<%= chapterControlIdPrefix %>PageSize">每页章节</label><select class="form-select form-select-sm" id="<%= chapterControlIdPrefix %>PageSize" name="chapterPageSize"><% chapterPageSizes.forEach(option => { %><option value="<%= option[0] %>" <%= chapterControlPagination.pageSize === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %></select></div>
+    <div class="filter-field"><label class="form-label" for="<%= chapterControlIdPrefix %>HeadingDepth">标题分组</label><select class="form-select form-select-sm" id="<%= chapterControlIdPrefix %>HeadingDepth"><option value="0">不分组</option><option value="3">到第2级标题</option><option value="4" selected>到第3级标题</option><option value="5">到第4级标题</option><option value="6">到第5级标题</option></select></div>
+    <div class="filter-actions"><button class="btn btn-sm btn-primary" type="submit">查找</button><a class="btn btn-sm btn-outline-secondary" href="<%= chapterControlResetUrl %>">重置</a></div>
   </form>
 </div>
 </div>
 <div class="card-footer py-2">
   <div class="chapter-pagination-bar">
-    <div class="d-flex gap-1"><button class="btn btn-sm btn-outline-secondary" id="<%= chapterControlMode %>CollapseGroups" type="button">全部收起</button><button class="btn btn-sm btn-outline-secondary" id="<%= chapterControlMode %>ExpandGroups" type="button">全部展开</button></div>
+    <div class="d-flex gap-1"><button class="btn btn-sm btn-outline-secondary" id="<%= controlIdPrefix %>CollapseGroups" type="button">全部收起</button><button class="btn btn-sm btn-outline-secondary" id="<%= controlIdPrefix %>ExpandGroups" type="button">全部展开</button></div>
     <span class="small text-secondary pagination-summary">第 <%= chapterControlPagination.firstChapter || 0 %>–<%= chapterControlPagination.lastChapter || 0 %> 章，共 <%= chapterControlPagination.totalChapters || 0 %> 章、<%= chapterControlPagination.totalItems || 0 %> 项</span>
     <nav aria-label="章节分页"><ul class="pagination pagination-sm"><li class="page-item <%= chapterControlPagination.page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= chapterControlPagination.page <= 1 ? '#' : chapterControlPageUrl(chapterControlPagination.page - 1) %>">上一页</a></li><% visiblePages.forEach(page => { %><li class="page-item <%= page === chapterControlPagination.page ? 'active' : '' %>"><a class="page-link" href="<%= chapterControlPageUrl(page) %>"><%= page %></a></li><% }) %><li class="page-item <%= chapterControlPagination.page >= chapterControlPagination.pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= chapterControlPagination.page >= chapterControlPagination.pageCount ? '#' : chapterControlPageUrl(chapterControlPagination.page + 1) %>">下一页</a></li></ul></nav>
   </div>

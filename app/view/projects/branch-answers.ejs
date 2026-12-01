@@ -1,0 +1,121 @@
+<%
+const data = answerData || {
+  project: selectedVersion,
+  chapters: [],
+  chapterOptions: [],
+  items: [],
+  filters: { search: '', chapterCode: '', status: '', applicability: '' },
+  pagination: { page: 1, pageSize: '1', pageCount: 1, firstChapter: 0, lastChapter: 0, totalChapters: 0, totalItems: 0 },
+  summary: { total_count: 0, answered_count: 0, satisfied_count: 0, partially_satisfied_count: 0, not_satisfied_count: 0 },
+};
+const buildUrl = overrides => {
+  const values = {
+    branchId: branch?.id || '',
+    standardVersionId: selectedVersion?.standard_version_id || '',
+    search: data.filters.search,
+    chapterCode: data.filters.chapterCode,
+    status: data.filters.status,
+    applicability: data.filters.applicability,
+    chapterPage: data.pagination.page,
+    chapterPageSize: data.pagination.pageSize,
+    ...overrides,
+  };
+  const params = Object.entries(values)
+    .filter(([, value]) => value !== '' && value !== null && value !== undefined)
+    .map(([key, value]) => encodeURIComponent(key) + '=' + encodeURIComponent(value))
+    .join('&');
+  return '/branch-answers' + (params ? '?' + params : '');
+};
+const chapterPageUrl = page => buildUrl({ chapterPage: page });
+const requiredCount = Number(data.summary.total_count || 0);
+const answeredCount = Number(data.summary.answered_count || 0);
+const completeness = requiredCount ? Math.round(answeredCount * 100 / requiredCount) : 0;
+const canEditItemAnswer = item => item.answer_editable === true;
+%>
+<style>
+  .branch-answer-page, .branch-answer-page > .card, .branch-answer-table-wrap { min-width:0; max-width:100%; }
+  .branch-answer-table-wrap { overflow-x:auto; overscroll-behavior-inline:contain; }
+  .branch-answer-table { width:100%; min-width:64rem; table-layout:fixed; font-size:.82rem; }
+  .branch-answer-table th, .branch-answer-table td { padding:.6rem .5rem; vertical-align:top; }
+  .branch-answer-col-item { width:17%; }.branch-answer-col-content { width:23%; }.branch-answer-col-measure { width:25%; }.branch-answer-col-evidence { width:15%; }.branch-answer-col-mark { width:7%; }.branch-answer-col-action { width:6%; }
+  .branch-answer-copy { line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .branch-answer-item-number { display:block; font-family:var(--bs-font-monospace); line-height:1.35; overflow-wrap:anywhere; }
+  .branch-answer-item-code { display:block; margin-top:.2rem; color:var(--bs-secondary-color); }
+  .branch-answer-item-title { margin-top:.35rem; font-weight:600; }
+  @media (max-width:991.98px) { .branch-answer-table { min-width:58rem; } }
+</style>
+
+<div class="branch-answer-page">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="h4 mb-1">分支机构安全措施</h2>
+      <div class="text-secondary">当前项目：<strong><%= currentProject.name %></strong>　按分支机构维护安全措施运行情况、实际证据和符合性标记。</div>
+    </div>
+    <div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="/chapter-answers">章节应答</a><a class="btn btn-sm btn-outline-secondary" href="/project-overview">返回项目总览</a></div>
+  </div>
+
+  <% if (!branches.length) { %>
+    <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2"><span>当前项目尚未纳入分支机构，请先在项目管理中配置。</span><% if (typeof canEditAllAnswers !== 'undefined' && canEditAllAnswers) { %><a class="btn btn-sm btn-warning ms-auto" href="/projects/<%= currentProject.id %>/manage">前往配置</a><% } %></div>
+  <% } else if (!versions.length) { %>
+    <div class="alert alert-warning">当前项目尚未纳入规范版本。</div>
+  <% } else { %>
+    <div class="card mb-3"><div class="card-body">
+      <form method="get" action="/branch-answers" class="row g-2 align-items-end">
+        <div class="col-md-5 col-xl-4"><label class="form-label small mb-1" for="branchAnswerBranch">分支机构</label><select class="form-select form-select-sm" id="branchAnswerBranch" name="branchId"><% branches.forEach(option => { %><option value="<%= option.id %>" <%= branch && branch.id === option.id ? 'selected' : '' %>><%= option.name %>（<%= option.code %>）<%= option.center_type_label && option.center_type_label !== '-' ? ' · ' + option.center_type_label : '' %></option><% }) %></select></div>
+        <div class="col-md-5 col-xl-4"><label class="form-label small mb-1" for="branchAnswerStandardVersion">规范版本</label><select class="form-select form-select-sm" id="branchAnswerStandardVersion" name="standardVersionId"><% versions.forEach(option => { %><option value="<%= option.standard_version_id %>" <%= selectedVersion && selectedVersion.standard_version_id === option.standard_version_id ? 'selected' : '' %>><%= option.standard_code %> · <%= option.standard_name %> · <%= option.version %></option><% }) %></select></div>
+        <div class="col-md-2"><button class="btn btn-sm btn-primary" type="submit">切换</button></div>
+      </form>
+    </div></div>
+
+    <% if (branch && selectedVersion) { %>
+      <div class="row row-cols-2 row-cols-lg-5 g-2 mb-3">
+        <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">分支机构</div><strong><%= branch.name %></strong></div></div></div>
+        <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">需要填写</div><strong><%= requiredCount %></strong></div></div></div>
+        <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">已填写</div><strong><%= answeredCount %></strong></div></div></div>
+        <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">完整率</div><strong><%= completeness %>%</strong></div></div></div>
+        <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">符合性分布</div><div><span class="text-success">符合 <%= data.summary.satisfied_count || 0 %></span>　<span class="text-warning">部分 <%= data.summary.partially_satisfied_count || 0 %></span>　<span class="text-danger">不符合 <%= data.summary.not_satisfied_count || 0 %></span></div></div></div></div>
+      </div>
+
+      <%- await include('./partials/chapter-filter-pagination', {
+        controlMode: 'branch',
+        controlAction: '/branch-answers',
+        resetUrl: `/branch-answers?branchId=${encodeURIComponent(branch.id)}&standardVersionId=${encodeURIComponent(selectedVersion.standard_version_id)}`,
+        controlHiddenFields: { branchId: branch.id, standardVersionId: selectedVersion.standard_version_id },
+        controlIdPrefix: 'branchAnswer',
+        pageUrl: chapterPageUrl,
+        filters: data.filters,
+        pagination: data.pagination,
+        chapterOptions: data.chapterOptions,
+      }) %>
+
+      <% if (!data.chapters.length) { %><div class="card"><div class="card-body text-center text-secondary py-5">没有符合条件的安全措施标准项。</div></div><% } %>
+      <% data.chapters.forEach(chapter => { const chapterItems = data.items.filter(item => item.chapter_code_snapshot === chapter.code); %>
+        <div class="card mb-3">
+          <div class="card-header d-flex align-items-center"><h3 class="card-title h6 mb-0"><%= chapter.code %> · <%= chapter.name %></h3><span class="badge text-bg-light ms-2"><%= chapter.item_count %> 项</span></div>
+          <div class="table-responsive branch-answer-table-wrap"><table class="table table-sm table-striped align-middle mb-0 branch-answer-table">
+            <colgroup><col class="branch-answer-col-item"><col class="branch-answer-col-content"><col class="branch-answer-col-measure"><col class="branch-answer-col-evidence"><col class="branch-answer-col-mark"><col class="branch-answer-col-mark"><col class="branch-answer-col-action"></colgroup>
+            <thead><tr><th>标准项 / 编号</th><th>条款说明与标准内容</th><th>安全措施运行情况描述</th><th>实际证据</th><th>适用性</th><th>符合性</th><th>操作</th></tr></thead>
+            <tbody>
+              <% chapterItems.forEach(item => { const headingPath = Array.isArray(item.heading_path_snapshot) ? item.heading_path_snapshot : []; %>
+                <tr class="answer-item-row branch-answer-item-row" data-heading-path="<%= JSON.stringify(headingPath) %>">
+                  <td><span class="branch-answer-item-number"><%= item.standard_number_snapshot %></span><span class="branch-answer-item-code"><strong><%= item.item_code_snapshot %></strong></span><% if (item.title) { %><div class="branch-answer-item-title"><%= item.title %></div><% } %></td>
+                  <td class="branch-answer-copy"><% if (item.explanation_snapshot) { %><div><strong>说明：</strong><%= item.explanation_snapshot %></div><% } %><% if (item.content_snapshot && item.content_snapshot !== item.explanation_snapshot) { %><div><%= item.content_snapshot %></div><% } %></td>
+                  <td class="branch-answer-copy"><%= item.compliance_description || '-' %><% if (item.answer_notes) { %><div class="small text-secondary mt-1">备注：<%= item.answer_notes %></div><% } %></td>
+                  <td class="branch-answer-copy"><%= item.actual_evidence || '-' %></td>
+                  <td><span class="badge <%= item.applicability === 'applicable' ? 'text-bg-primary' : item.applicability === 'not_applicable' ? 'text-bg-secondary' : 'text-bg-light' %>"><%= item.applicability === 'applicable' ? '适用' : item.applicability === 'not_applicable' ? '不适用' : '未标记' %></span></td>
+                  <td><span class="badge <%= item.answer_status === 'satisfied' ? 'text-bg-success' : item.answer_status === 'partially_satisfied' ? 'text-bg-warning' : item.answer_status === 'not_satisfied' ? 'text-bg-danger' : 'text-bg-secondary' %>"><%= item.answer_status === 'satisfied' ? '符合' : item.answer_status === 'partially_satisfied' ? '部分符合' : item.answer_status === 'not_satisfied' ? '不符合' : '未标记' %></span></td>
+                  <td><% if (canEditItemAnswer(item)) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerEditorModal-<%= item.standard_item_id %>">编辑</button><% } else { %><span class="small text-secondary">只读</span><% } %></td>
+                </tr>
+              <% }) %>
+              <% if (!chapterItems.length) { %><tr><td colspan="7" class="text-center text-secondary py-3">本章节暂无符合筛选的标准项。</td></tr><% } %>
+            </tbody>
+          </table></div>
+        </div>
+      <% }) %>
+
+      
+      <%- await include('./partials/answer-editor') %>
+      <%- await include('./partials/chapter-heading-groups', { controlMode: 'answer', headingDepthElementId: 'branchAnswerHeadingDepth', headingTableSelectorOverride: '.branch-answer-table', headingItemSelectorOverride: '.branch-answer-item-row', collapseButtonElementId: 'branchAnswerCollapseGroups', expandButtonElementId: 'branchAnswerExpandGroups' }) %>
+    <% } %>
+  <% } %>
+</div>

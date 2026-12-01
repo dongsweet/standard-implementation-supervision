@@ -1,0 +1,79 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { ProjectBranchAnswerRepository } = require('../app/repository/projectBranchAnswer');
+
+test('loads branch answer context and excludes answer-not-required items', async () => {
+  const queries = [];
+  const pool = {
+    async query(sql, values) {
+      const statement = sql.replace(/\s+/g, ' ').trim();
+      queries.push({ statement, values });
+      if (statement.startsWith('SELECT sv.id AS standard_version_id')) {
+        return { rowCount: 1, rows: [ {
+          standard_version_id: 'version-1', version: '2023',
+          standard_code: 'STD', standard_name: '规范', project_id: 'project-1', project_name: '项目甲',
+        } ] };
+      }
+      if (statement.startsWith('SELECT DISTINCT psi.chapter_code_snapshot')) {
+        return { rows: [ { code: '1', name: '第一章', sort_order: 1 } ] };
+      }
+      if (statement.startsWith('SELECT psi.chapter_code_snapshot AS code')) {
+        return { rows: [ { code: '1', chapter_id: 'chapter-1', name: '第一章', sort_order: 1, item_count: 1 } ] };
+      }
+      if (statement.startsWith('SELECT psi.standard_item_id')) {
+        return { rows: [ { standard_item_id: 'item-1', chapter_code_snapshot: '1' } ] };
+      }
+      if (statement.startsWith('SELECT count(*)::integer AS total_count')) {
+        return { rows: [ { total_count: 1, answered_count: 0, satisfied_count: 0, partially_satisfied_count: 0, not_satisfied_count: 0 } ] };
+      }
+      throw new Error(`Unexpected query: ${statement}`);
+    },
+  };
+  const repository = new ProjectBranchAnswerRepository(pool);
+  const result = await repository.getAnswerPage({
+    projectId: 'project-1', standardVersionId: 'version-1', branchId: 'branch-1',
+    chapterPageSize: '1',
+  });
+  assert.equal(result.items.length, 1);
+  assert.equal(result.summary.total_count, 1);
+  assert.ok(queries.filter(query => query.statement.includes('psa.cloud_center_id'))
+    .every(query => query.values[2] === 'branch-1'));
+  assert.ok(queries.some(query => query.statement.includes('psi.response_requirement_snapshot = \'required\'')));
+  assert.ok(queries.some(query => query.statement.includes('psa.cloud_center_id = $3')));
+});
+
+test('saves a branch answer in its branch-specific row', async () => {
+  let query;
+  const repository = new ProjectBranchAnswerRepository({
+    async query(sql, values) {
+      query = { sql: sql.replace(/\s+/g, ' ').trim(), values };
+      return { rows: [ { id: 'answer-1' } ] };
+    },
+  });
+  const result = await repository.saveAnswer({
+    projectId: 'project-1', branchId: 'branch-1', standardItemId: 'item-1',
+    complianceDescription: '措施描述', actualEvidence: '证据材料',
+    applicability: 'applicable', status: 'satisfied', answerNotes: '备注', ownerUserId: 'user-1',
+  });
+  assert.equal(result.id, 'answer-1');
+  assert.match(query.sql, /cloud_center_id/);
+  assert.match(query.sql, /WHERE cloud_center_id IS NOT NULL DO UPDATE/);
+  assert.deepEqual(query.values, [
+    'project-1', 'item-1', 'branch-1', '措施描述', '证据材料', 'applicable', 'satisfied', '备注', 'user-1',
+  ]);
+});
+
+test('branch answer page and route are wired independently from chapter answers', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const router = fs.readFileSync(path.join(__dirname, '../app/router.js'), 'utf8');
+  const controller = fs.readFileSync(path.join(__dirname, '../app/controller/projectBranchAnswer.js'), 'utf8');
+  const view = fs.readFileSync(path.join(__dirname, '../app/view/projects/branch-answers.ejs'), 'utf8');
+  assert.match(router, /router\.get\('\/branch-answers', controller\.projectBranchAnswer\.index\)/);
+  assert.match(router, /branch-answers\/:branchId\/standard-items\/:standardItemId/);
+  assert.match(controller, /this\.ctx\.service\.projectBranchAnswer\.saveAnswer/);
+  assert.match(view, /安全措施运行情况描述/);
+  assert.match(view, /include\('\.\/partials\/answer-editor'/);
+});

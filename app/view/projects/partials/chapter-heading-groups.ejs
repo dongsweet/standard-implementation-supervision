@@ -1,10 +1,20 @@
 <%
 const headingControlMode = typeof controlMode === 'undefined' ? 'answer' : controlMode;
-const headingTableSelector = headingControlMode === 'review' ? '.matrix-table' : '.answer-items-table';
-const headingItemSelector = headingControlMode === 'review' ? '.matrix-item-row' : '.answer-item-row';
-const headingDepthId = headingControlMode + 'HeadingDepth';
-const collapseButtonId = headingControlMode + 'CollapseGroups';
-const expandButtonId = headingControlMode + 'ExpandGroups';
+const headingTableSelector = typeof headingTableSelectorOverride === 'string' && headingTableSelectorOverride
+  ? headingTableSelectorOverride
+  : headingControlMode === 'review' ? '.matrix-table' : '.answer-items-table';
+const headingItemSelector = typeof headingItemSelectorOverride === 'string' && headingItemSelectorOverride
+  ? headingItemSelectorOverride
+  : headingControlMode === 'review' ? '.matrix-item-row' : '.answer-item-row';
+const headingDepthId = typeof headingDepthElementId === 'string' && headingDepthElementId
+  ? headingDepthElementId
+  : headingControlMode + 'HeadingDepth';
+const collapseButtonId = typeof collapseButtonElementId === 'string' && collapseButtonElementId
+  ? collapseButtonElementId
+  : headingControlMode === 'review' ? 'reviewCollapseGroups' : 'answerCollapseGroups';
+const expandButtonId = typeof expandButtonElementId === 'string' && expandButtonElementId
+  ? expandButtonElementId
+  : headingControlMode === 'review' ? 'reviewExpandGroups' : 'answerExpandGroups';
 %>
 <style>
   .chapter-heading-group-row td { padding:.35rem .75rem; background:var(--bs-tertiary-bg); }

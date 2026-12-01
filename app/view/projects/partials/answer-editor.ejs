@@ -5,6 +5,19 @@ const editorItems = Array.isArray(items)
 const editorProjectId = String(answerEditorProjectId || '');
 const editorReturnTo = String(answerEditorReturnTo || '');
 const editorCsrf = String(answerEditorCsrf || '');
+const editorTitle = typeof answerEditorTitle === 'string' ? answerEditorTitle : '编辑应答';
+const editorDescriptionLabel = typeof answerEditorDescriptionLabel === 'string'
+  ? answerEditorDescriptionLabel
+  : '制度符合性描述';
+const editorShowPriority = typeof answerEditorShowPriority === 'boolean'
+  ? answerEditorShowPriority
+  : true;
+const editorShowAssignments = typeof answerEditorShowAssignments === 'boolean'
+  ? answerEditorShowAssignments
+  : true;
+const editorAction = item => typeof answerEditorAction === 'function'
+  ? answerEditorAction(item)
+  : `/projects/${editorProjectId}/answers/${item.standard_item_id}`;
 %>
 <% if (editorItems.length) { %>
 <style>
@@ -24,12 +37,12 @@ const editorCsrf = String(answerEditorCsrf || '');
 <div class="modal fade answer-editor-modal" id="answerEditorModal-<%= item.standard_item_id %>" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
-      <form class="answer-editor-form" method="post" action="/projects/<%= editorProjectId %>/answers/<%= item.standard_item_id %>" data-answer-editor-form>
+      <form class="answer-editor-form" method="post" action="<%= editorAction(item) %>" data-answer-editor-form>
         <input type="hidden" name="_csrf" value="<%= editorCsrf %>">
         <input type="hidden" name="returnTo" value="<%= editorReturnTo %>">
         <div class="modal-header">
           <div>
-            <h2 class="modal-title fs-5">编辑应答 · <%= item.item_code_snapshot %></h2>
+            <h2 class="modal-title fs-5"><%= editorTitle %> · <%= item.item_code_snapshot %></h2>
             <div class="small text-secondary"><%= item.standard_number_snapshot || [item.chapter_code_snapshot, item.title].filter(Boolean).join(' · ') %></div>
           </div>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
@@ -57,6 +70,7 @@ const editorCsrf = String(answerEditorCsrf || '');
                 <option value="not_satisfied" <%= item.answer_status === 'not_satisfied' ? 'selected' : '' %>>不符合</option>
               </select>
             </div>
+            <% if (editorShowPriority) { %>
             <div class="col-md-4">
               <label class="answer-editor-field-label form-label" for="answerPriority-<%= item.standard_item_id %>">重点项标记</label>
               <select class="form-select form-select-sm" id="answerPriority-<%= item.standard_item_id %>" name="isKey">
@@ -64,7 +78,8 @@ const editorCsrf = String(answerEditorCsrf || '');
                 <option value="true" <%= item.is_key ? 'selected' : '' %>>重点项</option>
               </select>
             </div>
-            <% if (answerForm.hasStructuredControls) { %>
+            <% } %>
+            <% if (editorShowAssignments && answerForm.hasStructuredControls) { %>
               <div class="col-12">
                 <label class="answer-editor-field-label form-label">占位符赋值</label>
                 <div class="assignment-editor border rounded p-3 bg-body-tertiary" data-assignment-editor>
@@ -99,7 +114,7 @@ const editorCsrf = String(answerEditorCsrf || '');
               </div>
             <% } %>
             <div class="col-md-8">
-              <label class="answer-editor-field-label form-label">制度符合性描述</label>
+              <label class="answer-editor-field-label form-label"><%= editorDescriptionLabel %></label>
               <textarea class="form-control answer-editor-description" name="complianceDescription" rows="7"><%= item.compliance_description %></textarea>
             </div>
             <div class="col-md-4">

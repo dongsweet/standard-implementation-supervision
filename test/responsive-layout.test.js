@@ -126,11 +126,11 @@ test('shares chapter filters, footer pagination, and heading controls', () => {
   const headingPartial = fs.readFileSync(path.join(root, 'projects/partials/chapter-heading-groups.ejs'), 'utf8');
   const answerView = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
   const reviewView = fs.readFileSync(path.join(root, 'projects/standard-matrix.ejs'), 'utf8');
-  assert.match(partial, /id="answerApplicability" name="applicability"/);
+  assert.match(partial, /id="<%= chapterControlMode === 'answer' \? 'answerApplicability' : chapterControlIdPrefix \+ 'Applicability' %>" name="applicability"/);
   assert.match(partial, /visiblePages/);
   assert.match(partial, /chapterControlPageUrl/);
-  assert.match(partial, /<%= chapterControlMode %>CollapseGroups/);
-  assert.match(partial, /<%= chapterControlMode %>ExpandGroups/);
+  assert.match(partial, /<%= controlIdPrefix %>CollapseGroups/);
+  assert.match(partial, /<%= controlIdPrefix %>ExpandGroups/);
   assert.match(partial, /<div class="card-footer py-2">/);
   const filterBody = partial.match(/<div class="card-body">([\s\S]*?)<\/div>\s*<div class="card-footer py-2">/)?.[1] || '';
   assert.match(filterBody, /chapter-filter-panel/);
