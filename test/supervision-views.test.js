@@ -363,9 +363,7 @@ test('marks definition field differences and expands hidden differences', { skip
     csrf: 'test-token',
   });
   assert.match(html, /<span class="text-danger fw-semibold">3 项差异<\/span>/);
-  assert.match(html, /text-bg-danger">适用机构<\/span>/);
-  assert.match(html, /text-bg-danger">执行频率<\/span>/);
-  assert.match(html, /text-bg-danger">检查步骤<\/span>/);
+  assert.match(html, /<span class="text-secondary">：适用机构、检查步骤、执行频率<\/span>/);
   assert.match(html, /云中心<mark class="definition-diff-fragment">、统一运维中心<\/mark>/);
   assert.match(html, /每<mark class="definition-diff-fragment">季度<\/mark>/);
   assert.match(html, /每<mark class="definition-diff-fragment">年<\/mark>/);
