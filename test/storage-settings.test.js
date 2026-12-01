@@ -86,7 +86,10 @@ test('tests MinIO connection with an unsaved replacement secret', { skip: !Stora
     };
   };
   const originalFetch = global.fetch;
-  global.fetch = async () => new Response('', { status: 200 });
+  global.fetch = async (url, options) => new Response(
+    options.method === 'GET' ? 'ok' : '',
+    { status: 200 }
+  );
   try {
     const result = await service.testConnection({
       driver: 's3', s3SecretAccessKey: 'new-secret', s3Endpoint: 'http://127.0.0.1:9000',
