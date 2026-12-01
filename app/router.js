@@ -13,6 +13,15 @@ module.exports = app => {
   router.post('/joint-reviews/semantic-scan', controller.jointReview.semanticScan);
   router.post('/api/joint-reviews/:reviewId/ai', controller.jointReview.aiReview);
   router.post('/api/joint-reviews/:reviewId/human', controller.jointReview.saveHumanDecision);
+  router.get('/evidence', controller.evidence.index);
+  router.get('/evidence/inbox', controller.evidence.inbox);
+  router.post('/evidence', controller.evidence.upload);
+  router.get('/evidence/:evidenceId/download', controller.evidence.download);
+  router.post('/evidence/:evidenceId/review', controller.evidence.review);
+  router.post('/evidence/:evidenceId/metadata', controller.evidence.updateMetadata);
+  router.get('/api/evidence/options', controller.evidence.options);
+  router.post('/api/answers/:answerId/evidence/link', controller.evidence.linkAnswer);
+  router.post('/api/answers/:answerId/evidence/:evidenceId/unlink', controller.evidence.unlinkAnswer);
   router.get('/dedupe', controller.dedupe.index);
   router.get('/dedupe/history', controller.dedupe.history);
   router.get('/cloud-centers', controller.cloudCenter.index);

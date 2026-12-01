@@ -12,7 +12,10 @@ module.exports = appInfo => {
     fileSize: '50mb',
     fields: 20,
     fieldSize: '1mb',
-    fileExtensions: [ '.xlsx', '.tsv', '.csv', '.txt', '.pdf' ],
+    fileExtensions: [
+      '.xlsx', '.tsv', '.csv', '.txt', '.pdf',
+      '.png', '.jpg', '.jpeg', '.webp', '.docx', '.pptx',
+    ],
   };
   // Egg checks CSRF before multipart parsing, so file uploads use the same-origin
   // referer check while regular forms continue to use the token.
@@ -50,6 +53,9 @@ module.exports = appInfo => {
     s3Region: process.env.S3_REGION || 'us-east-1',
     s3AccessKeyId: process.env.S3_ACCESS_KEY_ID || '',
     s3SecretAccessKey: process.env.S3_SECRET_ACCESS_KEY || '',
+  };
+  config.evidence = {
+    maxMb: Number(process.env.EVIDENCE_MAX_MB || 50),
   };
   return config;
 };

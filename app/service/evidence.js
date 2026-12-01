@@ -1,0 +1,232 @@
+'use strict';
+
+const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
+const Service = require('egg').Service;
+const EvidenceRepository = require('../repository/evidence');
+const { createStorageProvider } = require('../lib/storage');
+const { validateEvidenceFile } = require('../lib/evidenceFile');
+const {
+  canReadProject,
+  canWriteProject,
+  hasRole,
+} = require('../lib/authorization');
+
+const FILE_STATUSES = new Set([ 'pending_review', 'active', 'rejected' ]);
+const CONFIDENTIALITY = new Set([ 'public', 'internal', 'confidential' ]);
+
+class EvidenceService extends Service {
+  get repository() {
+    return new EvidenceRepository(this.ctx.app.db);
+  }
+
+  get storage() {
+    if (!this.storageProvider) this.storageProvider = createStorageProvider(this.config.storage);
+    return this.storageProvider;
+  }
+
+  canRead(projectId) {
+    return canReadProject(this.ctx.state.roles || [], projectId);
+  }
+
+  canContribute(projectId) {
+    return canWriteProject(this.ctx.state.roles || [], projectId)
+      || hasRole(this.ctx.state.roles || [], 'operator', projectId);
+  }
+
+  canReview(projectId) {
+    return canWriteProject(this.ctx.state.roles || [], projectId);
+  }
+
+  requireRead(projectId) {
+    if (!this.canRead(projectId)) this.ctx.throw(403, '无权查看此项目证据');
+  }
+
+  requireContribute(projectId) {
+    if (!this.canContribute(projectId)) this.ctx.throw(403, '无权提交或关联项目证据');
+  }
+
+  requireReview(projectId) {
+    if (!this.canReview(projectId)) this.ctx.throw(403, '仅项目管理员或全局管理员可审核证据');
+  }
+
+  async list(projectId, query = {}) {
+    this.requireRead(projectId);
+    return this.repository.list({
+      projectId,
+      search: String(query.search || '').trim().slice(0, 200),
+      status: String(query.status || '').trim(),
+      category: String(query.category || '').trim().slice(0, 200),
+      page: Number.parseInt(query.page, 10) || 1,
+      pageSize: Math.min(Math.max(Number.parseInt(query.pageSize, 10) || 20, 1), 100),
+    });
+  }
+
+  async categories(projectId) {
+    this.requireRead(projectId);
+    return this.repository.listCategories(projectId);
+  }
+
+  async options(projectId, search = '') {
+    this.requireRead(projectId);
+    return this.repository.listOptions(projectId, String(search || '').trim().slice(0, 200));
+  }
+
+  async upload(projectId, file, payload, actorId) {
+    this.requireContribute(projectId);
+    if (!file?.filepath) this.ctx.throw(400, '请选择要上传的证据文件');
+    const buffer = await fs.readFile(file.filepath);
+    let fileInfo;
+    try {
+      fileInfo = validateEvidenceFile({
+        buffer,
+        filename: file.filename,
+        maxBytes: Number(this.config.evidence.maxMb || 50) * 1024 * 1024,
+      });
+    } catch (error) {
+      this.ctx.throw(400, error.message);
+    }
+    const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+    const storageKey = `evidence-blobs/sha256/${sha256.slice(0, 2)}/${sha256}`;
+    let blob = await this.repository.findBlobBySha(sha256);
+    if (!blob) {
+      await this.storage.put(storageKey, buffer);
+      blob = {
+        sha256,
+        size_bytes: fileInfo.sizeBytes,
+        mime_type: fileInfo.mimeType,
+        storage_driver: this.storage.driver,
+        storage_bucket: null,
+        storage_key: storageKey,
+      };
+    }
+    const metadata = this.normalizeMetadata(payload, fileInfo.originalFilename);
+    if (!await this.repository.cloudCenterBelongsToProject(projectId, metadata.cloudCenterId)) {
+      this.ctx.throw(400, '分支机构不属于当前项目');
+    }
+    try {
+      return await this.repository.createFileEvidence({
+        projectId,
+        ...metadata,
+        actorId,
+        file: fileInfo,
+        blob: {
+          sha256: blob.sha256,
+          sizeBytes: Number(blob.size_bytes),
+          mimeType: blob.mime_type,
+          storageDriver: blob.storage_driver,
+          storageBucket: blob.storage_bucket,
+          storageKey: blob.storage_key,
+        },
+      });
+    } catch (error) {
+      if (error.code === '23505') this.ctx.throw(409, '证据版本号冲突，请重新提交');
+      throw error;
+    }
+  }
+
+  normalizeMetadata(payload, fallbackName) {
+    const value = input => String(input || '').trim();
+    const name = value(payload.name) || fallbackName;
+    const category = value(payload.category) || null;
+    const topic = value(payload.topic) || null;
+    const description = value(payload.description) || null;
+    const code = value(payload.code) || null;
+    const confidentiality = value(payload.confidentiality) || 'internal';
+    const effectiveFrom = value(payload.effectiveFrom) || null;
+    const effectiveTo = value(payload.effectiveTo) || null;
+    if (name.length > 500) this.ctx.throw(400, '证据名称不能超过500个字符');
+    if (code && code.length > 100) this.ctx.throw(400, '证据编号不能超过100个字符');
+    if (category && category.length > 200) this.ctx.throw(400, '证据分类不能超过200个字符');
+    if (topic && topic.length > 500) this.ctx.throw(400, '证据主题不能超过500个字符');
+    if (description && description.length > 2000) this.ctx.throw(400, '证据说明不能超过2000个字符');
+    if (!CONFIDENTIALITY.has(confidentiality)) this.ctx.throw(400, '无效的证据敏感级别');
+    if (effectiveFrom && !/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom)) this.ctx.throw(400, '证据生效日期格式无效');
+    if (effectiveTo && !/^\d{4}-\d{2}-\d{2}$/.test(effectiveTo)) this.ctx.throw(400, '证据失效日期格式无效');
+    if (effectiveFrom && effectiveTo && effectiveTo < effectiveFrom) this.ctx.throw(400, '证据失效日期不能早于生效日期');
+    return {
+      name,
+      code,
+      category,
+      topic,
+      description,
+      confidentiality,
+      effectiveFrom,
+      effectiveTo,
+      cloudCenterId: value(payload.cloudCenterId) || null,
+    };
+  }
+
+  async review(projectId, evidenceId, status, actorId) {
+    this.requireReview(projectId);
+    if (!FILE_STATUSES.has(status) || !['active', 'rejected'].includes(status)) this.ctx.throw(400, '无效的审核结论');
+    try {
+      return await this.repository.review({ projectId, evidenceId, status, actorId });
+    } catch (error) {
+      if (error.code === 'EVIDENCE_NOT_FOUND') this.ctx.throw(404, error.message);
+      throw error;
+    }
+  }
+
+  async updateMetadata(projectId, evidenceId, payload, actorId) {
+    this.requireReview(projectId);
+    const metadata = this.normalizeMetadata(payload, '占位名称');
+    if (!await this.repository.cloudCenterBelongsToProject(projectId, metadata.cloudCenterId)) {
+      this.ctx.throw(400, '分支机构不属于当前项目');
+    }
+    const result = await this.repository.updateMetadata({
+      projectId,
+      evidenceId,
+      ...metadata,
+      actorId,
+    });
+    if (!result) this.ctx.throw(404, '证据不存在');
+    return result;
+  }
+
+  async linkAnswer(projectId, answerId, evidenceId, actorId) {
+    this.requireContribute(projectId);
+    const answer = await this.repository.findAnswerContext(answerId, projectId);
+    if (!answer) this.ctx.throw(404, '应答记录不存在或不属于当前项目');
+    if (!canWriteProject(this.ctx.state.roles || [], projectId)) {
+      const allowed = await this.ctx.service.project.canUserEditStandardItem(
+        projectId,
+        answer.standard_item_id,
+        actorId
+      );
+      if (!allowed) this.ctx.throw(403, '仅项目管理员或该标准项所属章节负责人可关联证据');
+    }
+    try {
+      return await this.repository.linkAnswer({ answerId, projectId, evidenceId, actorId });
+    } catch (error) {
+      if (error.code === 'ANSWER_NOT_FOUND') this.ctx.throw(404, error.message);
+      if (error.code === 'EVIDENCE_NOT_AVAILABLE') this.ctx.throw(409, error.message);
+      throw error;
+    }
+  }
+
+  async unlinkAnswer(projectId, answerId, evidenceId, actorId) {
+    this.requireContribute(projectId);
+    const answer = await this.repository.findAnswerContext(answerId, projectId);
+    if (!answer) this.ctx.throw(404, '应答记录不存在或不属于当前项目');
+    if (!canWriteProject(this.ctx.state.roles || [], projectId)) {
+      const allowed = await this.ctx.service.project.canUserEditStandardItem(
+        projectId,
+        answer.standard_item_id,
+        actorId
+      );
+      if (!allowed) this.ctx.throw(403, '仅项目管理员或该标准项所属章节负责人可解除证据');
+    }
+    return this.repository.unlinkAnswer({ answerId, projectId, evidenceId, actorId });
+  }
+
+  async download(projectId, evidenceId, versionId = null) {
+    this.requireRead(projectId);
+    const evidence = await this.repository.findDownload({ projectId, evidenceId, versionId });
+    if (!evidence) this.ctx.throw(404, '证据文件不存在');
+    const data = await this.storage.get(evidence.storage_key);
+    return { evidence, data };
+  }
+}
+
+module.exports = EvidenceService;

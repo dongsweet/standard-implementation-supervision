@@ -1,0 +1,173 @@
+'use strict';
+
+const Controller = require('egg').Controller;
+const { appendNotice } = require('../lib/redirectNotice');
+
+function safeReturnTo(value, fallback = '/evidence') {
+  const target = String(value || '');
+  return target.startsWith('/evidence') && !target.startsWith('//') ? target : fallback;
+}
+
+class EvidenceController extends Controller {
+  async index() {
+    const project = this.ctx.state.currentProject;
+    if (!project) {
+      await this.ctx.render('projects/overview-empty', { title: '证据材料', csrf: this.ctx.csrf });
+      return;
+    }
+    const result = await this.ctx.service.evidence.list(project.id, this.ctx.query);
+    await this.ctx.render('evidence/index', {
+      title: `证据材料 · ${project.name}`,
+      project,
+      ...result,
+      filters: {
+        search: String(this.ctx.query.search || ''),
+        status: String(this.ctx.query.status || ''),
+        category: String(this.ctx.query.category || ''),
+      },
+      categories: await this.ctx.service.evidence.categories(project.id),
+      canContribute: this.ctx.service.evidence.canContribute(project.id),
+      canReview: this.ctx.service.evidence.canReview(project.id),
+      inboxMode: false,
+      csrf: this.ctx.csrf,
+    });
+  }
+
+  async inbox() {
+    const project = this.ctx.state.currentProject;
+    if (!project) {
+      await this.ctx.render('projects/overview-empty', { title: '证据待审核', csrf: this.ctx.csrf });
+      return;
+    }
+    const result = await this.ctx.service.evidence.list(project.id, {
+      ...this.ctx.query,
+      status: 'pending_review',
+    });
+    await this.ctx.render('evidence/index', {
+      title: `证据待审核 · ${project.name}`,
+      project,
+      ...result,
+      filters: {
+        search: String(this.ctx.query.search || ''),
+        status: 'pending_review',
+        category: String(this.ctx.query.category || ''),
+      },
+      categories: await this.ctx.service.evidence.categories(project.id),
+      canContribute: this.ctx.service.evidence.canContribute(project.id),
+      canReview: this.ctx.service.evidence.canReview(project.id),
+      inboxMode: true,
+      csrf: this.ctx.csrf,
+    });
+  }
+
+  async upload() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    try {
+      const file = (this.ctx.request.files || []).find(item => item.fieldname === 'file');
+      await this.ctx.service.evidence.upload(
+        project.id,
+        file,
+        this.ctx.request.body || {},
+        this.ctx.session.userId
+      );
+      this.ctx.redirect(appendNotice('/evidence', '证据已上传，等待审核'));
+    } catch (error) {
+      if (error.status === 400 || error.status === 409) {
+        this.ctx.redirect(appendNotice('/evidence', '证据上传失败：' + error.message, { kind: 'modal' }));
+        return;
+      }
+      throw error;
+    } finally {
+      await this.ctx.cleanupRequestFiles();
+    }
+  }
+
+  async review() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const status = String((this.ctx.request.body || {}).status || '');
+    await this.ctx.service.evidence.review(
+      project.id,
+      this.ctx.params.evidenceId,
+      status,
+      this.ctx.session.userId
+    );
+    const target = safeReturnTo(this.ctx.request.body?.returnTo, status === 'active' ? '/evidence/inbox' : '/evidence/inbox');
+    this.ctx.redirect(appendNotice(target, status === 'active' ? '证据审核通过' : '证据已驳回'));
+  }
+
+  async updateMetadata() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    await this.ctx.service.evidence.updateMetadata(
+      project.id,
+      this.ctx.params.evidenceId,
+      this.ctx.request.body || {},
+      this.ctx.session.userId
+    );
+    this.ctx.redirect(appendNotice(safeReturnTo(this.ctx.request.body?.returnTo), '证据信息已更新'));
+  }
+
+  async download() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const { evidence, data } = await this.ctx.service.evidence.download(
+      project.id,
+      this.ctx.params.evidenceId,
+      this.ctx.query.versionId || null
+    );
+    const filename = String(evidence.original_filename || 'evidence');
+    const asciiFilename = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+    this.ctx.set('Content-Type', evidence.mime_type || 'application/octet-stream');
+    this.ctx.set('Content-Length', String(data.length));
+    this.ctx.set('X-Content-Type-Options', 'nosniff');
+    this.ctx.set('Content-Disposition', `attachment; filename="${asciiFilename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+    this.ctx.body = data;
+  }
+
+  async options() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    this.ctx.body = {
+      data: await this.ctx.service.evidence.options(project.id, this.ctx.query.search || ''),
+    };
+  }
+
+  async linkAnswer() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const answerId = this.ctx.params.answerId;
+    const evidenceId = String(this.ctx.request.body?.evidenceId || '');
+    if (!evidenceId) this.ctx.throw(400, '请选择证据');
+    await this.ctx.service.evidence.linkAnswer(
+      project.id,
+      answerId,
+      evidenceId,
+      this.ctx.session.userId
+    );
+    const returnTo = String(this.ctx.request.body?.returnTo || '');
+    const target = returnTo.startsWith('/chapter-answers') && !returnTo.startsWith('//')
+      ? returnTo
+      : '/chapter-answers';
+    this.ctx.redirect(appendNotice(target, '证据已关联到应答'));
+  }
+
+  async unlinkAnswer() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    await this.ctx.service.evidence.unlinkAnswer(
+      project.id,
+      this.ctx.params.answerId,
+      this.ctx.params.evidenceId,
+      this.ctx.session.userId
+    );
+    const returnTo = String(this.ctx.request.body?.returnTo || '');
+    const target = returnTo.startsWith('/chapter-answers') && !returnTo.startsWith('//')
+      ? returnTo
+      : '/chapter-answers';
+    this.ctx.redirect(appendNotice(target, '证据关联已解除'));
+  }
+}
+
+module.exports = EvidenceController;

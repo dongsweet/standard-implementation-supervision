@@ -1,0 +1,97 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const EvidenceRepository = require('../app/repository/evidence');
+
+test('lists evidence only within the selected project with current version metadata', async () => {
+  const calls = [];
+  const repository = new EvidenceRepository({
+    async query(sql, values = []) {
+      const statement = sql.replace(/\s+/g, ' ').trim();
+      calls.push({ statement, values });
+      if (statement.startsWith('SELECT count(*)')) return { rows: [ { total: 1 } ], rowCount: 1 };
+      return { rows: [ {
+        id: 'evidence-1', evidence_kind: 'file', status: 'active',
+        current_version_id: 'version-1', original_filename: 'proof.pdf',
+      } ], rowCount: 1 };
+    },
+  });
+  const result = await repository.list({
+    projectId: 'project-1', search: 'proof', status: 'active', page: 1, pageSize: 20,
+  });
+  assert.equal(result.total, 1);
+  assert.match(calls[0].statement, /e\.project_id = \$1/);
+  assert.match(calls[0].statement, /e\.status = \$2/);
+  assert.match(calls[0].statement, /e\.name ILIKE \$3/);
+  assert.match(calls[1].statement, /v\.is_current = true/);
+  assert.deepEqual(calls[1].values, [ 'project-1', 'active', '%proof%', 20, 0 ]);
+});
+
+test('creates a blob, evidence record, version, and audit in one transaction', async () => {
+  const statements = [];
+  const client = {
+    async query(sql, values = []) {
+      const statement = sql.replace(/\s+/g, ' ').trim();
+      statements.push({ statement, values });
+      if ([ 'BEGIN', 'COMMIT', 'ROLLBACK' ].includes(statement)) return { rows: [], rowCount: 0 };
+      if (statement.startsWith('INSERT INTO evidence_blobs')) {
+        return { rows: [ { id: 'blob-1', sha256: values[0] } ], rowCount: 1 };
+      }
+      if (statement.startsWith('INSERT INTO evidence_materials')) {
+        return { rows: [ { id: 'evidence-1', name: values[3], status: 'pending_review' } ], rowCount: 1 };
+      }
+      if (statement.startsWith('INSERT INTO evidence_versions')) {
+        return { rows: [ { id: 'version-1', evidence_id: values[0], version_no: 1 } ], rowCount: 1 };
+      }
+      if (statement.startsWith('INSERT INTO audit_logs')) return { rows: [], rowCount: 1 };
+      throw new Error('Unexpected query: ' + statement);
+    },
+    release() {},
+  };
+  const repository = new EvidenceRepository({ async connect() { return client; } });
+  const result = await repository.createFileEvidence({
+    projectId: 'project-1',
+    name: '证据一',
+    actorId: 'user-1',
+    file: { originalFilename: 'proof.pdf', sizeBytes: 10 },
+    blob: {
+      sha256: 'a'.repeat(64), sizeBytes: 10, mimeType: 'application/pdf',
+      storageDriver: 'local', storageBucket: null,
+      storageKey: `evidence-blobs/sha256/aa/${'a'.repeat(64)}`,
+    },
+  });
+  assert.equal(result.id, 'evidence-1');
+  assert.equal(result.version.id, 'version-1');
+  assert.equal(statements[0].statement, 'BEGIN');
+  assert.ok(statements.some(call => call.statement.startsWith('INSERT INTO audit_logs')));
+  assert.equal(statements.at(-1).statement, 'COMMIT');
+});
+
+test('links only active evidence to an answer and pins the current version', async () => {
+  const statements = [];
+  const client = {
+    async query(sql, values = []) {
+      const statement = sql.replace(/\s+/g, ' ').trim();
+      statements.push({ statement, values });
+      if ([ 'BEGIN', 'COMMIT', 'ROLLBACK' ].includes(statement)) return { rows: [], rowCount: 0 };
+      if (statement.startsWith('SELECT id FROM project_standard_answers')) return { rows: [ { id: values[0] } ], rowCount: 1 };
+      if (statement.startsWith('SELECT e.id, v.id AS version_id')) return { rows: [ { id: 'evidence-1', version_id: 'version-1' } ], rowCount: 1 };
+      if (statement.startsWith('INSERT INTO answer_evidence')) return { rows: [], rowCount: 1 };
+      if (statement.startsWith('INSERT INTO audit_logs')) return { rows: [], rowCount: 1 };
+      throw new Error('Unexpected query: ' + statement);
+    },
+    release() {},
+  };
+  const repository = new EvidenceRepository({ async connect() { return client; } });
+  const result = await repository.linkAnswer({
+    answerId: 'answer-1', projectId: 'project-1', evidenceId: 'evidence-1', actorId: 'user-1',
+  });
+  assert.equal(result.version_id, 'version-1');
+  const evidenceLookup = statements.find(call => call.statement.startsWith('SELECT e.id, v.id AS version_id'));
+  assert.match(evidenceLookup.statement, /e\.status = 'active'/);
+  const link = statements.find(call => call.statement.startsWith('INSERT INTO answer_evidence'));
+  assert.deepEqual(link.values, [ 'answer-1', 'evidence-1', 'version-1' ]);
+});

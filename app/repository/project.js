@@ -375,7 +375,19 @@ class ProjectRepository {
              COALESCE(psa.applicability, 'unspecified') AS applicability,
              COALESCE(psa.status, 'unassessed') AS answer_status,
              COALESCE(psa.actual_evidence, '') AS actual_evidence,
-             COALESCE(psa.answer_notes, '') AS answer_notes
+             COALESCE(psa.answer_notes, '') AS answer_notes,
+             COALESCE(psa.id::text, '') AS answer_id,
+             COALESCE((
+               SELECT jsonb_agg(jsonb_build_object(
+                 'id', e.id, 'name', e.name,
+                 'status', e.status,
+                 'originalFilename', v.original_filename
+               ) ORDER BY e.name)
+               FROM answer_evidence ae
+               JOIN evidence_materials e ON e.id = ae.evidence_id
+               JOIN evidence_versions v ON v.id = ae.evidence_version_id
+               WHERE ae.answer_id = psa.id
+             ), '[]'::jsonb) AS linked_evidence
       FROM project_standard_items psi
       JOIN standard_items si ON si.id = psi.standard_item_id
       LEFT JOIN standard_chapters sc ON sc.id = si.chapter_id
