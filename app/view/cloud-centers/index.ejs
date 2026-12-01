@@ -11,7 +11,7 @@
     <thead><tr><th>编码</th><th>名称</th><th>类型</th><th>已纳入项目数</th><th class="text-end">操作</th></tr></thead>
     <tbody>
       <% cloudCenters.forEach(center => { %>
-        <tr><td><strong><%= center.code %></strong></td><td><%= center.name %></td><td><%= center.center_type || '-' %></td><td><%= center.project_count %></td><td class="text-end"><% if (user && (user.roles || []).some(role => !role.projectId && ['system_admin', 'security_admin'].includes(role.code))) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#editCloudCenterModal" data-id="<%= center.id %>" data-code="<%= center.code %>" data-name="<%= center.name %>" data-center-type="<%= center.center_type || '' %>">编辑</button><% } else { %><span class="text-secondary">只读</span><% } %></td></tr>
+        <tr><td><strong><%= center.code %></strong></td><td><%= center.name %></td><td><%= branchTypeLabel(center.center_type) %></td><td><%= center.project_count %></td><td class="text-end"><% if (user && (user.roles || []).some(role => !role.projectId && ['system_admin', 'security_admin'].includes(role.code))) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#editCloudCenterModal" data-id="<%= center.id %>" data-code="<%= center.code %>" data-name="<%= center.name %>" data-center-type="<%= center.center_type || '' %>">编辑</button><% } else { %><span class="text-secondary">只读</span><% } %></td></tr>
       <% }) %>
       <% if (!cloudCenters.length) { %><tr><td colspan="5" class="text-center text-secondary py-5">暂无分支机构，请先新增。</td></tr><% } %>
     </tbody>
@@ -22,9 +22,9 @@
   <form method="post" action="/cloud-centers"><input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="modal-header"><h2 class="modal-title fs-5" id="createCloudCenterModalLabel">新增分支机构</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
     <div class="modal-body">
-      <div class="mb-3"><label class="form-label" for="newCloudCenterCode">分支机构编码</label><input class="form-control" id="newCloudCenterCode" name="code" maxlength="100" required placeholder="例如：BRANCH-EAST"></div>
       <div class="mb-3"><label class="form-label" for="newCloudCenterName">分支机构名称</label><input class="form-control" id="newCloudCenterName" name="name" maxlength="200" required></div>
-      <div><label class="form-label" for="newCloudCenterType">机构类型</label><input class="form-control" id="newCloudCenterType" name="centerType" maxlength="50" placeholder="例如：区域分支、子公司、职能部门"></div>
+      <div class="mb-3"><label class="form-label" for="newCloudCenterType">机构类型</label><select class="form-select" id="newCloudCenterType" name="centerType"><option value="">未指定</option><% branchTypes.forEach(type => { %><option value="<%= type.value %>"><%= type.label %></option><% }) %></select></div>
+      <div class="form-text">编码由系统自动生成，后续可在编辑窗口中修改。</div>
     </div>
     <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存</button></div>
   </form>
@@ -36,7 +36,7 @@
     <div class="modal-body">
       <div class="mb-3"><label class="form-label" for="editCloudCenterCode">分支机构编码</label><input class="form-control" id="editCloudCenterCode" name="code" maxlength="100" required></div>
       <div class="mb-3"><label class="form-label" for="editCloudCenterName">分支机构名称</label><input class="form-control" id="editCloudCenterName" name="name" maxlength="200" required></div>
-      <div><label class="form-label" for="editCloudCenterType">机构类型</label><input class="form-control" id="editCloudCenterType" name="centerType" maxlength="50"></div>
+      <div><label class="form-label" for="editCloudCenterType">机构类型</label><select class="form-select" id="editCloudCenterType" name="centerType"><option value="">未指定</option><% branchTypes.forEach(type => { %><option value="<%= type.value %>"><%= type.label %></option><% }) %></select></div>
     </div>
     <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存</button></div>
   </form>

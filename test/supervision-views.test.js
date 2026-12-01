@@ -369,6 +369,12 @@ test('marks definition field differences and expands hidden differences', { skip
   assert.match(html, /\.definition-diff-fragment \{ color: #b42318 !important; background: #fff1f0;/);
 });
 
+test('uses maintained branch types in branch management', () => {
+  const view = fs.readFileSync(path.join(viewRoot, 'cloud-centers/index.ejs'), 'utf8');
+  assert.match(view, /id="newCloudCenterName" name="name" maxlength="200" required/);
+  assert.match(view, /branchTypeLabel\(center\.center_type\)/);
+});
+
 test('uses chapter review terminology on the standard selection page', () => {
   const html = fs.readFileSync(path.join(viewRoot, 'projects/standard-matrix-overview.ejs'), 'utf8');
   assert.match(html, />进入核对<\/a>/);

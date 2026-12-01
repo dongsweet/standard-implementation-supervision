@@ -18,8 +18,16 @@ class CloudCenterRepository {
 
   async create({ code, name, centerType }) {
     const result = await this.pool.query(`
+      WITH next_code AS (
+        SELECT 'BRANCH-' || lpad((
+          COALESCE(MAX(NULLIF(regexp_replace(code, '[^0-9]', '', 'g'), '')::integer), 0) + 1
+        )::text, 4, '0') AS generated_code
+        FROM cloud_centers
+        WHERE code ~ '^BRANCH-[0-9]+$'
+      )
       INSERT INTO cloud_centers (code, name, center_type)
-      VALUES ($1, $2, $3)
+      SELECT COALESCE(NULLIF($1, ''), next_code.generated_code), $2, $3
+      FROM next_code
       RETURNING id, code, name, center_type`, [ code, name, centerType || null ]);
     return result.rows[0];
   }

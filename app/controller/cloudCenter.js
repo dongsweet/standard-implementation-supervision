@@ -2,6 +2,7 @@
 
 const Controller = require('egg').Controller;
 const { requireGlobalRead, requireGlobalWrite } = require('../lib/authorization');
+const { BRANCH_TYPES, branchTypeLabel } = require('../lib/branchTypes');
 
 class CloudCenterController extends Controller {
   async index() {
@@ -9,6 +10,8 @@ class CloudCenterController extends Controller {
     await this.ctx.render('cloud-centers/index', {
       title: '分支机构管理',
       cloudCenters: await this.ctx.service.cloudCenter.listAll(),
+      branchTypes: BRANCH_TYPES,
+      branchTypeLabel,
       csrf: this.ctx.csrf,
     });
   }

@@ -47,6 +47,15 @@ test('renders field-level import comparisons with partial highlighting', () => {
   assert.match(view, /按单元格导入/);
 });
 
+test('requires only a branch name and uses a maintained type list', () => {
+  const view = fs.readFileSync(path.join(root, 'cloud-centers/index.ejs'), 'utf8');
+  assert.doesNotMatch(view, /id="newCloudCenterCode"[^>]*required/);
+  assert.match(view, /编码由系统自动生成/);
+  assert.match(view, /<select class="form-select" id="newCloudCenterType" name="centerType">/);
+  assert.match(view, /<select class="form-select" id="editCloudCenterType" name="centerType">/);
+  assert.match(view, /branchTypes\.forEach\(type =>/);
+});
+
 test('removes joint-review entries and not-required counts from the chapter answer overview', () => {
   const view = fs.readFileSync(path.join(root, 'projects/answer-overview.ejs'), 'utf8');
   assert.doesNotMatch(view, />标准联合核对</);

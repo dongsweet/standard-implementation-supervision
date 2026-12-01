@@ -486,8 +486,33 @@ class ProjectRepository {
       )
       GROUP BY sc.id
       ORDER BY sc.sort_order, sc.code`, [ projectId ]);
-    const cloudCenters = await this.pool.query('SELECT id, code, name, center_type FROM cloud_centers ORDER BY name, code');
-    const projectCloudCenters = await this.pool.query('SELECT cc.id, cc.code, cc.name, cc.center_type, pcc.owner_user_id FROM project_cloud_centers pcc JOIN cloud_centers cc ON cc.id = pcc.cloud_center_id WHERE pcc.project_id = $1 ORDER BY cc.name, cc.code', [ projectId ]);
+    const cloudCenters = await this.pool.query(`
+      SELECT id, code, name,
+             CASE center_type
+               WHEN 'branch' THEN '分支机构'
+               WHEN 'regional_branch' THEN '区域分支'
+               WHEN 'subsidiary' THEN '子公司'
+               WHEN 'functional_department' THEN '职能部门'
+               WHEN 'project_office' THEN '项目部'
+               WHEN 'other' THEN '其他'
+               ELSE center_type
+             END AS center_type
+      FROM cloud_centers ORDER BY name, code`);
+    const projectCloudCenters = await this.pool.query(`
+      SELECT cc.id, cc.code, cc.name,
+             CASE cc.center_type
+               WHEN 'branch' THEN '分支机构'
+               WHEN 'regional_branch' THEN '区域分支'
+               WHEN 'subsidiary' THEN '子公司'
+               WHEN 'functional_department' THEN '职能部门'
+               WHEN 'project_office' THEN '项目部'
+               WHEN 'other' THEN '其他'
+               ELSE cc.center_type
+             END AS center_type,
+             pcc.owner_user_id
+      FROM project_cloud_centers pcc
+      JOIN cloud_centers cc ON cc.id = pcc.cloud_center_id
+      WHERE pcc.project_id = $1 ORDER BY cc.name, cc.code`, [ projectId ]);
     const availableStandardVersions = await this.pool.query(`
       SELECT sv.id, sv.version, s.code AS standard_code, s.name AS standard_name,
              count(si.id)::integer AS item_count
