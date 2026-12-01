@@ -66,7 +66,7 @@
   (() => {
     const versionSelect = document.getElementById('branchOverviewVersion');
     if (!versionSelect) return;
-    const initialVersion = <%= JSON.stringify(selectedVersionId) %>;
+    const initialVersion = <%- JSON.stringify(selectedVersionId) %>;
     versionSelect.value = initialVersion || versionSelect.value;
     const updateLinks = () => {
       const versionId = versionSelect.value;

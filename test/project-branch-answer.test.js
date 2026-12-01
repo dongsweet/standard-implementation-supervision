@@ -110,6 +110,7 @@ test('branch answer overview selects a standard and branch before opening detail
   assert.match(overview, /id="branchWorkbookImportModal"/);
   assert.match(overview, /\/workbook-template/);
   assert.match(overview, /分支机构：名称（编码）/);
+  assert.match(overview, /const initialVersion = <%- JSON\.stringify\(selectedVersionId\) %>/);
   assert.doesNotMatch(detail, /id="branchAnswerBranch"/);
   assert.doesNotMatch(detail, /id="branchAnswerStandardVersion"/);
   assert.match(detail, /name="branchId" value="<%= branch\.id %>"/);
