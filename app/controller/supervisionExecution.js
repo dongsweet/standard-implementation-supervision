@@ -2,6 +2,7 @@
 
 const Controller = require('egg').Controller;
 const { canWriteProject, requireProject } = require('../lib/authorization');
+const { appendNotice } = require('../lib/redirectNotice');
 
 class SupervisionExecutionController extends Controller {
   async index() {
@@ -25,7 +26,7 @@ class SupervisionExecutionController extends Controller {
     const projectId = this.ctx.params.projectId;
     requireProject(this.ctx, projectId);
     await this.ctx.service.supervisionExecution.create(projectId, this.ctx.request.body || {}, this.ctx.session.userId);
-    this.ctx.redirect('/supervision-executions?notice=' + encodeURIComponent('检查记录已创建'));
+    this.ctx.redirect(appendNotice('/supervision-executions', '检查记录已创建'));
   }
 }
 

@@ -38,7 +38,7 @@
         });
         const body = await response.json();
         if (!response.ok) throw new Error(body.message || '连接测试失败');
-        window.showAppNotice('连接成功，模型返回：' + (body.data.content || 'OK'), 'AI 连接测试');
+        window.showAppToast('AI 连接测试成功：' + (body.data.content || 'OK'));
       } catch (error) {
         window.showAppNotice(error.message, 'AI 连接测试失败');
       } finally {

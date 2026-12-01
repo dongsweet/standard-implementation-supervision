@@ -2,6 +2,7 @@
 
 const Controller = require('egg').Controller;
 const { canWriteProject, requireProject } = require('../lib/authorization');
+const { appendNotice } = require('../lib/redirectNotice');
 
 class ProjectBranchAnswerController extends Controller {
   async index() {
@@ -72,7 +73,7 @@ class ProjectBranchAnswerController extends Controller {
     const returnTo = requestedReturnTo.startsWith('/branch-answers') && !requestedReturnTo.startsWith('//')
       ? requestedReturnTo
       : '/branch-answers';
-    this.ctx.redirect(returnTo + (returnTo.includes('?') ? '&' : '?') + 'notice=' + encodeURIComponent('分支机构安全措施已保存'));
+    this.ctx.redirect(appendNotice(returnTo, '分支机构安全措施已保存'));
   }
 
   async requireBranchAnswerWrite(projectId, branchId, standardItemId) {

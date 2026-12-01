@@ -145,6 +145,14 @@ const showSystemSection = Boolean(caps.systemAdmin || caps.auditRead);
       <div class="app-content"><div class="container-fluid"><%- bodyContent %></div></div>
     </main>
   </div>
+  <div class="toast-container position-fixed bottom-0 end-0 p-3" id="appToastContainer" aria-live="polite" aria-atomic="true">
+    <div class="toast app-toast text-bg-success border-0" id="appNoticeToast" role="status">
+      <div class="d-flex">
+        <div class="toast-body" id="appNoticeToastMessage"></div>
+        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="关闭"></button>
+      </div>
+    </div>
+  </div>
   <div class="modal fade" id="appNoticeModal" tabindex="-1" aria-labelledby="appNoticeModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
       <div class="modal-header"><h2 class="modal-title fs-5" id="appNoticeModalTitle">提示</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
@@ -270,6 +278,12 @@ const showSystemSection = Boolean(caps.systemAdmin || caps.auditRead);
         header.addEventListener('pointercancel', onPointerUp);
       });
 
+      const noticeToastElement = document.getElementById('appNoticeToast');
+      const noticeToast = bootstrap.Toast.getOrCreateInstance(noticeToastElement, { delay: 2600, autohide: true });
+      window.showAppToast = message => {
+        document.getElementById('appNoticeToastMessage').textContent = String(message || '');
+        noticeToast.show();
+      };
       window.showAppNotice = (message, title = '提示') => {
         document.getElementById('appNoticeModalTitle').textContent = title;
         document.getElementById('appNoticeModalMessage').textContent = String(message || '');
@@ -372,9 +386,12 @@ const showSystemSection = Boolean(caps.systemAdmin || caps.auditRead);
 
       const params = new URLSearchParams(window.location.search);
       const notice = params.get('notice');
+      const noticeKind = params.get('noticeKind');
       if (notice) {
-        window.showAppNotice(notice);
+        if (noticeKind === 'toast') window.showAppToast(notice);
+        else window.showAppNotice(notice);
         params.delete('notice');
+        params.delete('noticeKind');
         const query = params.toString();
         window.history.replaceState({}, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
       }

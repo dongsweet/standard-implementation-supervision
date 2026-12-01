@@ -2,6 +2,7 @@
 
 const Controller = require('egg').Controller;
 const { requireSystemAdmin } = require('../lib/authorization');
+const { appendNotice } = require('../lib/redirectNotice');
 const { friendlyAiError } = require('../lib/aiProvider');
 
 class SystemSettingController extends Controller {
@@ -17,7 +18,7 @@ class SystemSettingController extends Controller {
   async saveAi() {
     requireSystemAdmin(this.ctx);
     await this.ctx.service.systemSetting.saveAiSettings(this.ctx.request.body || {}, this.ctx.session.userId);
-    this.ctx.redirect('/settings?notice=' + encodeURIComponent('AI服务配置已保存'));
+    this.ctx.redirect(appendNotice('/settings', 'AI服务配置已保存'));
   }
 
   async testAi() {

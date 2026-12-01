@@ -2,6 +2,7 @@
 
 const Controller = require('egg').Controller;
 const { requireGlobalRead, requireGlobalWrite } = require('../lib/authorization');
+const { appendNotice } = require('../lib/redirectNotice');
 
 class StandardPdfImportController extends Controller {
   async create() {
@@ -115,8 +116,9 @@ class StandardPdfImportController extends Controller {
       { nodes },
       this.ctx.session.userId
     );
-    this.ctx.redirect(`/standards/versions/${versionId}?notice=` + encodeURIComponent(
-      `PDF导入完成：${result.chapterCount}个章节，${result.itemCount}个标准项`
+    this.ctx.redirect(appendNotice(
+      `/standards/versions/${versionId}`,
+      `PDF导入完成：${result.chapterCount}个章节，${result.itemCount}个标准项`,
     ));
   }
 
@@ -134,7 +136,11 @@ class StandardPdfImportController extends Controller {
         : result.status === 'completed'
           ? '任务及临时文件已清理，已写入规范库的内容已保留'
           : '任务及临时文件已清理';
-      this.ctx.redirect(`/standards/versions/${versionId}?notice=` + encodeURIComponent(suffix));
+      this.ctx.redirect(appendNotice(
+        `/standards/versions/${versionId}`,
+        suffix,
+        { kind: result.cleanupFailures.length ? 'modal' : 'toast' },
+      ));
     } catch (error) {
       if ([ 404, 409 ].includes(error.status)) {
         this.ctx.redirect(`/standards/versions/${versionId}?notice=` + encodeURIComponent('清理失败：' + error.message));

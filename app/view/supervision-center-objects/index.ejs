@@ -526,7 +526,7 @@ const centerProjectId = typeof objectProjectId === 'undefined' ? '' : objectProj
   document.getElementById('categoryForm')?.addEventListener('submit', async event => {
     event.preventDefault(); const form = event.currentTarget;
     const response = await fetch(form.action, { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': '<%= csrf %>' }, body: JSON.stringify({ name: form.name.value, description: form.description.value }) });
-    const data = await response.json(); if (!response.ok) { window.showAppNotice(data.message || '保存失败', '分类维护失败'); return; } window.location.reload();
+    const data = await response.json(); if (!response.ok) { window.showAppNotice(data.message || '保存失败', '分类维护失败'); return; } window.showAppToast('分类已保存'); window.setTimeout(() => window.location.reload(), 350);
   });
 </script><% } %>
 

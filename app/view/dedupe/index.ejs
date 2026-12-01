@@ -304,9 +304,12 @@
     }
     return threshold;
   };
-  const dedupeReloadUrl = (notice, filterOverride = currentDefinitionFilter) => {
+  const dedupeReloadUrl = (notice, filterOverride = currentDefinitionFilter, noticeKind = '') => {
     const params = new URLSearchParams({ run: '1', threshold: currentDefinitionThreshold(), filter: filterOverride });
-    if (notice) params.set('notice', notice);
+    if (notice) {
+      params.set('notice', notice);
+      if (noticeKind === 'toast') params.set('noticeKind', 'toast');
+    }
     return `/dedupe?${params.toString()}`;
   };
   async function dedupeSend(path, body, method = 'POST') {
@@ -653,7 +656,7 @@
           standardItemIds,
         },
       });
-      window.location.assign(dedupeReloadUrl('检查方案已编辑并合并'));
+      window.location.assign(dedupeReloadUrl('检查方案已编辑并合并', 'all', 'toast'));
     } catch (error) {
       mergeSetError(error.message);
       submit.disabled = false;
@@ -808,7 +811,7 @@
         ...payload,
         confirmConflicts: payload.decision === 'duplicate',
       });
-      window.location.assign(dedupeReloadUrl(payload.decision === 'duplicate' ? '检查方案已合并' : '人工复核结论已保存'));
+      window.location.assign(dedupeReloadUrl(payload.decision === 'duplicate' ? '检查方案已合并' : '人工复核结论已保存', 'all', 'toast'));
     } catch (error) {
       errorElement.textContent = error.message;
       errorElement.classList.remove('d-none');

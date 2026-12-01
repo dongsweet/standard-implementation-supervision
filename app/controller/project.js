@@ -4,6 +4,7 @@ const Controller = require('egg').Controller;
 const { buildProjectAnswerWorkbook } = require('../lib/projectAnswerTemplate');
 const { buildAssignmentForm } = require('../lib/answerAssignment');
 const { canManageProject, canWriteProject, requireGlobalWrite, requireProject, requireProjectAdmin } = require('../lib/authorization');
+const { appendNotice } = require('../lib/redirectNotice');
 
 class ProjectController extends Controller {
   async index() {
@@ -153,7 +154,7 @@ class ProjectController extends Controller {
   async create() {
     requireGlobalWrite(this.ctx);
     await this.ctx.service.project.createProject(this.ctx.request.body || {});
-    this.ctx.redirect('/projects?notice=' + encodeURIComponent('项目已创建'));
+    this.ctx.redirect(appendNotice('/projects', '项目已创建'));
   }
 
   async detail() {
@@ -182,19 +183,19 @@ class ProjectController extends Controller {
   async update() {
     requireProjectAdmin(this.ctx, this.ctx.params.projectId);
     await this.ctx.service.project.updateProjectName(this.ctx.params.projectId, this.ctx.request.body || {});
-    this.ctx.redirect(`/projects/${this.ctx.params.projectId}/manage?notice=` + encodeURIComponent('项目名称已更新'));
+    this.ctx.redirect(appendNotice(`/projects/${this.ctx.params.projectId}/manage`, '项目名称已更新'));
   }
 
   async addMember() {
     requireProjectAdmin(this.ctx, this.ctx.params.projectId);
     await this.ctx.service.project.setProjectMember(this.ctx.params.projectId, this.ctx.request.body || {});
-    this.ctx.redirect(`/projects/${this.ctx.params.projectId}/manage?notice=` + encodeURIComponent('项目成员已保存'));
+    this.ctx.redirect(appendNotice(`/projects/${this.ctx.params.projectId}/manage`, '项目成员已保存'));
   }
 
   async removeMember() {
     requireProjectAdmin(this.ctx, this.ctx.params.projectId);
     await this.ctx.service.project.removeProjectMember(this.ctx.params.projectId, this.ctx.params.userId);
-    this.ctx.redirect(`/projects/${this.ctx.params.projectId}/manage?notice=` + encodeURIComponent('项目成员已移除'));
+    this.ctx.redirect(appendNotice(`/projects/${this.ctx.params.projectId}/manage`, '项目成员已移除'));
   }
 
   async saveChapterResponsibilities() {
@@ -205,7 +206,7 @@ class ProjectController extends Controller {
       this.ctx.request.body.userIds,
       this.ctx.session.userId,
     );
-    this.ctx.redirect(`/projects/${this.ctx.params.projectId}/manage?notice=` + encodeURIComponent('章节负责人已保存'));
+    this.ctx.redirect(appendNotice(`/projects/${this.ctx.params.projectId}/manage`, '章节负责人已保存'));
   }
 
   async addStandardVersion() {
@@ -214,7 +215,7 @@ class ProjectController extends Controller {
       this.ctx.params.projectId,
       this.ctx.request.body.standardVersionId
     );
-    this.ctx.redirect(`/projects/${this.ctx.params.projectId}/manage?notice=` + encodeURIComponent('规范版本已纳入项目基线'));
+    this.ctx.redirect(appendNotice(`/projects/${this.ctx.params.projectId}/manage`, '规范版本已纳入项目基线'));
   }
 
   async previewStandardVersionChanges() {
@@ -235,7 +236,7 @@ class ProjectController extends Controller {
         this.ctx.session.userId,
       );
       const notice = `同步完成：新增${result.addedCount}项，更新${result.updatedCount}项，${result.unchangedCount}项无变化`;
-      this.ctx.redirect(`/projects/${projectId}/manage?notice=` + encodeURIComponent(notice));
+      this.ctx.redirect(appendNotice(`/projects/${projectId}/manage`, notice));
     } catch (error) {
       if ([ 400, 404, 409 ].includes(error.status)) {
         this.ctx.redirect(`/projects/${projectId}/manage?notice=` + encodeURIComponent('同步失败：' + error.message));
@@ -252,7 +253,7 @@ class ProjectController extends Controller {
       this.ctx.request.body.cloudCenterIds,
       this.ctx.session.userId,
     );
-    this.ctx.redirect(`/projects/${this.ctx.params.projectId}/manage?notice=` + encodeURIComponent('项目分支机构已保存'));
+    this.ctx.redirect(appendNotice(`/projects/${this.ctx.params.projectId}/manage`, '项目分支机构已保存'));
   }
 
   async switchProject() {
@@ -295,7 +296,7 @@ class ProjectController extends Controller {
     const notice = requestedReturnTo.startsWith('/standard-joint-check/')
       ? '项目应答已保存'
       : '章节应答已保存';
-    this.ctx.redirect(returnTo + (returnTo.includes('?') ? '&' : '?') + 'notice=' + encodeURIComponent(notice));
+    this.ctx.redirect(appendNotice(returnTo, notice));
   }
 
   standardMatrixReturnTo(requestedReturnTo, standardVersionId = '') {
@@ -318,7 +319,7 @@ class ProjectController extends Controller {
       (this.ctx.request.body || {}).returnTo,
       this.ctx.params.standardVersionId,
     );
-    this.ctx.redirect(returnTo + (returnTo.includes('?') ? '&' : '?') + 'notice=' + encodeURIComponent('专家核对备注已保存'));
+    this.ctx.redirect(appendNotice(returnTo, '专家核对备注已保存'));
   }
 }
 

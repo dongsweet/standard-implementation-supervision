@@ -347,7 +347,7 @@
           if (!response.ok) throw new Error(body.message || '草稿保存失败');
           dirty = false;
           setDraftStatus('已保存 ' + new Date().toLocaleTimeString('zh-CN'));
-          window.showAppNotice('复核草稿已保存。');
+          window.showAppToast('复核草稿已保存');
         } catch (error) {
           window.showAppNotice(error.message, '保存草稿失败');
         } finally {
@@ -423,7 +423,7 @@
         renderTablePage();
         markDirty();
         bootstrap.Modal.getOrCreateInstance(addModal).hide();
-        window.showAppNotice('条款已加入复核草稿，请保存草稿。');
+        window.showAppToast('条款已加入复核草稿，请保存草稿');
       });
       const tableBody = getTableBody();
       tableBody?.addEventListener('input', event => {
@@ -520,7 +520,7 @@
         button?.remove();
         bootstrap.Modal.getOrCreateInstance(comparisonModal).hide();
         renderTablePage();
-        window.showAppNotice('已采用对照正文，请继续确认其他条款。');
+        window.showAppToast('已采用对照正文，请继续确认其他条款');
       };
       document.querySelectorAll('.use-comparison').forEach(button => button.addEventListener('click', () => showComparisonPreview(byId.get(button.dataset.nodeId))));
       document.getElementById('adoptComparisonText')?.addEventListener('click', adoptComparisonText);
@@ -673,7 +673,7 @@
         renderTablePage();
         markDirty();
         bootstrap.Modal.getOrCreateInstance(document.getElementById('smartReviewResultModal')).hide();
-        window.showAppNotice('已应用 ' + selectedIndices.length + ' 条智能复核建议，请保存草稿并继续人工核对。');
+        window.showAppToast('已应用 ' + selectedIndices.length + ' 条智能复核建议，请保存草稿并继续人工核对');
       });
       recalculateHierarchy();
       refreshLayout();

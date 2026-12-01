@@ -2,6 +2,7 @@
 
 const Controller = require('egg').Controller;
 const { requireGlobalRead, requireGlobalWrite } = require('../lib/authorization');
+const { appendNotice } = require('../lib/redirectNotice');
 
 class SupervisionPlanImportController extends Controller {
   async template() {
@@ -21,7 +22,11 @@ class SupervisionPlanImportController extends Controller {
       this.ctx.redirect(`/supervision-plan-imports/${job.id}`);
     } catch (error) {
       if ([ 400, 409 ].includes(error.status)) {
-        this.ctx.redirect('/supervision-definitions?notice=' + encodeURIComponent('检查方案导入失败：' + error.message));
+        this.ctx.redirect(appendNotice(
+          '/supervision-definitions',
+          '检查方案导入失败：' + error.message,
+          { kind: 'modal' },
+        ));
         return;
       }
       throw error;
@@ -45,10 +50,14 @@ class SupervisionPlanImportController extends Controller {
     try {
       const result = await this.ctx.service.supervisionPlanImport.apply(this.ctx.params.jobId, this.ctx.session.userId);
       const notice = `检查方案导入完成：${result.importedRowCount}条方案，新增${result.createdCount}条，复用${result.reusedCount}条，关联${result.linkCount}个标准项`;
-      this.ctx.redirect('/supervision-definitions?notice=' + encodeURIComponent(notice));
+      this.ctx.redirect(appendNotice('/supervision-definitions', notice));
     } catch (error) {
       if ([ 400, 409 ].includes(error.status)) {
-        this.ctx.redirect(`/supervision-plan-imports/${this.ctx.params.jobId}?notice=${encodeURIComponent('暂不能导入：' + error.message)}`);
+        this.ctx.redirect(appendNotice(
+          `/supervision-plan-imports/${this.ctx.params.jobId}`,
+          '暂不能导入：' + error.message,
+          { kind: 'modal' },
+        ));
         return;
       }
       throw error;

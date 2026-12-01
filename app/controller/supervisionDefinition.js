@@ -2,6 +2,7 @@
 
 const Controller = require('egg').Controller;
 const { canManageProject, requireGlobalRead, requireGlobalWrite, requireProject } = require('../lib/authorization');
+const { appendNotice } = require('../lib/redirectNotice');
 const { friendlyAiError } = require('../lib/aiProvider');
 
 class SupervisionDefinitionController extends Controller {
@@ -312,7 +313,7 @@ class SupervisionDefinitionController extends Controller {
     const scope = await this.requirePlanWrite();
     await this.requirePlanStandardItems(payload, scope);
     await this.ctx.service.supervisionDefinition.create(payload, this.ctx.session.userId);
-    this.ctx.redirect('/supervision-definitions?notice=' + encodeURIComponent('监督定义已创建'));
+    this.ctx.redirect(appendNotice('/supervision-definitions', '监督定义已创建'));
   }
 
   async createFromJointCheck() {
@@ -334,7 +335,7 @@ class SupervisionDefinitionController extends Controller {
     const returnTo = requestedReturnTo.startsWith('/standard-joint-check/') && !requestedReturnTo.startsWith('//')
       ? requestedReturnTo
       : `/standard-joint-check/${this.ctx.params.standardVersionId}`;
-    this.ctx.redirect(returnTo + (returnTo.includes('?') ? '&' : '?') + 'notice=' + encodeURIComponent(definitionId ? '检查方案已更新' : '检查方案已新增'));
+    this.ctx.redirect(appendNotice(returnTo, definitionId ? '检查方案已更新' : '检查方案已新增'));
   }
 
   async update() {

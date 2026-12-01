@@ -1,6 +1,7 @@
 'use strict';
 
 const Controller = require('egg').Controller;
+const { appendNotice } = require('../lib/redirectNotice');
 const { requireGlobalRead, requireGlobalWrite } = require('../lib/authorization');
 const { STANDARD_TYPES } = require('../lib/standardTypes');
 
@@ -19,7 +20,7 @@ class StandardCatalogController extends Controller {
   async createStandard() {
     requireGlobalWrite(this.ctx);
     await this.ctx.service.standardCatalog.createStandard(this.ctx.request.body || {});
-    this.ctx.redirect('/standards?notice=' + encodeURIComponent('规范已创建'));
+    this.ctx.redirect(appendNotice('/standards', '规范已创建'));
   }
 
   async importStandard() {
@@ -29,7 +30,7 @@ class StandardCatalogController extends Controller {
       if (!file) this.ctx.throw(400, '请选择要导入的Excel或TSV文件');
       const result = await this.ctx.service.standardCatalog.importStandard(this.ctx.request.body || {}, file.filepath, file.filename);
       const notice = result.standardCode + '导入完成：' + result.chapterCount + '个章节，' + result.itemCount + '个标准项';
-      this.ctx.redirect('/standards?notice=' + encodeURIComponent(notice));
+      this.ctx.redirect(appendNotice('/standards', notice));
     } catch (error) {
       if ([ 400, 409 ].includes(error.status)) {
         const message = '导入失败：' + (error.message || '请检查文件后重试');
@@ -49,13 +50,13 @@ class StandardCatalogController extends Controller {
       this.ctx.params.versionId,
       this.ctx.request.body || {}
     );
-    this.ctx.redirect('/standards?notice=' + encodeURIComponent('规范信息已更新'));
+    this.ctx.redirect(appendNotice('/standards', '规范信息已更新'));
   }
 
   async createVersion() {
     requireGlobalWrite(this.ctx);
     await this.ctx.service.standardCatalog.createVersion(this.ctx.params.standardId, this.ctx.request.body || {});
-    this.ctx.redirect('/standards?notice=' + encodeURIComponent('规范版本已创建'));
+    this.ctx.redirect(appendNotice('/standards', '规范版本已创建'));
   }
 
   async version() {
@@ -69,7 +70,7 @@ class StandardCatalogController extends Controller {
     try {
       requireGlobalWrite(this.ctx);
       const result = await this.ctx.service.standardCatalog.clearVersionContent(versionId, this.ctx.session.userId);
-      this.ctx.redirect(`/standards/versions/${versionId}?notice=` + encodeURIComponent(`规范内容已清空：${result.chapterCount}个章节`));
+      this.ctx.redirect(appendNotice(`/standards/versions/${versionId}`, `规范内容已清空：${result.chapterCount}个章节`));
     } catch (error) {
       if ([ 404, 409 ].includes(error.status)) {
         this.ctx.redirect(`/standards/versions/${versionId}?notice=` + encodeURIComponent('清空失败：' + error.message));
@@ -87,7 +88,7 @@ class StandardCatalogController extends Controller {
       if (!file) this.ctx.throw(400, '请选择要导入的Excel或TSV文件');
       const result = await this.ctx.service.standardCatalog.importVersionContent(versionId, file.filepath, file.filename);
       const notice = '内容导入完成：' + result.chapterCount + '个章节，' + result.itemCount + '个标准项';
-      this.ctx.redirect(`/standards/versions/${versionId}?notice=` + encodeURIComponent(notice));
+      this.ctx.redirect(appendNotice(`/standards/versions/${versionId}`, notice));
     } catch (error) {
       if ([ 400, 409 ].includes(error.status)) {
         const message = '导入失败：' + (error.message || '请检查文件后重试');
@@ -103,14 +104,14 @@ class StandardCatalogController extends Controller {
   async createChapter() {
     requireGlobalWrite(this.ctx);
     await this.ctx.service.standardCatalog.createChapter(this.ctx.params.versionId, this.ctx.request.body || {});
-    this.ctx.redirect(`/standards/versions/${this.ctx.params.versionId}?notice=` + encodeURIComponent('章节已创建'));
+    this.ctx.redirect(appendNotice(`/standards/versions/${this.ctx.params.versionId}`, '章节已创建'));
   }
 
   async createItem() {
     requireGlobalWrite(this.ctx);
     await this.ctx.service.standardCatalog.createItem(this.ctx.params.chapterId, this.ctx.request.body || {});
     const returnTo = this.ctx.request.body.returnTo || '/standards';
-    this.ctx.redirect(returnTo + (returnTo.includes('?') ? '&' : '?') + 'notice=' + encodeURIComponent('标准项已创建'));
+    this.ctx.redirect(appendNotice(returnTo, '标准项已创建'));
   }
 
   async updateItem() {
@@ -123,7 +124,7 @@ class StandardCatalogController extends Controller {
         this.ctx.request.body || {},
         this.ctx.session.userId
       );
-      this.ctx.redirect(returnTo + (returnTo.includes('?') ? '&' : '?') + 'notice=' + encodeURIComponent('标准项已更新'));
+      this.ctx.redirect(appendNotice(returnTo, '标准项已更新'));
     } catch (error) {
       if ([ 400, 404, 409 ].includes(error.status)) {
         this.ctx.redirect(returnTo + (returnTo.includes('?') ? '&' : '?') + 'notice=' + encodeURIComponent('标准项更新失败：' + error.message));
@@ -137,7 +138,7 @@ class StandardCatalogController extends Controller {
     requireGlobalWrite(this.ctx);
     await this.ctx.service.standardCatalog.importItems(this.ctx.params.chapterId, this.ctx.request.body.text);
     const returnTo = this.ctx.request.body.returnTo || '/standards';
-    this.ctx.redirect(returnTo + (returnTo.includes('?') ? '&' : '?') + 'notice=' + encodeURIComponent('标准项导入完成'));
+    this.ctx.redirect(appendNotice(returnTo, '标准项导入完成'));
   }
 }
 

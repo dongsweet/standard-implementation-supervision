@@ -51,6 +51,17 @@ test('renders field-level import comparisons with partial highlighting', () => {
   assert.match(view, /这些行的无变化字段仍会保留/);
 });
 
+test('uses non-blocking toasts for normal success and keeps modal notices for exceptions', () => {
+  const layout = fs.readFileSync(path.join(root, 'layout.ejs'), 'utf8');
+  const helper = fs.readFileSync(path.join(__dirname, '../app/lib/redirectNotice.js'), 'utf8');
+  assert.match(layout, /id="appNoticeToast"/);
+  assert.match(layout, /window\.showAppToast = message =>/);
+  assert.match(layout, /bootstrap\.Toast\.getOrCreateInstance/);
+  assert.match(layout, /noticeKind === 'toast'/);
+  assert.match(helper, /noticeKind=toast/);
+  assert.match(helper, /settings\.kind === 'modal'/);
+});
+
 test('allows each environment to use a distinct session cookie name', () => {
   const config = fs.readFileSync(path.join(__dirname, '../config/config.default.js'), 'utf8');
   assert.match(config, /key: process\.env\.SESSION_COOKIE_NAME \|\| 'security_supervision\.sid'/);
