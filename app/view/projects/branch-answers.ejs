@@ -114,7 +114,7 @@ const canEditItemAnswer = item => item.answer_editable === true;
       <% }) %>
 
       
-      <%- await include('./partials/answer-editor') %>
+      <%- await include('./partials/answer-editor', { answerEditorItems: data.items }) %>
       <%- await include('./partials/chapter-heading-groups', { controlMode: 'answer', headingDepthElementId: 'branchAnswerHeadingDepth', headingTableSelectorOverride: '.branch-answer-table', headingItemSelectorOverride: '.branch-answer-item-row', collapseButtonElementId: 'branchAnswerCollapseGroups', expandButtonElementId: 'branchAnswerExpandGroups' }) %>
     <% } %>
   <% } %>

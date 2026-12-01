@@ -1,7 +1,8 @@
 <%
-const editorItems = Array.isArray(items)
-  ? items.filter(item => item.answer_editable === true && item.response_requirement === 'required')
-  : [];
+const editorSourceItems = typeof answerEditorItems !== 'undefined' && Array.isArray(answerEditorItems)
+  ? answerEditorItems
+  : typeof items !== 'undefined' && Array.isArray(items) ? items : [];
+const editorItems = editorSourceItems.filter(item => item.answer_editable === true && item.response_requirement === 'required');
 const editorProjectId = String(answerEditorProjectId || '');
 const editorReturnTo = String(answerEditorReturnTo || '');
 const editorCsrf = String(answerEditorCsrf || '');
