@@ -7,23 +7,23 @@ class EvidenceRepository {
     this.pool = pool;
   }
 
-  async list({ projectId, search = '', status = '', category = '', page = 1, pageSize = 20 }) {
+  async list({ projectId, search = '', status = '', categoryId = '', page = 1, pageSize = 20 }) {
     const predicates = [ 'e.project_id = $1' ];
     const values = [ projectId ];
     if (VALID_STATUSES.has(status)) {
       values.push(status);
       predicates.push(`e.status = $${values.length}`);
     }
-    if (category) {
-      values.push(category);
-      predicates.push(`COALESCE(e.category, '') = $${values.length}`);
+    if (categoryId) {
+      values.push(categoryId);
+      predicates.push(`e.category_id = $${values.length}`);
     }
     if (search) {
       values.push(`%${search}%`);
       predicates.push(`(
         e.name ILIKE $${values.length}
         OR COALESCE(e.code, '') ILIKE $${values.length}
-        OR COALESCE(e.category, '') ILIKE $${values.length}
+        OR COALESCE(ec.name, e.category, '') ILIKE $${values.length}
         OR COALESCE(e.topic, '') ILIKE $${values.length}
         OR COALESCE(e.description, '') ILIKE $${values.length}
         OR COALESCE(v.original_filename, '') ILIKE $${values.length}
@@ -33,6 +33,7 @@ class EvidenceRepository {
     const count = await this.pool.query(`
       SELECT count(*)::integer AS total
       FROM evidence_materials e
+      LEFT JOIN evidence_categories ec ON ec.id = e.category_id
       LEFT JOIN LATERAL (
         SELECT original_filename FROM evidence_versions
         WHERE evidence_id = e.id AND is_current = true LIMIT 1
@@ -42,7 +43,8 @@ class EvidenceRepository {
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const currentPage = Math.min(Math.max(Number(page) || 1, 1), pageCount);
     const rows = await this.pool.query(`
-      SELECT e.id, e.project_id, e.cloud_center_id, e.code, e.name, e.evidence_kind,
+      SELECT e.id, e.project_id, e.cloud_center_id, e.category_id, e.code, e.name, e.evidence_kind,
+             ec.name AS category_name, ec.code AS category_code,
              e.category, e.topic, e.description, e.confidentiality,
              e.effective_from, e.effective_to, e.status, e.created_by,
              e.approved_by, e.approved_at, e.created_at, e.updated_at,
@@ -55,6 +57,7 @@ class EvidenceRepository {
              (SELECT count(*)::integer FROM result_evidence re WHERE re.evidence_id = e.id) AS result_ref_count,
              (SELECT count(*)::integer FROM evidence_versions ev WHERE ev.evidence_id = e.id) AS version_count
       FROM evidence_materials e
+      LEFT JOIN evidence_categories ec ON ec.id = e.category_id
       LEFT JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
       LEFT JOIN evidence_blobs b ON b.id = v.blob_id
       LEFT JOIN cloud_centers cc ON cc.id = e.cloud_center_id
@@ -80,12 +83,78 @@ class EvidenceRepository {
 
   async listCategories(projectId) {
     const result = await this.pool.query(`
-      SELECT category, count(*)::integer AS total
-      FROM evidence_materials
-      WHERE project_id = $1 AND btrim(COALESCE(category, '')) <> ''
-      GROUP BY category
-      ORDER BY category`, [ projectId ]);
+      SELECT c.id, c.code, c.name, c.description, c.sort_order, c.is_active,
+             count(e.id)::integer AS total,
+             count(e.id) FILTER (WHERE e.status = 'active')::integer AS active_count
+      FROM evidence_categories c
+      LEFT JOIN evidence_materials e
+        ON e.category_id = c.id AND e.project_id = c.project_id
+      WHERE c.project_id = $1
+      GROUP BY c.id
+      ORDER BY c.sort_order, c.name`, [ projectId ]);
     return result.rows;
+  }
+
+  async findCategory(projectId, categoryId) {
+    if (!categoryId) return null;
+    const result = await this.pool.query(`
+      SELECT id, project_id, code, name, description, sort_order, is_active
+      FROM evidence_categories
+      WHERE id = $1 AND project_id = $2`, [ categoryId, projectId ]);
+    return result.rows[0] || null;
+  }
+
+  async createCategory({ projectId, name, code, description, sortOrder, actorId }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(`
+        INSERT INTO evidence_categories
+          (project_id, code, name, description, sort_order, created_by, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, now())
+        RETURNING *`, [ projectId, code, name, description, sortOrder, actorId || null ]);
+      await this.recordAudit(client, actorId, 'create_category', result.rows[0].id, {
+        projectId, code, name,
+      });
+      await client.query('COMMIT');
+      return result.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async updateCategory({ projectId, categoryId, name, description, sortOrder, isActive, actorId }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(`
+        UPDATE evidence_categories
+        SET name = $3, description = $4, sort_order = $5, is_active = $6, updated_at = now()
+        WHERE id = $1 AND project_id = $2
+        RETURNING *`, [ categoryId, projectId, name, description, sortOrder, isActive ]);
+      if (result.rowCount) {
+        await this.recordAudit(client, actorId, 'update_category', categoryId, {
+          projectId, name, isActive,
+        });
+      }
+      await client.query('COMMIT');
+      return result.rows[0] || null;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async defaultCategoryNames(projectId) {
+    const result = await this.pool.query(`
+      SELECT name FROM evidence_categories WHERE project_id = $1 AND code NOT LIKE 'LEGACY-%'`,
+    [ projectId ]);
+    return new Set(result.rows.map(row => row.name));
   }
 
   async listOptions(projectId, search = '', limit = 100) {
@@ -97,10 +166,12 @@ class EvidenceRepository {
     }
     values.push(limit);
     const result = await this.pool.query(`
-      SELECT e.id, e.name, e.category, e.topic, e.cloud_center_id,
+      SELECT e.id, e.name, e.category_id, ec.name AS category_name,
+             e.category, e.topic, e.cloud_center_id,
              v.id AS version_id, v.original_filename,
              b.size_bytes, b.mime_type
       FROM evidence_materials e
+      LEFT JOIN evidence_categories ec ON ec.id = e.category_id
       JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
       JOIN evidence_blobs b ON b.id = v.blob_id
       WHERE e.project_id = $1 AND e.evidence_kind = 'file' AND e.status = 'active'
@@ -193,9 +264,9 @@ class EvidenceRepository {
   }
 
   async createFileEvidence({
-    projectId, cloudCenterId = null, name, code = null, category = null, topic = null,
-    description = null, confidentiality = 'internal', effectiveFrom = null, effectiveTo = null,
-    actorId, file, blob,
+    projectId, cloudCenterId = null, name, code = null, categoryId = null,
+    category = null, topic = null, description = null, confidentiality = 'internal',
+    effectiveFrom = null, effectiveTo = null, actorId, file, blob,
   }) {
     const client = await this.pool.connect();
     try {
@@ -211,13 +282,13 @@ class EvidenceRepository {
       ]);
       const evidenceResult = await client.query(`
         INSERT INTO evidence_materials
-          (project_id, cloud_center_id, code, name, evidence_kind, category, topic,
-           description, confidentiality, effective_from, effective_to, status,
+          (project_id, cloud_center_id, code, name, evidence_kind, category_id, category,
+           topic, description, confidentiality, effective_from, effective_to, status,
            content_hash, storage_key, created_by, updated_at)
-        VALUES ($1, $2, $3, $4, 'file', $5, $6, $7, $8, $9, $10,
-                'pending_review', $11, $12, $13, now())
+        VALUES ($1, $2, $3, $4, 'file', $5, $6, $7, $8, $9, $10, $11,
+                'pending_review', $12, $13, $14, now())
         RETURNING *`, [
-        projectId, cloudCenterId, code, name, category, topic, description,
+        projectId, cloudCenterId, code, name, categoryId, category, topic, description,
         confidentiality, effectiveFrom, effectiveTo, blob.sha256, blob.storageKey, actorId,
       ]);
       const evidence = evidenceResult.rows[0];
@@ -278,14 +349,15 @@ class EvidenceRepository {
     }
   }
 
-  async updateMetadata({ projectId, evidenceId, cloudCenterId, category, topic, description, confidentiality, effectiveFrom, effectiveTo, actorId }) {
+  async updateMetadata({ projectId, evidenceId, cloudCenterId, categoryId, category, topic, description, confidentiality, effectiveFrom, effectiveTo, actorId }) {
     const result = await this.pool.query(`
       UPDATE evidence_materials
-      SET cloud_center_id = $3, category = $4, topic = $5, description = $6,
-          confidentiality = $7, effective_from = $8, effective_to = $9, updated_at = now()
+      SET cloud_center_id = $3, category_id = $4, category = $5, topic = $6,
+          description = $7, confidentiality = $8, effective_from = $9,
+          effective_to = $10, updated_at = now()
       WHERE id = $1 AND project_id = $2
       RETURNING *`, [
-      evidenceId, projectId, cloudCenterId, category, topic, description,
+      evidenceId, projectId, cloudCenterId, categoryId, category, topic, description,
       confidentiality, effectiveFrom, effectiveTo,
     ]);
     if (result.rowCount) {

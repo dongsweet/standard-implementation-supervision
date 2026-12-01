@@ -54,7 +54,7 @@ class EvidenceService extends Service {
       projectId,
       search: String(query.search || '').trim().slice(0, 200),
       status: String(query.status || '').trim(),
-      category: String(query.category || '').trim().slice(0, 200),
+      categoryId: String(query.categoryId || '').trim(),
       page: Number.parseInt(query.page, 10) || 1,
       pageSize: Math.min(Math.max(Number.parseInt(query.pageSize, 10) || 20, 1), 100),
     });
@@ -63,6 +63,65 @@ class EvidenceService extends Service {
   async categories(projectId) {
     this.requireRead(projectId);
     return this.repository.listCategories(projectId);
+  }
+
+  normalizeCategory(payload = {}) {
+    const name = String(payload.name || '').trim().slice(0, 200);
+    const description = String(payload.description || '').trim().slice(0, 1000) || null;
+    const code = String(payload.code || '').trim().toUpperCase();
+    const sortOrder = Number.parseInt(payload.sortOrder, 10);
+    const isActive = payload.isActive === true || payload.isActive === 'true' || payload.isActive === 'on';
+    if (!name) this.ctx.throw(400, '请填写分类名称');
+    if (code && !/^[A-Z0-9-]{1,40}$/.test(code)) this.ctx.throw(400, '分类编码只能使用字母、数字和短横线');
+    return {
+      name,
+      description,
+      code,
+      sortOrder: Number.isFinite(sortOrder) ? sortOrder : null,
+      isActive,
+    };
+  }
+
+  async createCategory(projectId, payload, actorId) {
+    this.requireReview(projectId);
+    const category = this.normalizeCategory(payload);
+    const code = category.code || `CUSTOM-${Date.now().toString(36).toUpperCase()}`;
+    const existing = await this.repository.listCategories(projectId);
+    const sortOrder = category.sortOrder ?? Math.max(0, ...existing.map(item => Number(item.sort_order) || 0)) + 10;
+    try {
+      return await this.repository.createCategory({
+        projectId,
+        name: category.name,
+        code,
+        description: category.description,
+        sortOrder,
+        actorId,
+      });
+    } catch (error) {
+      if (error.code === '23505') this.ctx.throw(409, '分类名称或编码已存在');
+      throw error;
+    }
+  }
+
+  async updateCategory(projectId, categoryId, payload) {
+    this.requireReview(projectId);
+    const category = this.normalizeCategory(payload);
+    const existing = await this.repository.findCategory(projectId, categoryId);
+    if (!existing) this.ctx.throw(404, '证据分类不存在');
+    try {
+      return await this.repository.updateCategory({
+        projectId,
+        categoryId,
+        name: category.name,
+        description: category.description,
+        sortOrder: category.sortOrder ?? existing.sort_order,
+        isActive: payload.isActive === undefined ? existing.is_active : category.isActive,
+        actorId: this.ctx.session.userId,
+      });
+    } catch (error) {
+      if (error.code === '23505') this.ctx.throw(409, '分类名称已存在');
+      throw error;
+    }
   }
 
   async options(projectId, search = '') {
@@ -103,10 +162,12 @@ class EvidenceService extends Service {
     if (!await this.repository.cloudCenterBelongsToProject(projectId, metadata.cloudCenterId)) {
       this.ctx.throw(400, '分支机构不属于当前项目');
     }
+    const category = await this.requireCategory(projectId, metadata.categoryId);
     try {
       return await this.repository.createFileEvidence({
         projectId,
         ...metadata,
+        category: category?.name || null,
         actorId,
         file: fileInfo,
         blob: {
@@ -127,7 +188,7 @@ class EvidenceService extends Service {
   normalizeMetadata(payload, fallbackName) {
     const value = input => String(input || '').trim();
     const name = value(payload.name) || fallbackName;
-    const category = value(payload.category) || null;
+    const categoryId = value(payload.categoryId) || null;
     const topic = value(payload.topic) || null;
     const description = value(payload.description) || null;
     const code = value(payload.code) || null;
@@ -135,8 +196,8 @@ class EvidenceService extends Service {
     const effectiveFrom = value(payload.effectiveFrom) || null;
     const effectiveTo = value(payload.effectiveTo) || null;
     if (name.length > 500) this.ctx.throw(400, '证据名称不能超过500个字符');
+    if (!categoryId) this.ctx.throw(400, '请选择证据分类');
     if (code && code.length > 100) this.ctx.throw(400, '证据编号不能超过100个字符');
-    if (category && category.length > 200) this.ctx.throw(400, '证据分类不能超过200个字符');
     if (topic && topic.length > 500) this.ctx.throw(400, '证据主题不能超过500个字符');
     if (description && description.length > 2000) this.ctx.throw(400, '证据说明不能超过2000个字符');
     if (!CONFIDENTIALITY.has(confidentiality)) this.ctx.throw(400, '无效的证据敏感级别');
@@ -146,7 +207,7 @@ class EvidenceService extends Service {
     return {
       name,
       code,
-      category,
+      categoryId,
       topic,
       description,
       confidentiality,
@@ -154,6 +215,13 @@ class EvidenceService extends Service {
       effectiveTo,
       cloudCenterId: value(payload.cloudCenterId) || null,
     };
+  }
+
+  async requireCategory(projectId, categoryId) {
+    if (!categoryId) return null;
+    const category = await this.repository.findCategory(projectId, categoryId);
+    if (!category || !category.is_active) this.ctx.throw(400, '证据分类不存在或已停用');
+    return category;
   }
 
   async review(projectId, evidenceId, status, actorId) {
@@ -173,10 +241,12 @@ class EvidenceService extends Service {
     if (!await this.repository.cloudCenterBelongsToProject(projectId, metadata.cloudCenterId)) {
       this.ctx.throw(400, '分支机构不属于当前项目');
     }
+    const category = await this.requireCategory(projectId, metadata.categoryId);
     const result = await this.repository.updateMetadata({
       projectId,
       evidenceId,
       ...metadata,
+      category: category?.name || null,
       actorId,
     });
     if (!result) this.ctx.throw(404, '证据不存在');

@@ -18,7 +18,7 @@ const formatBytes = value => {
 const returnTo = inboxMode ? '/evidence/inbox' : '/evidence';
 const filterUrl = overrides => {
   const params = new URLSearchParams();
-  const values = { search: filters.search, category: filters.category, ...overrides };
+  const values = { search: filters.search, categoryId: filters.categoryId, ...overrides };
   Object.entries(values).forEach(([key, value]) => {
     if (value !== '' && value !== null && value !== undefined) params.set(key, value);
   });
@@ -31,7 +31,7 @@ const filterUrl = overrides => {
     <span class="badge text-bg-secondary ms-1"><%= total %> 项</span>
   </div>
   <div class="ms-auto d-flex gap-2">
-    <% if (!inboxMode && canReview) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence/inbox">待审核</a><% } %>
+    <% if (!inboxMode && canReview) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceCategoryModal">分类管理</button><a class="btn btn-sm btn-outline-secondary" href="/evidence/inbox">待审核</a><% } %>
     <% if (inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
     <% if (canContribute) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceUploadModal">上传证据</button><% } %>
   </div>
@@ -39,7 +39,7 @@ const filterUrl = overrides => {
 
 <div class="card mb-3"><div class="card-body"><form method="get" action="<%= returnTo %>" class="row g-2 align-items-end">
   <div class="col-lg-5"><label class="form-label small mb-1">查找</label><input class="form-control form-control-sm" name="search" value="<%= filters.search %>" placeholder="名称、编号、分类、主题或原始文件名"></div>
-  <div class="col-lg-3"><label class="form-label small mb-1">分类</label><select class="form-select form-select-sm" name="category"><option value="">全部分类</option><% categories.forEach(category => { %><option value="<%= category.category %>" <%= filters.category === category.category ? 'selected' : '' %>><%= category.category %>（<%= category.total %>）</option><% }) %></select></div>
+  <div class="col-lg-3"><label class="form-label small mb-1">分类</label><select class="form-select form-select-sm" name="categoryId"><option value="">全部分类</option><% categories.filter(category => category.is_active || filters.categoryId === category.id).forEach(category => { %><option value="<%= category.id %>" <%= filters.categoryId === category.id ? 'selected' : '' %>><%= category.code %> · <%= category.name %>（<%= category.total %>）<%= category.is_active ? '' : '（已停用）' %></option><% }) %></select></div>
   <% if (!inboxMode) { %><div class="col-lg-2"><label class="form-label small mb-1">状态</label><select class="form-select form-select-sm" name="status"><option value="">全部状态</option><% Object.entries(statusLabels).forEach(([value, label]) => { %><option value="<%= value %>" <%= filters.status === value ? 'selected' : '' %>><%= label %></option><% }) %></select></div><% } %>
   <div class="col-lg-2 d-flex gap-2"><button class="btn btn-sm btn-primary" type="submit">筛选</button><a class="btn btn-sm btn-outline-secondary" href="<%= returnTo %>">重置</a></div>
 </form></div></div>
@@ -58,7 +58,7 @@ const filterUrl = overrides => {
         <% if (row.description) { %><div class="small text-secondary mt-1 evidence-description"><%= row.description %></div><% } %>
         <div class="small mt-1"><span class="badge text-bg-light"><%= row.evidence_kind === 'file' ? '文件证据' : '历史名称' %></span><% if (row.cloud_center_name) { %><span class="badge text-bg-light ms-1"><%= row.cloud_center_name %></span><% } %></div>
       </td>
-      <td><%= row.category || '未分类' %><% if (row.topic) { %><div class="small text-secondary"><%= row.topic %></div><% } %></td>
+      <td><% if (row.category_name) { %><span class="badge text-bg-light border"><%= row.category_code %> · <%= row.category_name %></span><% } else { %><span class="text-secondary"><%= row.category || '未分类' %></span><% } %><% if (row.topic) { %><div class="small text-secondary mt-1"><%= row.topic %></div><% } %></td>
       <td><span class="badge <%= statusClasses[row.status] || 'text-bg-secondary' %>"><%= statusLabels[row.status] || row.status %></span><% if (row.effective_to) { %><div class="small text-secondary mt-1">有效至 <%= row.effective_to %></div><% } %><% if (row.status === 'active' && row.approved_by_name) { %><div class="small text-secondary"><%= row.approved_by_name %> 审核</div><% } %></td>
       <td><% if (isFile) { %><div class="small evidence-filename"><%= row.original_filename %></div><div class="small text-secondary"><%= formatBytes(row.size_bytes) %> · v<%= row.version_no %></div><% } else { %><span class="text-secondary small">历史导入的名称记录，尚无附件</span><% } %></td>
       <td><span class="small">应答 <%= row.answer_ref_count %> · 检查 <%= row.result_ref_count %></span><% if (row.version_count > 1) { %><div class="small text-secondary"><%= row.version_count %> 个版本</div><% } %></td>
@@ -90,7 +90,7 @@ const filterUrl = overrides => {
       <div class="col-md-4"><label class="form-label" for="evidenceConfidentiality">敏感级别</label><select class="form-select" id="evidenceConfidentiality" name="confidentiality"><option value="internal">内部</option><option value="confidential">机密</option><option value="public">公开</option></select></div>
       <div class="col-md-8"><label class="form-label" for="evidenceName">证据名称</label><input class="form-control" id="evidenceName" name="name" maxlength="500" required></div>
       <div class="col-md-4"><label class="form-label" for="evidenceCode">证据编号</label><input class="form-control" id="evidenceCode" name="code" maxlength="100"></div>
-      <div class="col-md-6"><label class="form-label" for="evidenceCategory">分类</label><input class="form-control" id="evidenceCategory" name="category" maxlength="200" placeholder="如：制度文件、运行记录"></div>
+      <div class="col-md-6"><label class="form-label" for="evidenceCategory">分类</label><select class="form-select" id="evidenceCategory" name="categoryId" required><option value="">请选择分类</option><% categories.filter(category => category.is_active).forEach(category => { %><option value="<%= category.id %>"><%= category.code %> · <%= category.name %></option><% }) %></select></div>
       <div class="col-md-6"><label class="form-label" for="evidenceTopic">业务主题</label><input class="form-control" id="evidenceTopic" name="topic" maxlength="500"></div>
       <div class="col-12"><label class="form-label" for="evidenceDescription">说明</label><textarea class="form-control" id="evidenceDescription" name="description" rows="3" maxlength="2000"></textarea></div>
       <div class="col-md-6"><label class="form-label" for="evidenceEffectiveFrom">生效日期</label><input class="form-control" id="evidenceEffectiveFrom" name="effectiveFrom" type="date"></div>
@@ -101,12 +101,36 @@ const filterUrl = overrides => {
 </div></div></div>
 <% } %>
 
+<% if (!inboxMode && canReview) { %>
+<div class="modal fade" id="evidenceCategoryModal" tabindex="-1" aria-labelledby="evidenceCategoryTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+  <div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceCategoryTitle">证据分类管理</h2><div class="small text-secondary">分类仅属于当前项目。已停用分类不会出现在新上传和归类选项中。</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+  <div class="modal-body">
+    <div class="card mb-3"><div class="card-body"><form method="post" action="/evidence/categories" class="row g-2 align-items-end">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="col-md-6"><label class="form-label small mb-1">新增分类</label><input class="form-control form-control-sm" name="name" maxlength="200" placeholder="分类名称" required></div>
+      <div class="col-md-3"><label class="form-label small mb-1">编码（可选）</label><input class="form-control form-control-sm" name="code" maxlength="40" placeholder="如 12"></div>
+      <div class="col-md-3"><button class="btn btn-sm btn-primary w-100" type="submit">新增</button></div>
+      <div class="col-12"><input class="form-control form-control-sm" name="description" maxlength="1000" placeholder="分类说明（可选）"></div>
+    </form></div></div>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>分类</th><th>说明</th><th>证据数</th><th>状态</th><th>操作</th></tr></thead><tbody>
+      <% categories.forEach(category => { %><tr>
+        <td><strong><%= category.code %> · <%= category.name %></strong></td>
+        <td class="small text-secondary"><%= category.description || '-' %></td>
+        <td><%= category.total %></td>
+        <td><span class="badge <%= category.is_active ? 'text-bg-success' : 'text-bg-secondary' %>"><%= category.is_active ? '启用' : '停用' %></span></td>
+        <td><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceCategoryEdit<%= category.id.replace(/-/g, '') %>">编辑</button></td>
+      </tr><tr class="collapse" id="evidenceCategoryEdit<%= category.id.replace(/-/g, '') %>"><td colspan="5"><form method="post" action="/evidence/categories/<%= category.id %>" class="row g-2 align-items-end"><input type="hidden" name="_csrf" value="<%= csrf %>"><div class="col-md-5"><input class="form-control form-control-sm" name="name" maxlength="200" value="<%= category.name %>" required></div><div class="col-md-4"><input class="form-control form-control-sm" name="description" maxlength="1000" value="<%= category.description || '' %>"></div><div class="col-md-2"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="categoryActive<%= category.id.replace(/-/g, '') %>" name="isActive" value="on" <%= category.is_active ? 'checked' : '' %>><label class="form-check-label small" for="categoryActive<%= category.id.replace(/-/g, '') %>">启用</label></div></div><div class="col-md-1"><button class="btn btn-sm btn-primary w-100" type="submit">保存</button></div></form></td></tr><% }) %>
+    </tbody></table></div>
+  </div>
+</div></div></div>
+<% } %>
+
 <% if (canReview) { rows.filter(row => row.evidence_kind === 'file').forEach(row => { %>
 <div class="modal fade" id="evidenceMetadata<%= row.id.replace(/-/g, '') %>" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
   <form method="post" action="/evidence/<%= row.id %>/metadata"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnTo %>">
     <div class="modal-header"><h2 class="modal-title fs-5">维护证据信息</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
     <div class="modal-body"><div class="row g-3">
-      <div class="col-md-6"><label class="form-label">分类</label><input class="form-control" name="category" maxlength="200" value="<%= row.category || '' %>"></div>
+      <div class="col-md-6"><label class="form-label">分类</label><select class="form-select" name="categoryId" required><option value="">请选择分类</option><% categories.filter(category => category.is_active || category.id === row.category_id).forEach(category => { %><option value="<%= category.id %>" <%= row.category_id === category.id ? 'selected' : '' %>><%= category.code %> · <%= category.name %><%= category.is_active ? '' : '（已停用）' %></option><% }) %></select></div>
       <div class="col-md-6"><label class="form-label">业务主题</label><input class="form-control" name="topic" maxlength="500" value="<%= row.topic || '' %>"></div>
       <div class="col-12"><label class="form-label">说明</label><textarea class="form-control" name="description" rows="3" maxlength="2000"><%= row.description || '' %></textarea></div>
       <div class="col-md-4"><label class="form-label">敏感级别</label><select class="form-select" name="confidentiality"><% Object.entries(confidentialityLabels).forEach(([value, label]) => { %><option value="<%= value %>" <%= row.confidentiality === value ? 'selected' : '' %>><%= label %></option><% }) %></select></div>

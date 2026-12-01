@@ -1,5 +1,7 @@
 'use strict';
 
+const { DEFAULT_EVIDENCE_CATEGORIES } = require('../lib/evidenceCategories');
+
 class ProjectRepository {
   constructor(pool) {
     this.pool = pool;
@@ -63,6 +65,7 @@ class ProjectRepository {
       [ name, projectManagerId || null, sourceProjectId || null ]);
       const project = created.rows[0];
       if (source) await this.cloneProjectContents(client, source.id, project.id);
+      await this.ensureDefaultEvidenceCategories(client, project.id);
       if (projectManagerId) {
         await client.query(`
           INSERT INTO user_roles (user_id, role_id, project_id)
@@ -76,6 +79,18 @@ class ProjectRepository {
       throw error;
     } finally {
       client.release();
+    }
+  }
+
+  async ensureDefaultEvidenceCategories(client, projectId) {
+    for (const category of DEFAULT_EVIDENCE_CATEGORIES) {
+      await client.query(`
+        INSERT INTO evidence_categories
+          (project_id, code, name, description, sort_order)
+        VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (project_id, code) DO NOTHING`, [
+        projectId, category.code, category.name, category.description, category.sortOrder,
+      ]);
     }
   }
 

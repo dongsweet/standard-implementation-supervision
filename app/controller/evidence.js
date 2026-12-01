@@ -23,7 +23,7 @@ class EvidenceController extends Controller {
       filters: {
         search: String(this.ctx.query.search || ''),
         status: String(this.ctx.query.status || ''),
-        category: String(this.ctx.query.category || ''),
+        categoryId: String(this.ctx.query.categoryId || ''),
       },
       categories: await this.ctx.service.evidence.categories(project.id),
       canContribute: this.ctx.service.evidence.canContribute(project.id),
@@ -50,7 +50,7 @@ class EvidenceController extends Controller {
       filters: {
         search: String(this.ctx.query.search || ''),
         status: 'pending_review',
-        category: String(this.ctx.query.category || ''),
+        categoryId: String(this.ctx.query.categoryId || ''),
       },
       categories: await this.ctx.service.evidence.categories(project.id),
       canContribute: this.ctx.service.evidence.canContribute(project.id),
@@ -95,6 +95,28 @@ class EvidenceController extends Controller {
     );
     const target = safeReturnTo(this.ctx.request.body?.returnTo, status === 'active' ? '/evidence/inbox' : '/evidence/inbox');
     this.ctx.redirect(appendNotice(target, status === 'active' ? '证据审核通过' : '证据已驳回'));
+  }
+
+  async createCategory() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    await this.ctx.service.evidence.createCategory(
+      project.id,
+      this.ctx.request.body || {},
+      this.ctx.session.userId
+    );
+    this.ctx.redirect(appendNotice('/evidence', '证据分类已创建'));
+  }
+
+  async updateCategory() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    await this.ctx.service.evidence.updateCategory(
+      project.id,
+      this.ctx.params.categoryId,
+      this.ctx.request.body || {}
+    );
+    this.ctx.redirect(appendNotice('/evidence', '证据分类已更新'));
   }
 
   async updateMetadata() {
