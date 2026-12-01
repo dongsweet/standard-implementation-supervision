@@ -44,8 +44,8 @@ class ProjectBranchAnswerRepository {
   async listWorkbookTemplateRows(projectId, standardVersionId) {
     const result = await this.pool.query(`
       SELECT psi.standard_item_id,
-             psi.item_code_snapshot AS clause_number,
-             psi.standard_number_snapshot AS standard_number,
+             psi.item_code_snapshot,
+             psi.standard_number_snapshot,
              psi.response_requirement_snapshot AS response_requirement,
              sv.version AS standard_version, s.code AS standard_code, s.name AS standard_name
       FROM project_standard_items psi

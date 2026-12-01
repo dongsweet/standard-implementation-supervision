@@ -90,6 +90,26 @@ test('branch template rows use stable PostgreSQL column aliases', async () => {
   assert.doesNotMatch(queryText, /AS clauseNumber|AS standardNumber/);
 });
 
+test('multi-branch workbook template rows expose snapshot identifiers', async () => {
+  let queryText = '';
+  const repository = new ProjectBranchAnswerRepository({
+    async query(sql, values) {
+      queryText = String(sql);
+      assert.deepEqual(values, [ 'project-1', 'version-1' ]);
+      return { rows: [ {
+        standard_item_id: 'item-1',
+        standard_number_snapshot: '31168-2023-07002',
+        item_code_snapshot: '7.1.1 a)',
+      } ] };
+    },
+  });
+  const rows = await repository.listWorkbookTemplateRows('project-1', 'version-1');
+  assert.equal(rows[0].standard_number_snapshot, '31168-2023-07002');
+  assert.equal(rows[0].item_code_snapshot, '7.1.1 a)');
+  assert.match(queryText, /psi\.standard_number_snapshot,/);
+  assert.match(queryText, /psi\.item_code_snapshot,/);
+});
+
 test('branch answer overview selects a standard and branch before opening details', () => {
   const fs = require('node:fs');
   const path = require('node:path');
