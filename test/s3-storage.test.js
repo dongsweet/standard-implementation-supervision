@@ -62,6 +62,22 @@ test('MinIO provider reads objects and exposes bounded presigned URLs', async ()
   }
 });
 
+test('MinIO health check verifies bucket and temporary object read/write access', async () => {
+  const originalFetch = global.fetch;
+  const methods = [];
+  global.fetch = async (url, options) => {
+    methods.push(options.method);
+    return new Response(options.method === 'GET' ? 'ok' : '', { status: 200 });
+  };
+  try {
+    const result = await provider().health();
+    assert.equal(result.ok, true);
+    assert.deepEqual(methods, [ 'HEAD', 'PUT', 'GET', 'DELETE' ]);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
 test('MinIO provider surfaces bucket and authorization errors without leaking secrets', async () => {
   const originalFetch = global.fetch;
   global.fetch = async () => new Response(

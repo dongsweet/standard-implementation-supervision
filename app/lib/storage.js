@@ -220,6 +220,14 @@ class S3StorageProvider {
 
   async health() {
     await this.signedFetch({ method: 'HEAD', bucket: true });
+    const key = `.healthchecks/${crypto.randomUUID()}.txt`;
+    try {
+      await this.put(key, Buffer.from('ok'));
+      const data = await this.get(key);
+      if (data.toString() !== 'ok') throw new Error('对象存储读写校验失败');
+    } finally {
+      await this.remove(key).catch(() => {});
+    }
     return { ok: true, driver: this.driver, bucket: this.bucket, endpoint: this.endpoint };
   }
 }
