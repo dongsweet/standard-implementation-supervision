@@ -29,7 +29,8 @@ const MIME_TYPES = Object.freeze({
 
 function resolveStagedPath(root, stagedPath) {
   const base = path.resolve(root);
-  const target = path.resolve(base, String(stagedPath || ''));
+  const portablePath = String(stagedPath || '').replace(/\\/g, '/');
+  const target = path.resolve(base, portablePath);
   if (target !== base && !target.startsWith(base + path.sep)) {
     throw new Error(`暂存路径越界：${stagedPath}`);
   }
@@ -43,8 +44,9 @@ function mimeTypeFor(filename) {
 }
 
 function evidenceNameFor(stagedPath) {
-  const name = path.basename(String(stagedPath || ''));
-  const extension = path.extname(name);
+  const portablePath = String(stagedPath || '').replace(/\\/g, '/');
+  const name = portablePath.split('/').filter(Boolean).pop() || '';
+  const extension = path.posix.extname(name);
   const stem = extension ? name.slice(0, -extension.length) : name;
   return (stem.trim() || '证据材料').slice(0, 500);
 }
