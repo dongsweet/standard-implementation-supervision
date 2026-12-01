@@ -1,11 +1,11 @@
 'use strict';
 
 const path = require('node:path');
+const os = require('node:os');
 const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
 const Service = require('egg').Service;
 const StandardImportJobRepository = require('../repository/standardImportJob');
-const { createStorageProvider } = require('../lib/storage');
 const { ocrPdf, progressForStage } = require('../lib/pdfStandardExtract');
 const { mergeComparisonIntoTree, parseComparisonFile } = require('../lib/standardComparison');
 const { recalculateHierarchy } = require('../lib/standardOutline');
@@ -22,8 +22,8 @@ class StandardPdfImportService extends Service {
     return new StandardImportJobRepository(this.ctx.app.db);
   }
 
-  get storage() {
-    return createStorageProvider(this.config.storage);
+  async getStorage() {
+    return this.ctx.service.storage.createProvider();
   }
 
   async create(versionId, file, comparisonFile, userId) {
@@ -40,14 +40,15 @@ class StandardPdfImportService extends Service {
     if (pdfBuffer.length > maxBytes) this.ctx.throw(400, `PDF不能超过${this.config.pdfImport.maxMb}MB`);
     const suffix = randomUUID();
     const storageKey = `standard-imports/${versionId}/${suffix}.pdf`;
-    await this.storage.put(storageKey, pdfBuffer);
+    const storage = await this.getStorage();
+    await storage.put(storageKey, pdfBuffer);
 
     let comparisonStorageKey = null;
     if (comparisonFile) {
       const comparisonBuffer = await fs.readFile(comparisonFile.filepath);
       if (comparisonBuffer.length > maxBytes) this.ctx.throw(400, `对照文件不能超过${this.config.pdfImport.maxMb}MB`);
       comparisonStorageKey = `standard-imports/${versionId}/${suffix}-comparison${path.extname(comparisonFile.filename).toLowerCase()}`;
-      await this.storage.put(comparisonStorageKey, comparisonBuffer);
+      await storage.put(comparisonStorageKey, comparisonBuffer);
     }
     return this.repository.create({
       versionId,
@@ -60,15 +61,19 @@ class StandardPdfImportService extends Service {
   }
 
   async process(jobId, versionId) {
+    const tempDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'standard-import-'));
     try {
       await this.repository.markProcessing(jobId);
       const job = await this.repository.find(versionId, jobId);
       if (!job) throw new Error('PDF导入任务不存在');
-      const filePath = path.join(this.config.storage.localRoot, job.storage_key);
+      const storage = await this.getStorage();
+      const filePath = path.join(tempDirectory, 'source.pdf');
+      await fs.writeFile(filePath, await storage.get(job.storage_key));
       let comparisonResult = null;
       let parsedComparison = null;
       if (job.comparison_storage_key) {
-        const comparisonPath = path.join(this.config.storage.localRoot, job.comparison_storage_key);
+        const comparisonPath = path.join(tempDirectory, `comparison${path.extname(job.comparison_filename || '')}`);
+        await fs.writeFile(comparisonPath, await storage.get(job.comparison_storage_key));
         parsedComparison = await parseComparisonFile(comparisonPath, job.comparison_filename);
         comparisonResult = {
           fileName: job.comparison_filename,
@@ -93,6 +98,8 @@ class StandardPdfImportService extends Service {
     } catch (error) {
       this.ctx.logger.error('PDF standard import failed', error);
       await this.repository.fail(jobId, error.message);
+    } finally {
+      await fs.rm(tempDirectory, { recursive: true, force: true });
     }
   }
 
@@ -113,9 +120,10 @@ class StandardPdfImportService extends Service {
     }
     const keys = [ result.storageKey, result.comparisonStorageKey ].filter(Boolean);
     const cleanupFailures = [];
+    const storage = await this.getStorage();
     for (const key of keys) {
       try {
-        await this.storage.remove(key);
+        await storage.remove(key);
       } catch (error) {
         this.ctx.logger.warn('PDF standard import temporary file cleanup failed', { key, error: error.message });
         cleanupFailures.push(key);

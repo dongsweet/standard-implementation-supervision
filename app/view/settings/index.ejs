@@ -2,6 +2,26 @@
   <p class="text-secondary mb-0">系统级集成配置仅系统管理员可维护。AI 服务用于监督定义去重复核和 PDF 导入结果的辅助校对。</p>
 </div>
 
+<div class="card mb-3">
+  <div class="card-header d-flex align-items-center"><h3 class="card-title">文件存储</h3><span class="badge <%= storage.driver === 's3' ? 'text-bg-primary' : 'text-bg-secondary' %> ms-auto"><%= storage.driver === 's3' ? 'MinIO / S3' : '本地存储' %></span></div>
+  <form method="post" action="/settings/storage" id="storageSettingsForm">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="card-body row g-3">
+      <div class="col-12 col-lg-4"><label class="form-label" for="storageDriver">存储方式</label><select class="form-select" id="storageDriver" name="driver"><option value="local" <%= storage.driver === 'local' ? 'selected' : '' %>>本地存储</option><option value="s3" <%= storage.driver === 's3' ? 'selected' : '' %>>MinIO / S3 兼容对象存储</option></select></div>
+      <div class="col-12 col-lg-8 d-flex align-items-end"><div class="alert alert-info py-2 px-3 mb-0 w-100">证据文件会和 PDF 导入临时文件使用同一存储。切换存储不会迁移已有文件，已有记录仍按各自保存的存储驱动读取。</div></div>
+      <div class="col-12 storage-s3-field"><label class="form-label" for="storageS3Endpoint">MinIO / S3 地址</label><input class="form-control" id="storageS3Endpoint" name="s3Endpoint" value="<%= storage.s3Endpoint %>" placeholder="例如：http://172.20.30.50:9000"><div class="form-text">填写 Endpoint 根地址，不要包含 Bucket；Bucket 需提前创建。</div></div>
+      <div class="col-md-6 col-lg-4 storage-s3-field"><label class="form-label" for="storageS3Bucket">Bucket</label><input class="form-control" id="storageS3Bucket" name="s3Bucket" value="<%= storage.s3Bucket %>" placeholder="例如：standard-supervision"></div>
+      <div class="col-md-6 col-lg-4 storage-s3-field"><label class="form-label" for="storageS3Region">区域</label><input class="form-control" id="storageS3Region" name="s3Region" value="<%= storage.s3Region || 'us-east-1' %>"></div>
+      <div class="col-md-6 col-lg-4 storage-s3-field"><label class="form-label" for="storageS3TimeoutMs">连接超时（毫秒）</label><input class="form-control" id="storageS3TimeoutMs" name="s3TimeoutMs" type="number" min="1000" max="60000" step="1000" value="<%= storage.s3TimeoutMs %>"></div>
+      <div class="col-md-6 col-lg-4 storage-s3-field"><label class="form-label" for="storageS3AccessKeyId">Access Key ID</label><input class="form-control" id="storageS3AccessKeyId" name="s3AccessKeyId" value="<%= storage.s3AccessKeyId %>" autocomplete="off"></div>
+      <div class="col-md-6 col-lg-4 storage-s3-field"><label class="form-label" for="storageS3SecretAccessKey">Secret Access Key</label><input class="form-control" id="storageS3SecretAccessKey" name="s3SecretAccessKey" type="password" autocomplete="new-password" placeholder="<%= storage.secretConfigured ? '已配置；留空保持不变' : '请输入密钥' %>"><div class="form-text">密钥使用应用密钥加密后保存，页面不会回显明文。</div></div>
+      <div class="col-md-6 col-lg-4 storage-s3-field"><label class="form-label" for="storageS3Prefix">对象键前缀</label><input class="form-control" id="storageS3Prefix" name="s3Prefix" value="<%= storage.s3Prefix %>"><div class="form-text">例如：standard-implementation-supervision。</div></div>
+      <% if (storage.secretConfigured) { %><div class="col-12 storage-s3-field"><div class="form-check"><input class="form-check-input" type="checkbox" id="clearS3SecretAccessKey" name="clearS3SecretAccessKey" value="on"><label class="form-check-label text-danger" for="clearS3SecretAccessKey">清除已保存的对象存储密钥</label></div></div><% } %>
+    </div>
+    <div class="card-footer d-flex gap-2 justify-content-end"><button class="btn btn-outline-primary" type="button" id="testStorageButton">测试连接</button><button class="btn btn-primary" type="submit">保存配置</button></div>
+  </form>
+</div>
+
 <div class="card">
   <div class="card-header d-flex align-items-center"><h3 class="card-title">AI 服务</h3><span class="badge <%= ai.enabled ? 'text-bg-success' : 'text-bg-secondary' %> ms-auto"><%= ai.enabled ? '已启用' : '未启用' %></span></div>
   <form method="post" action="/settings/ai">
@@ -20,6 +40,47 @@
 
 <script>
   (() => {
+    const driver = document.getElementById('storageDriver');
+    const updateStorageFields = () => {
+      document.querySelectorAll('.storage-s3-field').forEach(field => {
+        field.classList.toggle('d-none', driver.value !== 's3');
+      });
+    };
+    driver.addEventListener('change', updateStorageFields);
+    updateStorageFields();
+
+    const storageButton = document.getElementById('testStorageButton');
+    storageButton.addEventListener('click', async () => {
+      storageButton.disabled = true;
+      const original = storageButton.textContent;
+      storageButton.textContent = '测试中…';
+      try {
+        const response = await fetch('/settings/storage/test', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-csrf-token': '<%= csrf %>', accept: 'application/json' },
+          body: JSON.stringify({
+            driver: driver.value,
+            s3Endpoint: document.getElementById('storageS3Endpoint').value,
+            s3Bucket: document.getElementById('storageS3Bucket').value,
+            s3Region: document.getElementById('storageS3Region').value,
+            s3AccessKeyId: document.getElementById('storageS3AccessKeyId').value,
+            s3SecretAccessKey: document.getElementById('storageS3SecretAccessKey').value,
+            clearS3SecretAccessKey: document.getElementById('clearS3SecretAccessKey')?.checked || false,
+            s3Prefix: document.getElementById('storageS3Prefix').value,
+            s3TimeoutMs: document.getElementById('storageS3TimeoutMs').value
+          })
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.message || '连接测试失败');
+        window.showAppToast(driver.value === 's3' ? 'MinIO / S3 连接成功' : '本地存储可正常读写');
+      } catch (error) {
+        window.showAppNotice(error.message, '文件存储连接测试失败');
+      } finally {
+        storageButton.disabled = false;
+        storageButton.textContent = original;
+      }
+    });
+
     const button = document.getElementById('testAiButton');
     button.addEventListener('click', async () => {
       button.disabled = true;

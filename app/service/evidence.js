@@ -4,7 +4,6 @@ const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const Service = require('egg').Service;
 const EvidenceRepository = require('../repository/evidence');
-const { createStorageProvider } = require('../lib/storage');
 const { validateEvidenceFile } = require('../lib/evidenceFile');
 const {
   canReadProject,
@@ -20,9 +19,8 @@ class EvidenceService extends Service {
     return new EvidenceRepository(this.ctx.app.db);
   }
 
-  get storage() {
-    if (!this.storageProvider) this.storageProvider = createStorageProvider(this.config.storage);
-    return this.storageProvider;
+  async getStorage() {
+    return this.ctx.service.storage.createProvider();
   }
 
   canRead(projectId) {
@@ -90,13 +88,14 @@ class EvidenceService extends Service {
     const storageKey = `evidence-blobs/sha256/${sha256.slice(0, 2)}/${sha256}`;
     let blob = await this.repository.findBlobBySha(sha256);
     if (!blob) {
-      await this.storage.put(storageKey, buffer);
+      const storage = await this.getStorage();
+      await storage.put(storageKey, buffer);
       blob = {
         sha256,
         size_bytes: fileInfo.sizeBytes,
         mime_type: fileInfo.mimeType,
-        storage_driver: this.storage.driver,
-        storage_bucket: null,
+        storage_driver: storage.driver,
+        storage_bucket: storage.driver === 's3' ? storage.bucket : null,
         storage_key: storageKey,
       };
     }
@@ -224,7 +223,11 @@ class EvidenceService extends Service {
     this.requireRead(projectId);
     const evidence = await this.repository.findDownload({ projectId, evidenceId, versionId });
     if (!evidence) this.ctx.throw(404, '证据文件不存在');
-    const data = await this.storage.get(evidence.storage_key);
+    const storage = await this.ctx.service.storage.createProvider({
+      driver: evidence.storage_driver,
+      s3Bucket: evidence.storage_bucket || undefined,
+    });
+    const data = await storage.get(evidence.storage_key);
     return { evidence, data };
   }
 }

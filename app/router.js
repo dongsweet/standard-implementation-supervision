@@ -102,6 +102,8 @@ module.exports = app => {
   router.get('/audit-logs', controller.auditLog.index);
   router.post('/settings/ai', controller.systemSetting.saveAi);
   router.post('/settings/ai/test', controller.systemSetting.testAi);
+  router.post('/settings/storage', controller.systemSetting.saveStorage);
+  router.post('/settings/storage/test', controller.systemSetting.testStorage);
   router.get('/users', controller.user.index);
   router.post('/users', controller.user.create);
   router.post('/users/:userId/active', controller.user.toggleActive);
