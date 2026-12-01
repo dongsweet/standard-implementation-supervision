@@ -7,7 +7,8 @@ const chapterControlResetUrl = String(typeof resetUrl === 'string' ? resetUrl : 
 const chapterControlFilters = filters || {};
 const chapterControlPagination = pagination || {};
 const chapterControlOptions = Array.isArray(chapterOptions) ? chapterOptions : [];
-const chapterControlHiddenFields = controlHiddenFields && typeof controlHiddenFields === 'object'
+const chapterControlHiddenFields = typeof controlHiddenFields !== 'undefined'
+  && controlHiddenFields && typeof controlHiddenFields === 'object'
   ? controlHiddenFields
   : {};
 const chapterControlPageUrl = typeof pageUrl === 'function' ? pageUrl : () => '#';

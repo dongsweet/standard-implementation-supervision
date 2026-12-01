@@ -100,6 +100,8 @@ test('keeps the compact answer table inside the viewport without horizontal navi
   assert.match(view, /include\('\.\/partials\/chapter-filter-pagination'/);
   assert.match(view, /controlMode: 'answer'/);
   assert.match(view, /<div class="answer-page-shell">/);
+  const filterPartial = fs.readFileSync(path.join(root, 'projects/partials/chapter-filter-pagination.ejs'), 'utf8');
+  assert.match(filterPartial, /typeof controlHiddenFields !== 'undefined'/);
   assert.match(view, /include\('\.\/partials\/chapter-heading-groups'/);
   assert.match(view, /controlMode: 'answer'/);
 });
