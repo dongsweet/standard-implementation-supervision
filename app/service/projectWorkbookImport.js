@@ -9,8 +9,20 @@ class ProjectWorkbookImportService extends Service {
     return new ProjectWorkbookImportRepository(this.ctx.app.db);
   }
 
-  async createJob(projectId, filePath, fileName, createdBy) {
+  async createJob(projectId, filePath, fileName, createdBy, { branchId = '', standardVersionId = '' } = {}) {
     const parsed = await parseProjectWorkbookFile(filePath, fileName);
+    let targetBranch = null;
+    if (branchId) {
+      targetBranch = await this.repository.getProjectBranch(projectId, branchId);
+      if (!targetBranch) this.ctx.throw(404, '分支机构未纳入当前项目');
+      if (!standardVersionId || !await this.repository.projectHasVersion(projectId, standardVersionId)) {
+        this.ctx.throw(404, '规范版本未纳入当前项目');
+      }
+      parsed.importScope = 'branch';
+      parsed.targetBranchId = targetBranch.id;
+      parsed.targetBranchName = targetBranch.name;
+      parsed.standardVersionId = standardVersionId;
+    }
     return this.repository.createJob({
       projectId,
       fileName: String(fileName || '项目数据.xlsx').slice(0, 500),
@@ -20,9 +32,14 @@ class ProjectWorkbookImportService extends Service {
   }
 
   async getReview(projectId, jobId, pagination = {}) {
-    const result = await this.repository.getReview(projectId, jobId, pagination);
-    if (!result) this.ctx.throw(404, '项目数据导入任务不存在');
-    return result;
+    try {
+      const result = await this.repository.getReview(projectId, jobId, pagination);
+      if (!result) this.ctx.throw(404, '项目数据导入任务不存在');
+      return result;
+    } catch (error) {
+      if (error.code === 'PROJECT_IMPORT_BRANCH_NOT_FOUND') this.ctx.throw(409, error.message);
+      throw error;
+    }
   }
 
   async apply(projectId, jobId, payload, actorId) {
@@ -39,7 +56,7 @@ class ProjectWorkbookImportService extends Service {
         actorId,
       });
     } catch (error) {
-      if ([ 'PROJECT_IMPORT_NOT_FOUND', 'PROJECT_IMPORT_NOT_READY', 'PROJECT_IMPORT_INVALID_CENTER_MAPPING', 'PROJECT_IMPORT_UNMATCHED', 'PROJECT_IMPORT_CONTENT_DIFFERENCE', 'PROJECT_IMPORT_ASSIGNMENT_REVIEW', 'PROJECT_IMPORT_NO_MATCH' ].includes(error.code)) {
+      if ([ 'PROJECT_IMPORT_NOT_FOUND', 'PROJECT_IMPORT_NOT_READY', 'PROJECT_IMPORT_INVALID_CENTER_MAPPING', 'PROJECT_IMPORT_UNMATCHED', 'PROJECT_IMPORT_CONTENT_DIFFERENCE', 'PROJECT_IMPORT_ASSIGNMENT_REVIEW', 'PROJECT_IMPORT_NO_MATCH', 'PROJECT_IMPORT_BRANCH_NOT_FOUND' ].includes(error.code)) {
         this.ctx.throw(409, error.message);
       }
       throw error;

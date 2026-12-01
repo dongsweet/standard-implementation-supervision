@@ -52,8 +52,34 @@ const canEditItemAnswer = item => item.answer_editable === true;
       <h2 class="h4 mb-1">分支应答</h2>
       <div class="text-secondary">当前项目：<strong><%= currentProject.name %></strong>　维护本分支安全措施运行情况、实际证据和符合性标记。</div>
     </div>
-    <div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="/branch-answers">返回选择标准与分支</a><a class="btn btn-sm btn-outline-secondary" href="/project-overview">返回项目总览</a></div>
+    <div class="ms-auto d-flex flex-wrap gap-2">
+      <a class="btn btn-sm btn-outline-secondary" href="<%= detailPath %>/import-template">下载分支导入模板</a>
+      <% if (canEditAllAnswers) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#branchAnswerImportModal">导入分支应答</button><% } %>
+      <a class="btn btn-sm btn-outline-secondary" href="/branch-answers">返回选择标准与分支</a>
+      <a class="btn btn-sm btn-outline-secondary" href="/project-overview">返回项目总览</a>
+    </div>
   </div>
+
+  <% if (canEditAllAnswers) { %>
+    <div class="modal fade" id="branchAnswerImportModal" tabindex="-1" aria-labelledby="branchAnswerImportModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <form method="post" action="/projects/<%= currentProject.id %>/data-imports" enctype="multipart/form-data">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <input type="hidden" name="branchId" value="<%= branch.id %>">
+          <input type="hidden" name="standardVersionId" value="<%= selectedVersion.standard_version_id %>">
+          <input type="hidden" name="returnTo" value="<%= detailPath %>">
+          <div class="modal-header"><div><h2 class="modal-title fs-5" id="branchAnswerImportModalLabel">导入分支应答</h2><div class="small text-secondary"><%= branch.name %> · <%= selectedVersion.standard_code %> · <%= selectedVersion.version %></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+          <div class="modal-body">
+            <p class="small text-secondary mb-3">按单元格导入：标准化编号、条款号仅用于定位；填写了的安全措施描述、实际证据、适用性、符合性和备注会更新当前分支，空白单元格保持原值。本次不会修改全局章节应答、赋值或检查记录。</p>
+            <a class="btn btn-sm btn-outline-secondary mb-3" href="<%= detailPath %>/import-template">下载当前分支模板</a>
+            <input class="form-control" type="file" name="file" accept=".xlsx" required>
+            <div class="form-text mt-2">上传后先预览差异，再确认写入。</div>
+          </div>
+          <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">上传并预览</button></div>
+        </form>
+      </div></div>
+    </div>
+  <% } %>
 
   <div class="row row-cols-2 row-cols-lg-5 g-2 mb-3">
     <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">分支机构</div><strong><%= branch.name %></strong></div></div></div>

@@ -141,6 +141,21 @@ test('normalizes simple status and skips default empty evidence', () => {
   assert.deepEqual(splitEvidence('证据1\n无\n证据2'), [ '证据1', '证据2' ]);
 });
 
+test('parses the branch answer template description column', () => {
+  const result = parseAnswerWorkbookRows([ {
+    name: '分支标准',
+    rows: [
+      [ '标准化编号', '条款号', '是否重点项', '应答赋值', '安全措施运行情况描述', '实际证据', '适用性标记', '符合性标记', '备注' ],
+      [ '31168-2023-07002', '7.1.1 a)', '', '', '已部署边界监控', '监控截图', '适用', '符合', '分支备注' ],
+    ],
+  } ]);
+  assert.equal(result.importMode, 'answer');
+  assert.equal(result.rows[0].complianceDescription, '已部署边界监控');
+  assert.equal(result.rows[0].actualEvidence, '监控截图');
+  assert.equal(result.rows[0].applicability, 'applicable');
+  assert.equal(result.rows[0].answerStatus, 'satisfied');
+});
+
 test('parses the standard answer workbook and keeps assignment details per placeholder', () => {
   const result = parseAnswerWorkbookRows([
     {
@@ -407,6 +422,42 @@ test('filters preview by rows with changes while retaining the whole row fields'
   assert.deepEqual(onlyChanged.previewRows[0].importFields.map(field => field.changed), [ true, false ]);
 });
 
+test('previews a branch import against the selected branch and excludes global-only fields', async () => {
+  const repository = new ProjectWorkbookImportRepository({ query: async () => ({ rows: [] }) });
+  repository.getJob = async () => ({ payload: {
+    importMode: 'answer', importScope: 'branch', targetBranchId: 'branch-1',
+    standardVersionId: 'version-1',
+    rows: [ {
+      sourceKind: 'answer', sourceSheet: 'Sheet1', sourceRow: 3, standardNumber: '31168-2023-07002',
+      assignmentText: '不应预览的全局赋值', isKey: true,
+      complianceDescription: '分支措施新描述', actualEvidence: '分支证据A\n分支证据B',
+      applicability: 'applicable', answerStatus: 'satisfied', answerNotes: '分支备注',
+    } ],
+  } });
+  repository.listProjectCloudCenters = async () => [ { id: 'branch-1', code: 'BRANCH-1', name: '抚州' } ];
+  let requestedBranch = null;
+  repository.listProjectStandardItems = async (projectId, branchId) => {
+    requestedBranch = branchId;
+    return [ {
+      standard_item_id: 'item-07002', item_code_snapshot: '7.1.1 a)', standard_number_snapshot: '31168-2023-07002',
+      explanation_snapshot: null, content_snapshot: '监控外部边界。',
+      current_compliance_description: '旧分支描述', current_actual_evidence: '分支证据A',
+      current_applicability: 'unspecified', current_status: 'unassessed',
+    } ];
+  };
+  const review = await repository.getReview('project-1', 'job-1');
+  assert.equal(requestedBranch, 'branch-1');
+  assert.equal(review.branchImport, true);
+  assert.equal(review.branch.name, '抚州');
+  assert.equal(review.summary.importScope, 'branch');
+  assert.equal(review.summary.evidenceItemCount, 2);
+  assert.deepEqual(review.previewRows[0].importFields.map(field => field.label), [
+    '安全措施运行情况描述', '实际证据', '适用性', '符合性', '备注',
+  ]);
+  assert.equal(review.previewRows[0].importFields.some(field => field.label === '应答赋值'), false);
+  assert.equal(review.previewRows[0].importFields.some(field => field.label === '重点项'), false);
+});
+
 test('does not import an assignment value when the matched standard item has no assignment placeholder', async () => {
   const repository = new ProjectWorkbookImportRepository({ query: async () => ({ rows: [] }) });
   repository.getJob = async () => ({ payload: { importMode: 'answer', rows: [ {
@@ -507,6 +558,73 @@ test('writes assignment details, implementation requirements, and real evidence 
   assert.equal(result.matchedCount, 1);
   assert.equal(result.evidenceCount, 1);
   assert.equal(result.cloudAnswerCount, 0);
+});
+
+test('writes only the selected branch answer and its evidence during branch import', async () => {
+  const calls = [];
+  const payload = {
+    importMode: 'answer', importScope: 'branch', targetBranchId: 'branch-1',
+    standardVersionId: 'version-1',
+    rows: [ {
+      sourceKind: 'answer', standardNumber: '31168-2023-07002', clauseNumber: '7.1.1 a)',
+      assignmentText: '不应写入的赋值', isKey: true,
+      complianceDescription: '分支安全措施描述', actualEvidence: '分支证据A\n分支证据B',
+      applicability: 'applicable', answerStatus: 'satisfied', answerNotes: '分支备注',
+      assignmentDetails: [], cloudCenters: {}, supervision: [],
+    } ],
+  };
+  const client = {
+    async query(sql, values) {
+      const statement = sql.replace(/\s+/g, ' ').trim();
+      calls.push({ statement, values });
+      if ([ 'BEGIN', 'COMMIT', 'ROLLBACK' ].includes(statement)) return { rowCount: 0, rows: [] };
+      if (statement.includes('FROM project_data_import_jobs') && statement.includes('FOR UPDATE')) {
+        return { rowCount: 1, rows: [ { id: 'job-1', status: 'ready', original_filename: 'branch.xlsx', payload } ] };
+      }
+      if (statement.includes('FROM project_cloud_centers')) {
+        return { rowCount: 1, rows: [ { id: 'branch-1', code: 'BRANCH-1', name: '抚州' } ] };
+      }
+      if (statement.includes('WITH project_items AS')) return { rowCount: 1, rows: [ {
+        standard_item_id: 'item-07002', source_item_id: 'item-07002',
+        item_code_snapshot: '7.1.1 a)', standard_number_snapshot: '31168-2023-07002',
+        explanation_snapshot: null, content_snapshot: '监控外部边界。',
+        item_code: '7.1.1 a)', standard_number: '31168-2023-07002',
+        explanation: null, content: '监控外部边界。', snapshot_missing: false, chapter_code: '7',
+      } ] };
+      if (statement.startsWith('INSERT INTO project_standard_answers')) {
+        return { rowCount: 1, rows: [ { id: 'branch-answer-1' } ] };
+      }
+      if (statement.startsWith('INSERT INTO evidence_materials')) {
+        return { rowCount: 1, rows: [ { id: `evidence-${values[1]}` } ] };
+      }
+      if (statement.startsWith('INSERT INTO answer_evidence')) return { rowCount: 1, rows: [] };
+      if (statement.startsWith('UPDATE project_data_import_jobs')) return { rowCount: 1, rows: [] };
+      throw new Error(`Unexpected query: ${statement}`);
+    },
+    release() {},
+  };
+  const repository = new ProjectWorkbookImportRepository({ connect: async () => client });
+  const result = await repository.apply({
+    projectId: 'project-1', jobId: 'job-1', cloudCenterIds: [],
+    acknowledgeUnmatched: false, acknowledgeContentDifferences: false,
+    acknowledgeAssignmentReview: false, actorId: 'user-1',
+  });
+  const answerWrite = calls.find(call => call.statement.startsWith('INSERT INTO project_standard_answers'));
+  assert.ok(answerWrite);
+  assert.match(answerWrite.statement, /cloud_center_id/);
+  assert.doesNotMatch(answerWrite.statement, /clause_assignment|assignment_details|is_key|pending_evidence|responsible_text/);
+  assert.deepEqual(answerWrite.values, [
+    'project-1', 'item-07002', 'branch-1', '分支安全措施描述',
+    '分支证据A\n分支证据B', 'applicable', 'satisfied', '分支备注',
+  ]);
+  assert.equal(calls.filter(call => call.statement.startsWith('INSERT INTO project_standard_answers')).length, 1);
+  assert.equal(calls.filter(call => call.statement.startsWith('INSERT INTO evidence_materials')).length, 2);
+  assert.equal(result.importScope, 'branch');
+  assert.equal(result.answerCount, 0);
+  assert.equal(result.cloudAnswerCount, 1);
+  assert.equal(result.evidenceCount, 2);
+  assert.equal(result.definitionCount, 0);
+  assert.equal(result.executionCount, 0);
 });
 
 test('does not add a missing parent standard item during answer import', async () => {

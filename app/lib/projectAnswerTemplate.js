@@ -112,7 +112,7 @@ function uniqueSheetName(base, usedNames, version = '') {
   return candidate;
 }
 
-function addStandardSheet(workbook, rows, sheetName) {
+function addStandardSheet(workbook, rows, sheetName, { complianceDescriptionLabel = '制度符合性描述' } = {}) {
   const sheet = workbook.addWorksheet(sheetName, { views: [ { state: 'frozen', ySplit: 2 } ] });
   const sample = rows[0] || {};
   const standardTitle = [
@@ -125,7 +125,9 @@ function addStandardSheet(workbook, rows, sheetName) {
   sheet.getCell('A1').font = { bold: true, size: 14, color: { argb: 'FF1F4D36' } };
   sheet.getCell('A1').alignment = { vertical: 'middle' };
   sheet.getRow(1).height = 28;
-  sheet.addRow(SUMMARY_HEADERS);
+  const headers = SUMMARY_HEADERS.slice();
+  headers[4] = complianceDescriptionLabel;
+  sheet.addRow(headers);
   styleHeader(sheet.getRow(2));
 
   for (const row of rows) {
@@ -159,7 +161,7 @@ function addStandardSheet(workbook, rows, sheetName) {
   return sheet;
 }
 
-async function buildProjectAnswerWorkbook({ rows = [] } = {}) {
+async function buildProjectAnswerWorkbook({ rows = [], complianceDescriptionLabel = '制度符合性描述' } = {}) {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = '安全规范落实与持续监管系统';
   workbook.created = new Date();
@@ -175,7 +177,7 @@ async function buildProjectAnswerWorkbook({ rows = [] } = {}) {
   for (const standardRows of grouped.values()) {
     const base = safeSheetBase(standardRows);
     const sheetName = uniqueSheetName(base, usedNames, standardRows[0]?.standard_version);
-    addStandardSheet(workbook, standardRows, sheetName);
+    addStandardSheet(workbook, standardRows, sheetName, { complianceDescriptionLabel });
   }
   if (!grouped.size) {
     const sheet = workbook.addWorksheet('标准应答');

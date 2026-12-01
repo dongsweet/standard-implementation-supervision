@@ -27,6 +27,14 @@ class ProjectBranchAnswerService extends Service {
     return this.repository.getBranch(projectId, branchId);
   }
 
+  async projectHasVersion(projectId, standardVersionId) {
+    return this.repository.projectHasVersion(projectId, standardVersionId);
+  }
+
+  async listTemplateRows(projectId, branchId, standardVersionId) {
+    return this.repository.listTemplateRows(projectId, branchId, standardVersionId);
+  }
+
   async getAnswerPage(projectId, branchId, standardVersionId, query = {}) {
     return this.repository.getAnswerPage({
       projectId,

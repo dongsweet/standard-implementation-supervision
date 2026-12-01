@@ -361,6 +361,7 @@ function parseAnswerWorkbookRows(sheets) {
   const summarySheets = sheets.filter(sheet => sheet !== detailSheet
     && findHeaderRow(sheet.rows || [], [ '标准化编号' ])
     && (findHeaderRow(sheet.rows || [], [ '标准化编号', '制度符合性描述' ])
+      || findHeaderRow(sheet.rows || [], [ '标准化编号', '安全措施运行情况描述' ])
       || findHeaderRow(sheet.rows || [], [ '标准化编号', '实际证据' ])));
   const onlyDetailSheet = !summarySheets.length && detailSheet ? detailSheet : null;
   if (!summarySheets.length && !detailSheet) return null;
@@ -409,7 +410,7 @@ function parseAnswerWorkbookRows(sheets) {
       clauseNumber: findAnswerColumn(headers, [ '条款号' ]),
       projectSequence: findAnswerColumn(headers, [ '项目表序号(A列)', '项目表序号' ]),
       assignment: findAnswerColumn(headers, [ '应答赋值' ]),
-      complianceDescription: findAnswerColumn(headers, [ '制度符合性描述' ]),
+      complianceDescription: findAnswerColumn(headers, [ '制度符合性描述', '安全措施运行情况描述' ]),
       actualEvidence: findAnswerColumn(headers, [ '实际证据' ]),
       applicability: findAnswerColumn(headers, [ '适用性标记' ]),
       answerStatus: findAnswerColumn(headers, [ '符合性标记' ]),
@@ -460,7 +461,7 @@ function parseAnswerWorkbookRows(sheets) {
       rawCurrentAssignment: findAnswerColumn(headers, [ '原始当前赋值（导入）', '原始当前赋值' ]),
       currentAssignment: findAnswerColumn(headers, [ '当前赋值' ]),
       label: findAnswerColumn(headers, [ '需赋值项或选择项', '占位符提示' ]),
-      complianceDescription: findAnswerColumn(headers, [ '制度符合性描述' ]),
+      complianceDescription: findAnswerColumn(headers, [ '制度符合性描述', '安全措施运行情况描述' ]),
       actualEvidence: findAnswerColumn(headers, [ '实际证据' ]),
       review: findAnswerColumn(headers, [ '需要复核' ]),
       reviewReason: findAnswerColumn(headers, [ '复核原因' ]),

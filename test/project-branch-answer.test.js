@@ -77,6 +77,7 @@ test('branch answer overview selects a standard and branch before opening detail
   const detail = fs.readFileSync(path.join(__dirname, '../app/view/projects/branch-answers.ejs'), 'utf8');
   assert.match(router, /router\.get\('\/branch-answers', controller\.projectBranchAnswer\.index\)/);
   assert.match(router, /router\.get\('\/branch-answers\/:standardVersionId\/:branchId', controller\.projectBranchAnswer\.detail\)/);
+  assert.match(router, /branch-answers\/:standardVersionId\/:branchId\/import-template/);
   assert.match(router, /branch-answers\/:branchId\/standard-items\/:standardItemId/);
   assert.match(controller, /async detail\(\)/);
   assert.match(controller, /getAnswerPage\(/);
@@ -85,7 +86,10 @@ test('branch answer overview selects a standard and branch before opening detail
   assert.match(overview, /\/branch-answers\/' \+ encodeURIComponent\(selectedVersionId\)/);
   assert.doesNotMatch(detail, /id="branchAnswerBranch"/);
   assert.doesNotMatch(detail, /id="branchAnswerStandardVersion"/);
-  assert.doesNotMatch(detail, /name="branchId"/);
+  assert.match(detail, /name="branchId" value="<%= branch\.id %>"/);
+  assert.match(detail, /id="branchAnswerImportModal"/);
+  assert.match(detail, /\/import-template/);
+  assert.match(detail, /不会修改全局章节应答/);
   assert.match(detail, /controlAction: detailPath/);
   assert.match(detail, /href="\/branch-answers">返回选择标准与分支/);
   assert.match(detail, /安全措施运行情况描述/);

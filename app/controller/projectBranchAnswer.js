@@ -3,6 +3,7 @@
 const Controller = require('egg').Controller;
 const { canWriteProject, requireProject } = require('../lib/authorization');
 const { appendNotice } = require('../lib/redirectNotice');
+const { buildProjectAnswerWorkbook } = require('../lib/projectAnswerTemplate');
 
 class ProjectBranchAnswerController extends Controller {
   async index() {
@@ -70,6 +71,38 @@ class ProjectBranchAnswerController extends Controller {
       answerEditorShowPriority: false,
       answerEditorShowAssignments: false,
     });
+  }
+
+  async downloadTemplate() {
+    const currentProject = this.ctx.state.currentProject;
+    if (!currentProject) this.ctx.throw(400, '请先选择项目');
+    requireProject(this.ctx, currentProject.id);
+    const branch = await this.ctx.service.projectBranchAnswer.getBranch(
+      currentProject.id,
+      this.ctx.params.branchId,
+    );
+    if (!branch) this.ctx.throw(404, '分支机构未纳入当前项目');
+    const versionId = String(this.ctx.params.standardVersionId || '');
+    if (!await this.ctx.service.projectBranchAnswer.projectHasVersion(currentProject.id, versionId)) {
+      this.ctx.throw(404, '规范版本未纳入当前项目');
+    }
+    const rows = await this.ctx.service.projectBranchAnswer.listTemplateRows(
+      currentProject.id,
+      branch.id,
+      versionId,
+    );
+    const workbook = await buildProjectAnswerWorkbook({
+      rows,
+      complianceDescriptionLabel: '安全措施运行情况描述',
+    });
+    const safeProject = String(currentProject.name || '项目').replace(/[\\/:*?"<>|]/g, '_');
+    const safeBranch = String(branch.name || '分支').replace(/[\\/:*?"<>|]/g, '_');
+    this.ctx.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    this.ctx.set(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(`${safeProject}-${safeBranch}-分支应答导入模板.xlsx`)}`,
+    );
+    this.ctx.body = workbook;
   }
 
   async saveAnswer() {

@@ -34,6 +34,41 @@ class ProjectBranchAnswerRepository {
     return result.rows[0] || null;
   }
 
+  async projectHasVersion(projectId, standardVersionId) {
+    const result = await this.pool.query(`
+      SELECT 1 FROM project_standard_versions
+      WHERE project_id = $1 AND standard_version_id = $2`, [ projectId, standardVersionId ]);
+    return result.rowCount > 0;
+  }
+
+  async listTemplateRows(projectId, branchId, standardVersionId) {
+    const result = await this.pool.query(`
+      SELECT psi.standard_item_id, psi.item_code_snapshot AS clauseNumber,
+             psi.standard_number_snapshot AS standardNumber,
+             psi.response_requirement_snapshot AS response_requirement,
+             sv.version AS standard_version, s.code AS standard_code, s.name AS standard_name,
+             psa.clause_assignment AS assignmentText,
+             COALESCE(psa.assignment_details, '[]'::jsonb) AS assignmentDetails,
+             psa.compliance_description AS complianceDescription,
+             psa.actual_evidence AS actualEvidence,
+             COALESCE(psa.applicability, 'unspecified') AS applicability,
+             COALESCE(psa.status, 'unassessed') AS answerStatus,
+             psa.answer_notes AS answerNotes
+      FROM project_standard_items psi
+      JOIN standard_items si ON si.id = psi.standard_item_id
+      JOIN standard_versions sv ON sv.id = si.standard_version_id
+      JOIN standards s ON s.id = sv.standard_id
+      LEFT JOIN project_standard_answers psa
+        ON psa.project_id = psi.project_id
+        AND psa.standard_item_id = psi.standard_item_id
+        AND psa.cloud_center_id = $2
+      WHERE psi.project_id = $1
+        AND si.standard_version_id = $3
+        AND psi.response_requirement_snapshot = 'required'
+      ORDER BY psi.chapter_code_snapshot, psi.standard_number_snapshot`, [ projectId, branchId, standardVersionId ]);
+    return result.rows;
+  }
+
   async getAnswerPage({ projectId, standardVersionId, branchId, search = '', chapterCode = '', status = '', applicability = '', chapterPage = 1, chapterPageSize = '1' }) {
     const versionResult = await this.pool.query(`
       SELECT sv.id AS standard_version_id, sv.version, s.code AS standard_code,
