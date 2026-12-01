@@ -13,35 +13,48 @@ class ProjectBranchAnswerController extends Controller {
     }
     requireProject(this.ctx, currentProject.id);
     const context = await this.ctx.service.projectBranchAnswer.getContext(currentProject.id);
-    const branchId = String(this.ctx.query.branchId || context.branches[0]?.id || '');
-    const standardVersionId = String(this.ctx.query.standardVersionId || context.versions[0]?.standard_version_id || '');
-    const branch = context.branches.find(item => String(item.id) === branchId) || null;
-    const selectedVersion = context.versions.find(item => String(item.standard_version_id) === standardVersionId) || null;
-    let answerData = null;
-    if (branch && selectedVersion) {
-      answerData = await this.ctx.service.projectBranchAnswer.getAnswerPage(
-        currentProject.id,
-        branch.id,
-        selectedVersion.standard_version_id,
-        this.ctx.query,
-      );
-    }
-    const canEditAllAnswers = canWriteProject(this.ctx.state.roles || [], currentProject.id)
-      || String(branch?.owner_user_id || '') === String(this.ctx.session.userId || '');
-    const editableChapterIds = branch
-      ? await this.ctx.service.project.listUserResponsibleChapterIds(currentProject.id, this.ctx.session.userId)
-      : [];
-    const editableChapterIdsSet = new Set(editableChapterIds.map(String));
-    if (answerData) {
-      answerData.items = (answerData.items || []).map(item => ({
-        ...item,
-        answer_editable: canEditAllAnswers || editableChapterIdsSet.has(String(item.chapter_id || '')),
-      }));
-    }
-    await this.ctx.render('projects/branch-answers', {
-      title: `分支机构安全措施 · ${answerData?.project?.standard_code || selectedVersion?.standard_code || currentProject.name}`,
+    await this.ctx.render('projects/branch-answer-overview', {
+      title: `分支机构安全措施 · ${currentProject.name}`,
       currentProject,
       ...context,
+      canEditAllAnswers: canWriteProject(this.ctx.state.roles || [], currentProject.id),
+      csrf: this.ctx.csrf,
+    });
+  }
+
+  async detail() {
+    const currentProject = this.ctx.state.currentProject;
+    if (!currentProject) {
+      await this.ctx.render('projects/overview-empty', { title: '分支机构安全措施', csrf: this.ctx.csrf });
+      return;
+    }
+    requireProject(this.ctx, currentProject.id);
+    const context = await this.ctx.service.projectBranchAnswer.getContext(currentProject.id);
+    const branchId = String(this.ctx.params.branchId || '');
+    const standardVersionId = String(this.ctx.params.standardVersionId || '');
+    const branch = context.branches.find(item => String(item.id) === branchId);
+    const selectedVersion = context.versions.find(item => String(item.standard_version_id) === standardVersionId);
+    if (!branch || !selectedVersion) this.ctx.throw(404, '分支机构或规范版本不属于当前项目');
+    const answerData = await this.ctx.service.projectBranchAnswer.getAnswerPage(
+      currentProject.id,
+      branch.id,
+      selectedVersion.standard_version_id,
+      this.ctx.query,
+    );
+    const canEditAllAnswers = canWriteProject(this.ctx.state.roles || [], currentProject.id)
+      || String(branch.owner_user_id || '') === String(this.ctx.session.userId || '');
+    const editableChapterIds = await this.ctx.service.project.listUserResponsibleChapterIds(
+      currentProject.id,
+      this.ctx.session.userId,
+    );
+    const editableChapterIdsSet = new Set(editableChapterIds.map(String));
+    answerData.items = (answerData.items || []).map(item => ({
+      ...item,
+      answer_editable: canEditAllAnswers || editableChapterIdsSet.has(String(item.chapter_id || '')),
+    }));
+    await this.ctx.render('projects/branch-answers', {
+      title: `分支机构安全措施 · ${answerData.project.standard_code || currentProject.name}`,
+      currentProject,
       branch,
       selectedVersion,
       answerData,

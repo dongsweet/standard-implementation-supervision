@@ -1,0 +1,57 @@
+<%
+  const selectedVersionId = versions[0]?.standard_version_id || '';
+  const detailUrl = branchId => '/branch-answers/' + encodeURIComponent(selectedVersionId) + '/' + encodeURIComponent(branchId);
+%>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h4 mb-1">分支机构安全措施</h2>
+    <div class="text-secondary">当前项目：<strong><%= currentProject.name %></strong>　先选择规范版本和分支机构，再进入安全措施明细。</div>
+  </div>
+  <div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="/project-overview">返回项目总览</a></div>
+</div>
+
+<% if (!branches.length) { %>
+  <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2"><span>当前项目尚未纳入分支机构，请先在项目管理中配置。</span><% if (canEditAllAnswers) { %><a class="btn btn-sm btn-warning ms-auto" href="/projects/<%= currentProject.id %>/manage">前往配置</a><% } %></div>
+<% } else if (!versions.length) { %>
+  <div class="alert alert-warning">当前项目尚未纳入规范版本。</div>
+<% } else { %>
+  <div class="card">
+    <div class="card-header"><h3 class="card-title h5 mb-0">选择安全措施范围</h3></div>
+    <div class="card-body">
+      <label class="form-label" for="branchOverviewVersion">规范版本</label>
+      <select class="form-select mb-3" id="branchOverviewVersion">
+        <% versions.forEach(version => { %><option value="<%= version.standard_version_id %>"><%= version.standard_code %> · <%= version.standard_name %> · <%= version.version %></option><% }) %>
+      </select>
+      <div class="d-flex align-items-center justify-content-between gap-2 mb-2"><div class="small text-secondary">分支机构</div><div class="small text-secondary"><%= branches.length %> 个可选</div></div>
+      <div class="row g-2 branch-overview-list">
+        <% branches.forEach(branch => { %>
+          <div class="col-12 col-md-6 col-xl-4">
+            <a class="card h-100 text-reset text-decoration-none branch-overview-option" href="<%= detailUrl(branch.id) %>" data-branch-id="<%= branch.id %>">
+              <div class="card-body py-3 d-flex align-items-center gap-2">
+                <div class="min-w-0"><strong class="d-block text-truncate"><%= branch.name %></strong><span class="small text-secondary"><%= branch.code %><% if (branch.center_type_label && branch.center_type_label !== '-') { %> · <%= branch.center_type_label %><% } %></span></div>
+                <span class="badge text-bg-primary ms-auto">进入</span>
+              </div>
+            </a>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+  </div>
+<% } %>
+
+<script>
+  (() => {
+    const versionSelect = document.getElementById('branchOverviewVersion');
+    if (!versionSelect) return;
+    const initialVersion = <%= JSON.stringify(selectedVersionId) %>;
+    versionSelect.value = initialVersion;
+    const updateLinks = () => {
+      const versionId = versionSelect.value;
+      document.querySelectorAll('.branch-overview-option').forEach(link => {
+        link.href = '/branch-answers/' + encodeURIComponent(versionId) + '/' + encodeURIComponent(link.dataset.branchId);
+      });
+    };
+    versionSelect.addEventListener('change', updateLinks);
+    updateLinks();
+  })();
+</script>

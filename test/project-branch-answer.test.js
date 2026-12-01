@@ -68,15 +68,26 @@ test('saves a branch answer in its branch-specific row', async () => {
   ]);
 });
 
-test('branch answer page and route are wired independently from chapter answers', () => {
+test('branch answer overview selects a standard and branch before opening details', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const router = fs.readFileSync(path.join(__dirname, '../app/router.js'), 'utf8');
   const controller = fs.readFileSync(path.join(__dirname, '../app/controller/projectBranchAnswer.js'), 'utf8');
-  const view = fs.readFileSync(path.join(__dirname, '../app/view/projects/branch-answers.ejs'), 'utf8');
+  const overview = fs.readFileSync(path.join(__dirname, '../app/view/projects/branch-answer-overview.ejs'), 'utf8');
+  const detail = fs.readFileSync(path.join(__dirname, '../app/view/projects/branch-answers.ejs'), 'utf8');
   assert.match(router, /router\.get\('\/branch-answers', controller\.projectBranchAnswer\.index\)/);
+  assert.match(router, /router\.get\('\/branch-answers\/:standardVersionId\/:branchId', controller\.projectBranchAnswer\.detail\)/);
   assert.match(router, /branch-answers\/:branchId\/standard-items\/:standardItemId/);
-  assert.match(controller, /this\.ctx\.service\.projectBranchAnswer\.saveAnswer/);
-  assert.match(view, /安全措施运行情况描述/);
-  assert.match(view, /include\('\.\/partials\/answer-editor'/);
+  assert.match(controller, /async detail\(\)/);
+  assert.match(controller, /getAnswerPage\(/);
+  assert.match(overview, /id="branchOverviewVersion"/);
+  assert.match(overview, /class="card h-100 text-reset text-decoration-none branch-overview-option"/);
+  assert.match(overview, /\/branch-answers\/' \+ encodeURIComponent\(selectedVersionId\)/);
+  assert.doesNotMatch(detail, /id="branchAnswerBranch"/);
+  assert.doesNotMatch(detail, /id="branchAnswerStandardVersion"/);
+  assert.doesNotMatch(detail, /name="branchId"/);
+  assert.match(detail, /controlAction: detailPath/);
+  assert.match(detail, /href="\/branch-answers">返回选择标准与分支/);
+  assert.match(detail, /安全措施运行情况描述/);
+  assert.match(detail, /include\('\.\/partials\/answer-editor'/);
 });

@@ -8,10 +8,10 @@ const data = answerData || {
   pagination: { page: 1, pageSize: '1', pageCount: 1, firstChapter: 0, lastChapter: 0, totalChapters: 0, totalItems: 0 },
   summary: { total_count: 0, answered_count: 0, satisfied_count: 0, partially_satisfied_count: 0, not_satisfied_count: 0 },
 };
+const detailPath = '/branch-answers/' + encodeURIComponent(selectedVersion.standard_version_id)
+  + '/' + encodeURIComponent(branch.id);
 const buildUrl = overrides => {
   const values = {
-    branchId: branch?.id || '',
-    standardVersionId: selectedVersion?.standard_version_id || '',
     search: data.filters.search,
     chapterCode: data.filters.chapterCode,
     status: data.filters.status,
@@ -24,7 +24,7 @@ const buildUrl = overrides => {
     .filter(([, value]) => value !== '' && value !== null && value !== undefined)
     .map(([key, value]) => encodeURIComponent(key) + '=' + encodeURIComponent(value))
     .join('&');
-  return '/branch-answers' + (params ? '?' + params : '');
+  return detailPath + (params ? '?' + params : '');
 };
 const chapterPageUrl = page => buildUrl({ chapterPage: page });
 const requiredCount = Number(data.summary.total_count || 0);
@@ -48,48 +48,34 @@ const canEditItemAnswer = item => item.answer_editable === true;
 <div class="branch-answer-page">
   <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
     <div>
+      <div class="small text-secondary mb-1"><%= selectedVersion.standard_code %> · <%= selectedVersion.standard_name %> · <%= selectedVersion.version %>　/　<%= branch.name %>（<%= branch.code %>）</div>
       <h2 class="h4 mb-1">分支机构安全措施</h2>
-      <div class="text-secondary">当前项目：<strong><%= currentProject.name %></strong>　按分支机构维护安全措施运行情况、实际证据和符合性标记。</div>
+      <div class="text-secondary">当前项目：<strong><%= currentProject.name %></strong>　维护本分支安全措施运行情况、实际证据和符合性标记。</div>
     </div>
-    <div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="/chapter-answers">章节应答</a><a class="btn btn-sm btn-outline-secondary" href="/project-overview">返回项目总览</a></div>
+    <div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="/branch-answers">返回选择标准与分支</a><a class="btn btn-sm btn-outline-secondary" href="/project-overview">返回项目总览</a></div>
   </div>
 
-  <% if (!branches.length) { %>
-    <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2"><span>当前项目尚未纳入分支机构，请先在项目管理中配置。</span><% if (typeof canEditAllAnswers !== 'undefined' && canEditAllAnswers) { %><a class="btn btn-sm btn-warning ms-auto" href="/projects/<%= currentProject.id %>/manage">前往配置</a><% } %></div>
-  <% } else if (!versions.length) { %>
-    <div class="alert alert-warning">当前项目尚未纳入规范版本。</div>
-  <% } else { %>
-    <div class="card mb-3"><div class="card-body">
-      <form method="get" action="/branch-answers" class="row g-2 align-items-end">
-        <div class="col-md-5 col-xl-4"><label class="form-label small mb-1" for="branchAnswerBranch">分支机构</label><select class="form-select form-select-sm" id="branchAnswerBranch" name="branchId"><% branches.forEach(option => { %><option value="<%= option.id %>" <%= branch && branch.id === option.id ? 'selected' : '' %>><%= option.name %>（<%= option.code %>）<%= option.center_type_label && option.center_type_label !== '-' ? ' · ' + option.center_type_label : '' %></option><% }) %></select></div>
-        <div class="col-md-5 col-xl-4"><label class="form-label small mb-1" for="branchAnswerStandardVersion">规范版本</label><select class="form-select form-select-sm" id="branchAnswerStandardVersion" name="standardVersionId"><% versions.forEach(option => { %><option value="<%= option.standard_version_id %>" <%= selectedVersion && selectedVersion.standard_version_id === option.standard_version_id ? 'selected' : '' %>><%= option.standard_code %> · <%= option.standard_name %> · <%= option.version %></option><% }) %></select></div>
-        <div class="col-md-2"><button class="btn btn-sm btn-primary" type="submit">切换</button></div>
-      </form>
-    </div></div>
+  <div class="row row-cols-2 row-cols-lg-5 g-2 mb-3">
+    <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">分支机构</div><strong><%= branch.name %></strong></div></div></div>
+    <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">需要填写</div><strong><%= requiredCount %></strong></div></div></div>
+    <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">已填写</div><strong><%= answeredCount %></strong></div></div></div>
+    <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">完整率</div><strong><%= completeness %>%</strong></div></div></div>
+    <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">符合性分布</div><div><span class="text-success">符合 <%= data.summary.satisfied_count || 0 %></span>　<span class="text-warning">部分 <%= data.summary.partially_satisfied_count || 0 %></span>　<span class="text-danger">不符合 <%= data.summary.not_satisfied_count || 0 %></span></div></div></div></div>
+  </div>
 
-    <% if (branch && selectedVersion) { %>
-      <div class="row row-cols-2 row-cols-lg-5 g-2 mb-3">
-        <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">分支机构</div><strong><%= branch.name %></strong></div></div></div>
-        <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">需要填写</div><strong><%= requiredCount %></strong></div></div></div>
-        <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">已填写</div><strong><%= answeredCount %></strong></div></div></div>
-        <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">完整率</div><strong><%= completeness %>%</strong></div></div></div>
-        <div class="col"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">符合性分布</div><div><span class="text-success">符合 <%= data.summary.satisfied_count || 0 %></span>　<span class="text-warning">部分 <%= data.summary.partially_satisfied_count || 0 %></span>　<span class="text-danger">不符合 <%= data.summary.not_satisfied_count || 0 %></span></div></div></div></div>
-      </div>
+  <%- await include('./partials/chapter-filter-pagination', {
+    controlMode: 'branch',
+    controlAction: detailPath,
+    resetUrl: detailPath,
+    controlIdPrefix: 'branchAnswer',
+    pageUrl: chapterPageUrl,
+    filters: data.filters,
+    pagination: data.pagination,
+    chapterOptions: data.chapterOptions,
+  }) %>
 
-      <%- await include('./partials/chapter-filter-pagination', {
-        controlMode: 'branch',
-        controlAction: '/branch-answers',
-        resetUrl: `/branch-answers?branchId=${encodeURIComponent(branch.id)}&standardVersionId=${encodeURIComponent(selectedVersion.standard_version_id)}`,
-        controlHiddenFields: { branchId: branch.id, standardVersionId: selectedVersion.standard_version_id },
-        controlIdPrefix: 'branchAnswer',
-        pageUrl: chapterPageUrl,
-        filters: data.filters,
-        pagination: data.pagination,
-        chapterOptions: data.chapterOptions,
-      }) %>
-
-      <% if (!data.chapters.length) { %><div class="card"><div class="card-body text-center text-secondary py-5">没有符合条件的安全措施标准项。</div></div><% } %>
-      <% data.chapters.forEach(chapter => { const chapterItems = data.items.filter(item => item.chapter_code_snapshot === chapter.code); %>
+  <% if (!data.chapters.length) { %><div class="card"><div class="card-body text-center text-secondary py-5">没有符合条件的安全措施标准项。</div></div><% } %>
+  <% data.chapters.forEach(chapter => { const chapterItems = data.items.filter(item => item.chapter_code_snapshot === chapter.code); %>
         <div class="card mb-3">
           <div class="card-header d-flex align-items-center"><h3 class="card-title h6 mb-0"><%= chapter.code %> · <%= chapter.name %></h3><span class="badge text-bg-light ms-2"><%= chapter.item_count %> 项</span></div>
           <div class="table-responsive branch-answer-table-wrap"><table class="table table-sm table-striped align-middle mb-0 branch-answer-table">
@@ -114,8 +100,6 @@ const canEditItemAnswer = item => item.answer_editable === true;
       <% }) %>
 
       
-      <%- await include('./partials/answer-editor', { answerEditorItems: data.items }) %>
-      <%- await include('./partials/chapter-heading-groups', { controlMode: 'answer', headingDepthElementId: 'branchAnswerHeadingDepth', headingTableSelectorOverride: '.branch-answer-table', headingItemSelectorOverride: '.branch-answer-item-row', collapseButtonElementId: 'branchAnswerCollapseGroups', expandButtonElementId: 'branchAnswerExpandGroups' }) %>
-    <% } %>
-  <% } %>
+  <%- await include('./partials/answer-editor', { answerEditorItems: data.items }) %>
+  <%- await include('./partials/chapter-heading-groups', { controlMode: 'answer', headingDepthElementId: 'branchAnswerHeadingDepth', headingTableSelectorOverride: '.branch-answer-table', headingItemSelectorOverride: '.branch-answer-item-row', collapseButtonElementId: 'branchAnswerCollapseGroups', expandButtonElementId: 'branchAnswerExpandGroups' }) %>
 </div>
