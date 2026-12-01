@@ -87,6 +87,9 @@ test('branch template rows use stable PostgreSQL column aliases', async () => {
   assert.equal(rows[0].item_code_snapshot, '7.1.1 a)');
   assert.match(queryText, /psi\.standard_number_snapshot,/);
   assert.match(queryText, /psi\.item_code_snapshot,/);
+  assert.match(queryText, /JOIN standard_chapters sc ON sc\.id = si\.chapter_id/);
+  assert.match(queryText, /ORDER BY COALESCE\(sc\.sort_order, 0\), sc\.code, psi\.standard_number_snapshot/);
+  assert.doesNotMatch(queryText, /ORDER BY psi\.chapter_code_snapshot/);
   assert.doesNotMatch(queryText, /AS clauseNumber|AS standardNumber/);
 });
 
@@ -108,6 +111,9 @@ test('multi-branch workbook template rows expose snapshot identifiers', async ()
   assert.equal(rows[0].item_code_snapshot, '7.1.1 a)');
   assert.match(queryText, /psi\.standard_number_snapshot,/);
   assert.match(queryText, /psi\.item_code_snapshot,/);
+  assert.match(queryText, /JOIN standard_chapters sc ON sc\.id = si\.chapter_id/);
+  assert.match(queryText, /ORDER BY COALESCE\(sc\.sort_order, 0\), sc\.code, psi\.standard_number_snapshot/);
+  assert.doesNotMatch(queryText, /ORDER BY psi\.chapter_code_snapshot/);
 });
 
 test('branch answer overview selects a standard and branch before opening details', () => {

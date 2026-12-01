@@ -52,10 +52,12 @@ class ProjectBranchAnswerRepository {
       JOIN standard_items si ON si.id = psi.standard_item_id
       JOIN standard_versions sv ON sv.id = si.standard_version_id
       JOIN standards s ON s.id = sv.standard_id
+      JOIN standard_chapters sc ON sc.id = si.chapter_id
       WHERE psi.project_id = $1
         AND si.standard_version_id = $2
         AND psi.response_requirement_snapshot = 'required'
-      ORDER BY psi.chapter_code_snapshot, psi.standard_number_snapshot`, [ projectId, standardVersionId ]);
+      ORDER BY COALESCE(sc.sort_order, 0), sc.code, psi.standard_number_snapshot`,
+    [ projectId, standardVersionId ]);
     return result.rows;
   }
 
@@ -76,6 +78,7 @@ class ProjectBranchAnswerRepository {
       JOIN standard_items si ON si.id = psi.standard_item_id
       JOIN standard_versions sv ON sv.id = si.standard_version_id
       JOIN standards s ON s.id = sv.standard_id
+      JOIN standard_chapters sc ON sc.id = si.chapter_id
       LEFT JOIN project_standard_answers psa
         ON psa.project_id = psi.project_id
         AND psa.standard_item_id = psi.standard_item_id
@@ -83,7 +86,8 @@ class ProjectBranchAnswerRepository {
       WHERE psi.project_id = $1
         AND si.standard_version_id = $3
         AND psi.response_requirement_snapshot = 'required'
-      ORDER BY psi.chapter_code_snapshot, psi.standard_number_snapshot`, [ projectId, branchId, standardVersionId ]);
+      ORDER BY COALESCE(sc.sort_order, 0), sc.code, psi.standard_number_snapshot`,
+    [ projectId, branchId, standardVersionId ]);
     return result.rows;
   }
 
