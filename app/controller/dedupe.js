@@ -87,6 +87,18 @@ class DedupeController extends Controller {
     };
   }
 
+  async previewReview() {
+    requireGlobalRead(this.ctx);
+    const payload = this.ctx.request.body || {};
+    const allowed = new Set([ 'duplicate', 'similar_but_distinct', 'unrelated', 'uncertain' ]);
+    if (!payload.leftId || !payload.rightId || !allowed.has(payload.decision)) {
+      this.ctx.throw(400, 'leftId、rightId 和有效 decision 为必填项');
+    }
+    this.ctx.body = {
+      data: await this.ctx.service.dedupe.previewReview(payload),
+    };
+  }
+
   async review() {
     requireGlobalWrite(this.ctx);
     const payload = this.ctx.request.body || {};

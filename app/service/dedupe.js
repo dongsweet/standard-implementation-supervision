@@ -284,6 +284,72 @@ class DedupeService extends Service {
     };
   }
 
+  async previewReview({ leftId, rightId, decision, canonicalId }) {
+    if (!leftId || !rightId || leftId === rightId) this.ctx.throw(400, '请提供两条不同的监督定义');
+    const allowed = new Set([ 'duplicate', 'similar_but_distinct', 'unrelated', 'uncertain' ]);
+    if (!allowed.has(decision)) this.ctx.throw(400, '无效的人工复核结论');
+    if (decision === 'duplicate' && (!canonicalId || ![ leftId, rightId ].includes(canonicalId))) {
+      this.ctx.throw(400, '确认重复时 canonicalId 必须是候选定义之一');
+    }
+    const candidate = await this.ctx.app.db.query(`
+      SELECT 1 FROM supervision_definition_candidates
+      WHERE (id = $1 AND candidate_id = $2) OR (id = $2 AND candidate_id = $1)
+      LIMIT 1`, [ leftId, rightId ]);
+    if (!candidate.rowCount) this.ctx.throw(400, '仅可复核规则层生成的候选定义');
+    if (decision !== 'duplicate') {
+      return {
+        decision,
+        changesPlan: false,
+        leftId,
+        rightId,
+        summary: '此操作只记录人工复核结论，不修改任何检查方案。',
+        kept: null,
+        merged: null,
+        finalDefinition: null,
+        addedCenters: [],
+        addedStandardItems: [],
+        conflicts: [],
+      };
+    }
+    const definitions = await this.repository.findMergeEditorOptions([ leftId, rightId ]);
+    if (definitions.length !== 2) this.ctx.throw(409, '候选检查方案已发生变化，请刷新后重试');
+    const kept = definitions.find(definition => definition.id === canonicalId);
+    const merged = definitions.find(definition => definition.id !== canonicalId);
+    if (!kept || !merged) this.ctx.throw(409, '候选检查方案已发生变化，请刷新后重试');
+    const centers = [ ...new Set([ ...(kept.centers || []), ...(merged.centers || []) ]) ].sort();
+    const itemsById = new Map();
+    for (const item of [ ...(kept.standard_items || []), ...(merged.standard_items || []) ]) {
+      if (item?.id) itemsById.set(String(item.id), item);
+    }
+    const standardItems = [ ...itemsById.values() ].sort((left, right) =>
+      String(left.standardNumber || left.code || '').localeCompare(String(right.standardNumber || right.code || ''), 'zh-CN'));
+    const addedCenters = centers.filter(center => !(kept.centers || []).includes(center));
+    const keptItemIds = new Set((kept.standard_items || []).map(item => String(item.id)));
+    const addedStandardItems = standardItems.filter(item => !keptItemIds.has(String(item.id)));
+    const conflicts = definitionConflicts(merged, kept).map(([, label ]) => label);
+    return {
+      decision,
+      changesPlan: true,
+      leftId,
+      rightId,
+      summary: `保留方案 ${this.planLabel(kept.plan_number)}，方案 ${this.planLabel(merged.plan_number)} 将标记为已归并。`,
+      kept,
+      merged,
+      finalDefinition: {
+        ...kept,
+        centers,
+        standard_items: standardItems,
+      },
+      addedCenters,
+      addedStandardItems,
+      conflicts,
+    };
+  }
+
+  planLabel(value) {
+    return value ? String(value).padStart(3, '0') : '未编号';
+  }
+
   async review({ leftId, rightId, decision, canonicalId, reviewerId, notes, confirmConflicts = false, editedDefinition = null }) {
     if (!leftId || !rightId || leftId === rightId) this.ctx.throw(400, '请提供两条不同的监督定义');
     const candidate = await this.ctx.app.db.query(`

@@ -116,6 +116,80 @@ test('loads both candidate plans and editor options for a template merge', { ski
   assert.deepEqual(result.centerOptions, [ '云中心', '统一运维中心', '总部' ]);
 });
 
+test('previews the exact merge result without writing data', { skip: !Service }, async () => {
+  let databaseQuery = '';
+  const service = createService({
+    async findMergeEditorOptions(ids) {
+      assert.deepEqual(ids, [ 'left-id', 'right-id' ]);
+      return [
+        {
+          id: 'left-id', plan_number: 1, object_name: '对象', object_category: '分类',
+          check_layer: '技术层面', check_method: '证据材料核查', description: '保留描述',
+          steps: '保留步骤', frequency: '每年', access_mode: '现场', priority: '重点项',
+          recognized_object: true, scope: null, reference_result: null, reference_materials: null,
+          centers: [ '云中心' ],
+          standard_items: [ { id: 'item-1', standardNumber: 'STD-001', code: '1.1' } ],
+        },
+        {
+          id: 'right-id', plan_number: 2, object_name: '对象', object_category: '分类',
+          check_layer: '技术层面', check_method: '访谈', description: '被归并描述',
+          steps: '被归并步骤', frequency: '每季度', access_mode: '远程', priority: '非重点项',
+          recognized_object: false, scope: null, reference_result: null, reference_materials: null,
+          centers: [ '总部' ],
+          standard_items: [ { id: 'item-2', standardNumber: 'STD-002', code: '1.2' } ],
+        },
+      ];
+    },
+  });
+  Object.defineProperty(service, 'ctx', {
+    value: {
+      app: {
+        db: {
+          async query(sql) {
+            databaseQuery = String(sql);
+            assert.match(databaseQuery, /supervision_definition_candidates/);
+            return { rowCount: 1, rows: [ {} ] };
+          },
+        },
+      },
+      throw(status, message) {
+        throw Object.assign(new Error(message), { status });
+      },
+    },
+  });
+  const preview = await service.previewReview({
+    leftId: 'left-id', rightId: 'right-id', decision: 'duplicate', canonicalId: 'left-id',
+  });
+  assert.equal(preview.changesPlan, true);
+  assert.equal(preview.kept.id, 'left-id');
+  assert.equal(preview.merged.id, 'right-id');
+  assert.equal(preview.finalDefinition.description, '保留描述');
+  assert.equal(preview.finalDefinition.steps, '保留步骤');
+  assert.deepEqual(preview.finalDefinition.centers, [ '云中心', '总部' ]);
+  assert.deepEqual(preview.addedCenters, [ '总部' ]);
+  assert.deepEqual(preview.addedStandardItems.map(item => item.id), [ 'item-2' ]);
+  assert.deepEqual(preview.conflicts, [ '执行频率', '执行方式', '重点项', '是否公认对象' ]);
+  assert.doesNotMatch(databaseQuery, /INSERT|UPDATE|DELETE/);
+});
+
+test('previews a non-merge decision as not changing any plan', { skip: !Service }, async () => {
+  const service = createService({});
+  Object.defineProperty(service, 'ctx', {
+    value: {
+      app: { db: { query: async () => ({ rowCount: 1, rows: [ {} ] }) } },
+      throw(status, message) {
+        throw Object.assign(new Error(message), { status });
+      },
+    },
+  });
+  const preview = await service.previewReview({
+    leftId: 'left-id', rightId: 'right-id', decision: 'similar_but_distinct', canonicalId: null,
+  });
+  assert.equal(preview.changesPlan, false);
+  assert.equal(preview.finalDefinition, null);
+  assert.match(preview.summary, /不修改任何检查方案/);
+});
+
 test('saves the edited template fields before merging the other plan', { skip: !Service }, async () => {
   const statements = [];
   const client = {

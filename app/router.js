@@ -102,5 +102,6 @@ module.exports = app => {
   router.get('/api/dedupe/merge-options', controller.dedupe.mergeOptions);
   router.post('/api/dedupe/ai-review', controller.dedupe.aiReview);
   router.post('/api/dedupe/ai-screen', controller.dedupe.aiScreen);
+  router.post('/api/dedupe/review-preview', controller.dedupe.previewReview);
   router.post('/api/dedupe/reviews', controller.dedupe.review);
 };
