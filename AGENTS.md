@@ -1,14 +1,62 @@
 # Repository guidance
 
-## Development and deployment
+## Environment roles
+
+- `17006` is the production environment. Production checkout: `/home/dq/work/standard-implementation-supervision`.
+- `17007` is the dedicated test environment. Test checkout: `/home/dq/work/standard-implementation-supervision-test`.
+- `17005` belongs to another service on the test host and must never be used.
+- Deploy application changes to `17007` first unless the user explicitly requests production deployment.
+- Deploying to `17007` does not authorize deploying to `17006`.
+
+## Development and testing
 
 - Do not install dependencies or run dependency installation commands in the local Windows workspace. Local read-only inspection and tests using already available tools are fine.
-- Install dependencies and build the application on the test host: dq@172.20.30.201 over SSH port 1204.
-- The deployment checkout is /home/dq/work/standard-implementation-supervision.
-- The application is exposed on host port 17006. Do not use 17005; that port belongs to another service on the test host.
+- Install dependencies and build the application on the test host: `dq@172.20.30.201` over SSH port `1204`.
 - GitHub `origin/main` is the deployment source of truth. Commit and push intended changes before deploying; never deploy uncommitted working-tree changes.
-- For each deployment, pull with `git pull --ff-only origin main` in the test checkout, rebuild the app image, replace only the app service, and verify its health endpoint.
-- After implementing a user-requested application change, deploy it to the test host and verify the container and health endpoint unless the user explicitly says not to deploy.
-- Preserve the test host's .env, PostgreSQL data volume, and other persistent data. Never run docker compose down -v, delete volumes, or otherwise reset test data as part of routine deployment.
-- Prefer rebuilding and replacing only the application service; avoid restarting unrelated Compose projects or services.
-- Keep reference-docs/ local and excluded from Git and Docker build contexts.
+- Keep `reference-docs/` local and excluded from Git and Docker build contexts.
+
+## Production database backup gate
+
+This section is mandatory for every update of the `17006` production environment. Any production database inspection or action that pulls, rebuilds, migrates, restarts, or recreates production must wait until a verified production database backup exists for that update. Ordinary source-code inspection and local tests do not require a backup.
+
+1. Before each production update, create a separate PostgreSQL custom-format backup on the test host.
+2. Never rely on the existing PostgreSQL volume, a pretest backup, or a backup copied from `17007` as the production backup.
+3. Store backups outside the Docker volume at `/home/dq/backups/standard-implementation-supervision-production`.
+4. Ensure the backup directory is mode `700`, backup files are mode `600`, and filenames include a UTC timestamp and the current deployed revision.
+5. Verify the dump is non-empty and readable with `pg_restore --list`.
+6. If dump creation or either verification fails, stop immediately. Do not pull, rebuild, migrate, or recreate the production app.
+7. Never delete old production backups during deployment. Retention cleanup requires explicit user approval.
+
+Use this gate before every production update, adapting only the revision label:
+
+```sh
+set -eu
+BACKUP_ROOT=/home/dq/backups/standard-implementation-supervision-production
+mkdir -p "$BACKUP_ROOT"
+chmod 700 "$BACKUP_ROOT"
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+CURRENT_REV=$(git -C /home/dq/work/standard-implementation-supervision rev-parse --short HEAD)
+TMP="/tmp/standard-implementation-supervision-production-$STAMP.dump"
+FINAL="$BACKUP_ROOT/standard-implementation-supervision-production-$STAMP-before-$CURRENT_REV.dump"
+test ! -e "$TMP"
+test ! -e "$FINAL"
+trap 'rm -f "$TMP" /tmp/standard-implementation-supervision-backup-list.txt' EXIT
+docker exec standard-implementation-supervision-db-1 \
+  pg_dump -U postgres -d security_supervision \
+  --format=custom --no-owner --no-acl > "$TMP"
+test -s "$TMP"
+docker exec -i standard-implementation-supervision-db-1 \
+  pg_restore --list < "$TMP" >/tmp/standard-implementation-supervision-backup-list.txt
+test -s /tmp/standard-implementation-supervision-backup-list.txt
+mv "$TMP" "$FINAL"
+chmod 600 "$FINAL"
+printf 'Verified production backup: %s\n' "$FINAL"
+```
+
+## Safe production deployment
+
+- Preserve production `.env`, `standard-implementation-supervision_postgres-data`, `standard-implementation-supervision_app-storage`, and all other persistent data.
+- Never run `docker compose down -v`, delete volumes, reset the database, or replace production with test volumes.
+- Pull with `git pull --ff-only origin main`, rebuild the app image, and replace only the app service.
+- Verify the container and `/health` endpoint after deployment, then verify the applied migration revision when migrations were included.
+- Prefer replacing only the application service and avoid restarting unrelated Compose projects or services.
