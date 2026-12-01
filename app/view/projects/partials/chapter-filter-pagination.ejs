@@ -1,7 +1,7 @@
 <%
 const chapterControlMode = typeof controlMode === 'undefined' ? 'answer' : controlMode;
-const controlIdPrefix = typeof controlIdPrefix === 'string' && controlIdPrefix ? controlIdPrefix : chapterControlMode;
-const chapterControlIdPrefix = controlIdPrefix;
+const controlPrefix = typeof controlIdPrefix === 'string' && controlIdPrefix ? controlIdPrefix : chapterControlMode;
+const chapterControlIdPrefix = controlPrefix;
 const chapterControlAction = String(controlAction || '');
 const chapterControlResetUrl = String(typeof resetUrl === 'string' ? resetUrl : chapterControlAction);
 const chapterControlFilters = filters || {};
@@ -41,7 +41,7 @@ const answerStatuses = [ ['', '全部标准项'], ['unassessed', '待应答'], [
 </div>
 <div class="card-footer py-2">
   <div class="chapter-pagination-bar">
-    <div class="d-flex gap-1"><button class="btn btn-sm btn-outline-secondary" id="<%= controlIdPrefix %>CollapseGroups" type="button">全部收起</button><button class="btn btn-sm btn-outline-secondary" id="<%= controlIdPrefix %>ExpandGroups" type="button">全部展开</button></div>
+    <div class="d-flex gap-1"><button class="btn btn-sm btn-outline-secondary" id="<%= controlPrefix %>CollapseGroups" type="button">全部收起</button><button class="btn btn-sm btn-outline-secondary" id="<%= controlPrefix %>ExpandGroups" type="button">全部展开</button></div>
     <span class="small text-secondary pagination-summary">第 <%= chapterControlPagination.firstChapter || 0 %>–<%= chapterControlPagination.lastChapter || 0 %> 章，共 <%= chapterControlPagination.totalChapters || 0 %> 章、<%= chapterControlPagination.totalItems || 0 %> 项</span>
     <nav aria-label="章节分页"><ul class="pagination pagination-sm"><li class="page-item <%= chapterControlPagination.page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= chapterControlPagination.page <= 1 ? '#' : chapterControlPageUrl(chapterControlPagination.page - 1) %>">上一页</a></li><% visiblePages.forEach(page => { %><li class="page-item <%= page === chapterControlPagination.page ? 'active' : '' %>"><a class="page-link" href="<%= chapterControlPageUrl(page) %>"><%= page %></a></li><% }) %><li class="page-item <%= chapterControlPagination.page >= chapterControlPagination.pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= chapterControlPagination.page >= chapterControlPagination.pageCount ? '#' : chapterControlPageUrl(chapterControlPagination.page + 1) %>">下一页</a></li></ul></nav>
   </div>

@@ -129,8 +129,10 @@ test('shares chapter filters, footer pagination, and heading controls', () => {
   assert.match(partial, /id="<%= chapterControlMode === 'answer' \? 'answerApplicability' : chapterControlIdPrefix \+ 'Applicability' %>" name="applicability"/);
   assert.match(partial, /visiblePages/);
   assert.match(partial, /chapterControlPageUrl/);
-  assert.match(partial, /<%= controlIdPrefix %>CollapseGroups/);
-  assert.match(partial, /<%= controlIdPrefix %>ExpandGroups/);
+  assert.doesNotMatch(partial, /const controlIdPrefix =/);
+  assert.match(partial, /const controlPrefix =/);
+  assert.match(partial, /<%= controlPrefix %>CollapseGroups/);
+  assert.match(partial, /<%= controlPrefix %>ExpandGroups/);
   assert.match(partial, /<div class="card-footer py-2">/);
   const filterBody = partial.match(/<div class="card-body">([\s\S]*?)<\/div>\s*<div class="card-footer py-2">/)?.[1] || '';
   assert.match(filterBody, /chapter-filter-panel/);
