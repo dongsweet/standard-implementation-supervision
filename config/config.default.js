@@ -19,7 +19,12 @@ module.exports = appInfo => {
   config.security = { csrf: { enable: true, type: 'any' } };
   config.middleware = [ 'apiError', 'auth', 'audit' ];
   config.static = { prefix: '/public/', dir: path.join(appInfo.baseDir, 'app/public') };
-  config.session = { key: 'security_supervision.sid', maxAge: 8 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' };
+  config.session = {
+    key: process.env.SESSION_COOKIE_NAME || 'security_supervision.sid',
+    maxAge: 8 * 60 * 60 * 1000,
+    httpOnly: true,
+    sameSite: 'lax',
+  };
   config.database = {
     connectionString: process.env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/security_supervision',
     max: Number(process.env.DATABASE_POOL_MAX || 10),

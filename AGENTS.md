@@ -4,6 +4,7 @@
 
 - `17006` is the production environment. Production checkout: `/home/dq/work/standard-implementation-supervision`.
 - `17007` is the dedicated test environment. Test checkout: `/home/dq/work/standard-implementation-supervision-test`.
+- The environments share a host, so they must use distinct `SESSION_COOKIE_NAME` values. The production default is `security_supervision.sid`; the test environment uses `security_supervision_test.sid`.
 - `17005` belongs to another service on the test host and must never be used.
 - Deploy application changes to `17007` first unless the user explicitly requests production deployment.
 - Deploying to `17007` does not authorize deploying to `17006`.

@@ -47,6 +47,11 @@ test('renders field-level import comparisons with partial highlighting', () => {
   assert.match(view, /按单元格导入/);
 });
 
+test('allows each environment to use a distinct session cookie name', () => {
+  const config = fs.readFileSync(path.join(__dirname, '../config/config.default.js'), 'utf8');
+  assert.match(config, /key: process\.env\.SESSION_COOKIE_NAME \|\| 'security_supervision\.sid'/);
+});
+
 test('requires only a branch name and uses a maintained type list', () => {
   const view = fs.readFileSync(path.join(root, 'cloud-centers/index.ejs'), 'utf8');
   assert.doesNotMatch(view, /id="newCloudCenterCode"[^>]*required/);
