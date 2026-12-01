@@ -47,10 +47,13 @@ test('renders field-level import comparisons with partial highlighting', () => {
   assert.match(view, /按单元格导入/);
 });
 
-test('removes joint-review entry buttons from the chapter answer overview', () => {
+test('removes joint-review entries and not-required counts from the chapter answer overview', () => {
   const view = fs.readFileSync(path.join(root, 'projects/answer-overview.ejs'), 'utf8');
   assert.doesNotMatch(view, />标准联合核对</);
   assert.doesNotMatch(view, />联合核对</);
+  assert.doesNotMatch(view, /<th>无需应答<\/th>|response_not_required_count/);
+  assert.match(view, /<th>需要应答<\/th><th>已填写<\/th>/);
+  assert.match(view, /colspan="8"/);
 });
 
 test('keeps the compact answer table inside the viewport without horizontal navigation', () => {
