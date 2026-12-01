@@ -70,6 +70,24 @@ test('creates a blob, evidence record, version, and audit in one transaction', a
   assert.equal(statements.at(-1).statement, 'COMMIT');
 });
 
+test('resolves the answer standard item for chapter-scoped authorization', async () => {
+  const repository = new EvidenceRepository({
+    async query(sql, values = []) {
+      const statement = String(sql).replace(/\s+/g, ' ').trim();
+      assert.match(statement, /FROM project_standard_answers a/);
+      assert.match(statement, /a\.project_id = \$2/);
+      assert.deepEqual(values, [ values[0], 'project-1' ]);
+      if (values[0] === 'answer-1') {
+        return { rows: [ { id: 'answer-1', project_id: 'project-1', standard_item_id: 'item-6' } ], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  });
+  const answer = await repository.findAnswerContext('answer-1', 'project-1');
+  assert.equal(answer.standard_item_id, 'item-6');
+  assert.equal(await repository.findAnswerContext('answer-x', 'project-1'), null);
+});
+
 test('links only active evidence to an answer and pins the current version', async () => {
   const statements = [];
   const client = {
