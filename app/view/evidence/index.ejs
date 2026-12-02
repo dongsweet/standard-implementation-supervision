@@ -70,6 +70,14 @@ const categoryUsable = category => {
   .evidence-folder-meta { font-size:.78rem; color:var(--bs-secondary-color); }
   .evidence-breadcrumb .breadcrumb { margin-bottom:0; }
   .evidence-period-badge { font-size:.72rem; }
+  .evidence-table { min-width:76rem; }
+  .evidence-table th:last-child, .evidence-table td:last-child { width:12.5rem; min-width:12.5rem; }
+  .evidence-actions { flex-direction:row; flex-wrap:wrap; gap:.35rem !important; align-items:center; }
+  .evidence-actions .btn { white-space:nowrap; }
+  @media (max-width:1199.98px) {
+    .evidence-table { min-width:68rem; }
+    .evidence-table th:last-child, .evidence-table td:last-child { width:11rem; min-width:11rem; }
+  }
 </style>
 <div class="card mb-3">
   <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
@@ -220,7 +228,7 @@ const categoryUsable = category => {
       <td><span class="small">应答 <%= row.answer_ref_count %> · 检查 <%= row.result_ref_count %></span><% if (row.version_count > 1) { %><div class="small text-secondary"><%= row.version_count %> 个版本</div><% } %></td>
       <td class="small"><%= new Date(row.updated_at).toLocaleString('zh-CN') %><div class="text-secondary"><%= row.created_by_name || '系统' %></div></td>
       <td>
-        <div class="d-flex flex-column gap-1 evidence-actions">
+        <div class="d-flex evidence-actions">
           <% if (canDownload) { %><a class="btn btn-sm btn-outline-primary" href="/evidence/<%= row.id %>/download">下载</a><% } %>
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceMetadata<%= row.id.replace(/-/g, '') %>">维护信息</button><% } %>
           <% if (canReview && row.status === 'pending_review') { %>
