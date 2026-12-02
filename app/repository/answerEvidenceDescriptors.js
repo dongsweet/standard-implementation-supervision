@@ -112,7 +112,8 @@ class AnswerEvidenceDescriptorRepository {
       FROM evidence_materials e
       JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
       LEFT JOIN evidence_aliases a ON a.evidence_id = e.id
-      WHERE e.project_id = $1 AND e.evidence_kind = 'file' AND e.status = 'active'
+      WHERE e.project_id = $1 AND e.evidence_kind = 'file'
+        AND e.status IN ('pending_review', 'active')
         AND a.alias IS NOT NULL
         AND (
           a.alias = $2

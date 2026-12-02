@@ -84,7 +84,7 @@ async function main() {
           JOIN evidence_materials e ON e.id = a.evidence_id
           WHERE e.project_id = $1
             AND e.evidence_kind = 'file'
-            AND e.status = 'active'
+            AND e.status IN ('pending_review', 'active')
             AND (
               a.alias = d.normalized_value
               OR (d.evidence_code IS NOT NULL AND a.alias LIKE d.evidence_code || '%')
@@ -109,7 +109,7 @@ async function main() {
             JOIN evidence_materials e ON e.id = a.evidence_id
             WHERE e.project_id = $1
               AND e.evidence_kind = 'file'
-              AND e.status = 'active'
+              AND e.status IN ('pending_review', 'active')
               AND (
                 a.alias = d.normalized_value
                 OR (d.evidence_code IS NOT NULL AND a.alias LIKE d.evidence_code || '%')
