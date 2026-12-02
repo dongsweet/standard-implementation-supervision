@@ -113,7 +113,7 @@ const canEditItemAnswer = item => item.answer_editable === true;
             <colgroup><col class="branch-answer-col-item"><col class="branch-answer-col-content"><col class="branch-answer-col-measure"><col class="branch-answer-col-evidence"><col class="branch-answer-col-mark"><col class="branch-answer-col-mark"><col class="branch-answer-col-action"></colgroup>
             <thead><tr><th>标准项 / 编号</th><th>条款说明与标准内容</th><th>安全措施运行情况描述</th><th>实际证据</th><th>适用性</th><th>符合性</th><th>操作</th></tr></thead>
             <tbody>
-              <% chapterItems.forEach(item => { const headingPath = Array.isArray(item.heading_path_snapshot) ? item.heading_path_snapshot : []; %>
+              <% for (const item of chapterItems) { const headingPath = Array.isArray(item.heading_path_snapshot) ? item.heading_path_snapshot : []; %>
                 <tr class="answer-item-row branch-answer-item-row" data-heading-path="<%= JSON.stringify(headingPath) %>">
                   <td><span class="branch-answer-item-number"><%= item.standard_number_snapshot %></span><span class="branch-answer-item-code"><strong><%= item.item_code_snapshot %></strong></span><% if (item.title) { %><div class="branch-answer-item-title"><%= item.title %></div><% } %></td>
                   <td class="branch-answer-copy"><% if (item.explanation_snapshot) { %><div><strong>说明：</strong><%= item.explanation_snapshot %></div><% } %><% if (item.content_snapshot && item.content_snapshot !== item.explanation_snapshot) { %><div><%= item.content_snapshot %></div><% } %></td>
@@ -123,7 +123,7 @@ const canEditItemAnswer = item => item.answer_editable === true;
                   <td><span class="badge <%= item.answer_status === 'satisfied' ? 'text-bg-success' : item.answer_status === 'partially_satisfied' ? 'text-bg-warning' : item.answer_status === 'not_satisfied' ? 'text-bg-danger' : 'text-bg-secondary' %>"><%= item.answer_status === 'satisfied' ? '符合' : item.answer_status === 'partially_satisfied' ? '部分符合' : item.answer_status === 'not_satisfied' ? '不符合' : '未标记' %></span></td>
                   <td><% if (canEditItemAnswer(item)) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerEditorModal-<%= item.standard_item_id %>">编辑</button><% } else { %><span class="small text-secondary">只读</span><% } %></td>
                 </tr>
-              <% }) %>
+              <% } %>
               <% if (!chapterItems.length) { %><tr><td colspan="7" class="text-center text-secondary py-3">本章节暂无符合筛选的标准项。</td></tr><% } %>
             </tbody>
           </table></div>

@@ -61,6 +61,10 @@ test('answer pages show descriptors and no longer create descriptor evidence ent
   const migration = fs.readFileSync(path.join(root, 'db/migrations/046_answer_evidence_descriptors.js'), 'utf8');
   assert.match(chapterView, /partials\/evidence-descriptors/);
   assert.match(branchView, /partials\/evidence-descriptors/);
+  assert.match(chapterView, /for \(const item of chapterItems\)/);
+  assert.match(branchView, /for \(const item of chapterItems\)/);
+  assert.doesNotMatch(chapterView, /chapterItems\.forEach/);
+  assert.doesNotMatch(branchView, /chapterItems\.forEach/);
   assert.doesNotMatch(importer, /INSERT INTO evidence_materials \(project_id, name, metadata, created_by\)/);
   assert.match(importer, /syncForAnswer\(client/);
   assert.match(migration, /answer_evidence_descriptors/);
