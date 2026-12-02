@@ -494,7 +494,11 @@ class EvidenceRepository {
           (evidence_id, blob_id, version_no, original_filename, uploaded_by, is_current)
         VALUES ($1, $2, 1, $3, $4, true)
         RETURNING *`, [ evidence.id, blobResult.rows[0].id, file.originalFilename, actorId ]);
-      const aliasValues = [ name, String(file.originalFilename || '').replace(/\\/g, '/').split('/').pop() ]
+      const aliasValues = [ name, file.originalFilename ]
+        .flatMap(value => {
+          const raw = String(value || '').replace(/\\/g, '/').split('/').pop();
+          return [ raw, raw.replace(/\.[a-z0-9]{1,8}$/i, '') ];
+        })
         .map(value => String(value || '').normalize('NFKC').trim().toLowerCase()
           .replace(/[《》〈〉【】\[\]（）()·•\-—_:：,，.。\/\\'"“”‘’\s]/g, ''))
         .filter(alias => alias.length >= 2);

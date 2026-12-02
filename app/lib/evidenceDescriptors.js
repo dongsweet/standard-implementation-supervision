@@ -60,13 +60,17 @@ function parseDescriptorValue(value) {
 function evidenceAliases({ name, originalFilename, sourcePaths = [] }) {
   const aliases = new Set();
   const add = value => {
-    const normalized = normalizeDescriptorValue(value);
-    if (normalized.length >= 2) aliases.add(normalized);
+    const raw = String(value || '').replace(/\\/g, '/').split('/').pop();
+    const withoutExtension = raw.replace(/\.[a-z0-9]{1,8}$/i, '');
+    for (const candidate of [ raw, withoutExtension ]) {
+      const normalized = normalizeDescriptorValue(candidate);
+      if (normalized.length >= 2) aliases.add(normalized);
+    }
   };
   add(name);
-  add(String(originalFilename || '').replace(/\\/g, '/').split('/').pop());
+  add(originalFilename);
   for (const sourcePath of sourcePaths) {
-    add(String(sourcePath || '').replace(/\\/g, '/').split('/').pop());
+    add(sourcePath);
   }
   return [ ...aliases ];
 }
