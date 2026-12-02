@@ -29,10 +29,12 @@ async function main() {
     aliases: 0,
     descriptorsWithCandidates: 0,
     suggestedDescriptors: 0,
+    retiredLegacyDescriptorEvidence: 0,
   };
+  const client = await pool.connect();
   try {
-    await pool.query('BEGIN');
-    const legacy = await pool.query(`
+    await client.query('BEGIN');
+    const legacy = await client.query(`
       SELECT
         (SELECT count(*)::integer FROM evidence_materials
          WHERE project_id = $1 AND evidence_kind = 'descriptor') AS descriptor_count,
@@ -42,14 +44,14 @@ async function main() {
          WHERE e.project_id = $1 AND e.evidence_kind = 'descriptor') AS link_count`, [ projectId ]);
     report.legacyDescriptorEvidence = legacy.rows[0].descriptor_count;
     report.legacyAnswerLinks = legacy.rows[0].link_count;
-    const answers = await pool.query(`
+    const answers = await client.query(`
       SELECT id, project_id, cloud_center_id, actual_evidence
       FROM project_standard_answers
       WHERE project_id = $1
         AND btrim(COALESCE(actual_evidence, '')) <> ''
       ORDER BY id`, [ projectId ]);
     for (const answer of answers.rows) {
-      const count = await descriptorRepository.syncForAnswer(pool, {
+      const count = await descriptorRepository.syncForAnswer(client, {
         answerId: answer.id,
         projectId: answer.project_id,
         cloudCenterId: answer.cloud_center_id,
@@ -58,7 +60,7 @@ async function main() {
       report.answers += 1;
       report.descriptors += count;
     }
-    const files = await pool.query(`
+    const files = await client.query(`
       SELECT e.id, e.name, e.import_source_paths,
              v.original_filename
       FROM evidence_materials e
@@ -66,7 +68,7 @@ async function main() {
       WHERE e.project_id = $1 AND e.evidence_kind = 'file'
       ORDER BY e.id`, [ projectId ]);
     for (const evidence of files.rows) {
-      const aliases = await descriptorRepository.refreshAliases(pool, evidence.id, {
+      const aliases = await descriptorRepository.refreshAliases(client, evidence.id, {
         name: evidence.name,
         originalFilename: evidence.original_filename,
         sourcePaths: evidence.import_source_paths || [],
@@ -74,7 +76,7 @@ async function main() {
       report.files += 1;
       report.aliases += aliases;
     }
-    const candidateResult = await pool.query(`
+    const candidateResult = await client.query(`
       SELECT count(*)::integer AS descriptor_count
       FROM answer_evidence_descriptors d
       WHERE d.project_id = $1 AND d.is_active
@@ -99,7 +101,7 @@ async function main() {
         )`, [ projectId ]);
     report.descriptorsWithCandidates = candidateResult.rows[0].descriptor_count;
     if (apply) {
-      const suggested = await pool.query(`
+      const suggested = await client.query(`
         UPDATE answer_evidence_descriptors d
         SET state = 'suggested', updated_at = now()
         WHERE d.project_id = $1 AND d.is_active AND d.state <> 'linked'
@@ -125,13 +127,18 @@ async function main() {
         RETURNING id`, [ projectId ]);
       report.suggestedDescriptors = suggested.rowCount;
     }
-    if (apply) await pool.query('COMMIT');
-    else await pool.query('ROLLBACK');
+    if (apply) {
+      const retired = await descriptorRepository.retireLegacyEvidenceDescriptors(projectId, client);
+      report.retiredLegacyDescriptorEvidence = retired;
+    }
+    if (apply) await client.query('COMMIT');
+    else await client.query('ROLLBACK');
     process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   } catch (error) {
-    await pool.query('ROLLBACK').catch(() => {});
+    await client.query('ROLLBACK').catch(() => {});
     throw error;
   } finally {
+    client.release();
     await pool.end();
   }
 }
