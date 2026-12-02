@@ -196,8 +196,12 @@ test('creates and edits project folders directly in the current directory', () =
   assert.doesNotMatch(view, /<label class="form-label small mb-1">上级分类<\/label>/);
   assert.match(view, /id="evidenceFolderCreatePanel"/);
   assert.match(view, /id="evidenceFolderEditPanel"/);
+  assert.match(view, /data-bs-target="#evidenceFolderCreatePanel"/);
+  assert.match(view, /data-bs-target="#evidenceFolderEditPanel"/);
   assert.match(view, /新建子分类/);
   assert.match(view, /编辑当前目录/);
+  assert.doesNotMatch(view, /列表查看/);
+  assert.doesNotMatch(view, /<label class="form-label small mb-1">目录<\/label><select/);
   assert.match(view, /<input type="hidden" name="parentId" value="<%= selectedCategory\?\.id \|\| '' %>">/);
   assert.match(view, /action="\/evidence\/categories"/);
   assert.match(view, /action="\/evidence\/categories\/<%= selectedCategory\.id %>"/);

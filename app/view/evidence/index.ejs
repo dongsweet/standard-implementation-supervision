@@ -27,13 +27,11 @@ const returnTo = inboxMode ? '/evidence/inbox' : '/evidence';
 const filterUrl = overrides => {
   const params = new URLSearchParams();
   const values = {
-    view: listMode ? 'list' : '',
     search: filters.search,
     status: filters.status,
     categoryId: filters.categoryId,
     year: filters.year,
     period: filters.period,
-    scope: filters.scope === 'direct' ? 'direct' : '',
     ...overrides,
   };
   Object.entries(values).forEach(([key, value]) => {
@@ -73,52 +71,41 @@ const categoryUsable = category => {
   .evidence-breadcrumb .breadcrumb { margin-bottom:0; }
   .evidence-period-badge { font-size:.72rem; }
 </style>
-<%
-  const categoryTotal = categories
-    .filter(category => !category.parent_id)
-    .reduce((sum, category) => sum + Number(category.total || 0), 0);
-  const folderTotal = folders.reduce((sum, folder) => sum + Number(folder.total || 0), 0);
-  const displayTotal = inboxMode || browseMode === 'records'
-    ? total
-    : browseMode === 'categories'
-      ? categoryTotal
-      : browseMode === 'subcategories'
-        ? selectedCategory.total
-        : folderTotal;
-%>
-<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-  <div>
-    <span class="text-secondary"><%= inboxMode ? '集中处理新上传、范围和有效期异常的证据材料。' : '按项目证据目录浏览；检查对象作为证据关联标签，不另建对象文件夹。' %></span>
-    <span class="badge text-bg-secondary ms-1"><%= displayTotal %> 项</span>
-  </div>
-  <div class="ms-auto d-flex flex-wrap gap-2">
-    <% if (!inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库目录</a><a class="btn btn-sm btn-outline-secondary" href="/evidence?view=list">列表查看</a><% } %>
-    <% if (!inboxMode && canReview) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence/inbox">待审核</a><% } %>
-    <% if (inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
-    <% if (canContribute) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceUploadModal">上传证据</button><% } %>
-  </div>
-</div>
-
-<% if (!inboxMode) { %>
-<nav class="evidence-breadcrumb mb-3" aria-label="证据目录">
-  <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="/evidence">证据库</a></li>
-    <% categoryPath.forEach((category, index) => { %><li class="breadcrumb-item <%= index === categoryPath.length - 1 && !selectedYear && !selectedPeriod ? 'active' : '' %>" <%= index === categoryPath.length - 1 && !selectedYear && !selectedPeriod ? 'aria-current="page"' : '' %>><a href="<%= categoryUrl(category.id) %>"><%= index === 0 ? category.code + ' · ' : '' %><%= category.name %></a></li><% }) %>
-    <% if (selectedCategory && selectedYear) { %><li class="breadcrumb-item"><a href="<%= yearUrl(selectedYear) %>"><%= selectedYear %> 年</a></li><% } %>
-    <% if (selectedCategory && selectedPeriod) { %><li class="breadcrumb-item active" aria-current="page"><%= periodLabel(selectedPeriod) %></li><% } %>
-  </ol>
-</nav>
-
-<% if (canReview) { %>
 <div class="card mb-3">
   <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
-    <div class="small text-secondary">当前目录</div>
-    <strong><%= selectedCategory ? selectedCategoryLabel : '证据库' %></strong>
-    <div class="ms-auto d-flex gap-2">
-      <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel"><%= selectedCategory ? '新建子分类' : '新建一级分类' %></button>
-      <% if (selectedCategory) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderEditPanel" aria-expanded="false" aria-controls="evidenceFolderEditPanel">编辑当前目录</button><% } %>
+    <div class="d-flex align-items-center gap-2 min-w-0">
+      <span class="text-secondary"><%= inboxMode ? '集中处理新上传、范围和有效期异常的证据材料。' : '证据目录' %></span>
+      <span class="badge text-bg-secondary"><%= total %> 项</span>
+    </div>
+    <div class="ms-auto d-flex flex-wrap gap-2">
+      <% if (!inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
+      <% if (!inboxMode && canReview) { %>
+        <% if (selectedCategory) { %>
+          <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建子分类</button>
+          <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderEditPanel" aria-expanded="false" aria-controls="evidenceFolderEditPanel">编辑当前目录</button>
+        <% } else { %>
+          <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建一级分类</button>
+        <% } %>
+        <a class="btn btn-sm btn-outline-secondary" href="/evidence/inbox">待审核</a>
+      <% } %>
+      <% if (inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
+      <% if (canContribute) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceUploadModal">上传证据</button><% } %>
     </div>
   </div>
+  <% if (!inboxMode) { %>
+  <div class="border-top px-3 py-2 d-flex flex-wrap align-items-center gap-2">
+    <nav class="evidence-breadcrumb" aria-label="证据目录">
+      <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/evidence">证据库</a></li>
+        <% categoryPath.forEach((category, index) => { %><li class="breadcrumb-item <%= index === categoryPath.length - 1 && !selectedYear && !selectedPeriod ? 'active' : '' %>" <%= index === categoryPath.length - 1 && !selectedYear && !selectedPeriod ? 'aria-current="page"' : '' %>><a href="<%= categoryUrl(category.id) %>"><%= index === 0 ? category.code + ' · ' : '' %><%= category.name %></a></li><% }) %>
+        <% if (selectedCategory && selectedYear) { %><li class="breadcrumb-item"><a href="<%= yearUrl(selectedYear) %>"><%= selectedYear %> 年</a></li><% } %>
+        <% if (selectedCategory && selectedPeriod) { %><li class="breadcrumb-item active" aria-current="page"><%= periodLabel(selectedPeriod) %></li><% } %>
+      </ol>
+    </nav>
+    <span class="small text-secondary ms-auto">当前：<%= selectedCategory ? selectedCategoryLabel : '证据库' %></span>
+  </div>
+  <% } %>
+  <% if (!inboxMode && canReview) { %>
   <div class="collapse" id="evidenceFolderCreatePanel">
     <div class="border-top p-3">
       <form method="post" action="/evidence/categories" class="row g-2 align-items-end">
@@ -147,76 +134,71 @@ const categoryUsable = category => {
     </div>
   </div>
   <% } %>
+  <% } %>
 </div>
-<% } %>
-<% } %>
 
 <div class="card mb-3"><div class="card-body"><form method="get" action="<%= returnTo %>" class="row g-2 align-items-end">
-  <div class="col-lg-5"><label class="form-label small mb-1">查找</label><input class="form-control form-control-sm" name="search" value="<%= filters.search %>" placeholder="名称、编号、分类、主题或原始文件名"></div>
-  <div class="col-lg-3"><label class="form-label small mb-1">目录</label><select class="form-select form-select-sm" name="categoryId"><option value="">全部目录</option><% categoryOptions.filter(category => category.is_active || filters.categoryId === category.id).forEach(category => { %><option value="<%= category.id %>" <%= filters.categoryId === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %>（<%= category.total %>）</option><% }) %></select></div>
-  <% if (!inboxMode) { %><div class="col-lg-2"><label class="form-label small mb-1">状态</label><select class="form-select form-select-sm" name="status"><option value="">全部状态</option><% Object.entries(statusLabels).forEach(([value, label]) => { %><option value="<%= value %>" <%= filters.status === value ? 'selected' : '' %>><%= label %></option><% }) %></select></div><% } %>
-  <% if (!inboxMode && selectedCategory) { %><input type="hidden" name="year" value="<%= filters.year %>"><input type="hidden" name="period" value="<%= filters.period %>"><input type="hidden" name="scope" value="<%= filters.scope === 'direct' ? 'direct' : '' %>"><input type="hidden" name="view" value="<%= listMode ? 'list' : '' %>"><% } %>
+  <% if (filters.categoryId) { %><input type="hidden" name="categoryId" value="<%= filters.categoryId %>"><% } %>
+  <% if (filters.year) { %><input type="hidden" name="year" value="<%= filters.year %>"><% } %>
+  <% if (filters.period) { %><input type="hidden" name="period" value="<%= filters.period %>"><% } %>
+  <div class="col-lg-7"><label class="form-label small mb-1">查找</label><input class="form-control form-control-sm" name="search" value="<%= filters.search %>" placeholder="名称、编号、分类、主题或原始文件名"></div>
+  <% if (!inboxMode) { %><div class="col-lg-3"><label class="form-label small mb-1">状态</label><select class="form-select form-select-sm" name="status"><option value="">全部状态</option><% Object.entries(statusLabels).forEach(([value, label]) => { %><option value="<%= value %>" <%= filters.status === value ? 'selected' : '' %>><%= label %></option><% }) %></select></div><% } %>
   <div class="col-lg-2 d-flex gap-2"><button class="btn btn-sm btn-primary" type="submit">筛选</button><a class="btn btn-sm btn-outline-secondary" href="<%= returnTo %>">重置</a></div>
 </form></div></div>
 
-<% if (browseMode === 'categories') { %>
-  <div class="evidence-folder-grid mb-3">
-    <% categories.filter(category => !category.parent_id).forEach(category => { %>
-      <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>">
-        <div class="p-3 d-flex align-items-start gap-3">
-          <span class="evidence-folder-icon" aria-hidden="true"></span>
-          <div class="min-w-0 flex-grow-1">
-            <div class="fw-semibold text-truncate"><%= category.code %> · <%= category.name %></div>
-            <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
-            <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.is_periodic) { %> · 周期目录<% } else { %> · 直接浏览<% } %><% if (category.child_count) { %> · <%= category.child_count %> 个子分类<% } %></div>
-          </div>
-          <span class="text-secondary" aria-hidden="true">›</span>
-        </div>
-      </a>
-    <% }) %>
-  </div>
-<% } else if (browseMode === 'subcategories') { %>
+<% if (!inboxMode && (browseMode === 'categories' || childCategories.length || folders.length)) { %>
+<div class="mb-3">
   <div class="d-flex align-items-center gap-2 mb-2">
-    <h2 class="h6 mb-0"><%= selectedCategoryLabel %></h2>
-    <span class="badge text-bg-secondary"><%= selectedCategory.total %> 项</span>
-    <a class="btn btn-sm btn-outline-secondary ms-auto" href="<%= filterUrl({ scope: 'direct', view: 'list' }) %>">直属证据（<%= selectedCategory.direct_total %>）</a>
+    <h2 class="h6 mb-0"><%= browseMode === 'categories' ? '证据分类目录' : '子目录' %></h2>
+    <span class="badge text-bg-light border"><%= browseMode === 'categories' ? categories.filter(category => !category.parent_id).length : childCategories.length + folders.length %></span>
   </div>
-  <div class="evidence-folder-grid mb-3">
-    <% childCategories.forEach(category => { %>
-      <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>">
-        <div class="p-3 d-flex align-items-start gap-3">
-          <span class="evidence-folder-icon" aria-hidden="true"></span>
-          <div class="min-w-0 flex-grow-1">
-            <div class="fw-semibold text-truncate"><%= category.name %></div>
-            <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
-            <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.is_periodic) { %> · 周期目录<% } else { %> · 直接浏览<% } %><% if (category.child_count) { %> · <%= category.child_count %> 个子分类<% } %></div>
+  <div class="evidence-folder-grid">
+    <% if (browseMode === 'categories') { %>
+      <% categories.filter(category => !category.parent_id).forEach(category => { %>
+        <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>">
+          <div class="p-3 d-flex align-items-start gap-3">
+            <span class="evidence-folder-icon" aria-hidden="true"></span>
+            <div class="min-w-0 flex-grow-1">
+              <div class="fw-semibold text-truncate"><%= category.code %> · <%= category.name %></div>
+              <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
+              <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.is_periodic) { %> · 周期目录<% } else { %> · 直接浏览<% } %><% if (category.child_count) { %> · <%= category.child_count %> 个子分类<% } %></div>
+            </div>
+            <span class="text-secondary" aria-hidden="true">›</span>
           </div>
-          <span class="text-secondary" aria-hidden="true">›</span>
-        </div>
-      </a>
-    <% }) %>
-  </div>
-  <% if (!childCategories.length) { %><div class="text-secondary p-4">当前分类还没有子分类。</div><% } %>
-<% } else if (browseMode === 'years' || browseMode === 'periods') { %>
-  <div class="evidence-folder-grid mb-3">
-    <% folders.forEach(folder => { %>
-      <a class="evidence-folder-card" href="<%= folderUrl(folder) %>">
-        <div class="p-3 d-flex align-items-start gap-3">
-          <span class="evidence-folder-icon" aria-hidden="true"></span>
-          <div class="min-w-0 flex-grow-1">
-            <div class="fw-semibold"><%= periodLabel(folder.folder_key) %></div>
-            <div class="evidence-folder-meta mt-1"><%= folder.total %> 项<% if (folder.pending_count) { %> · 待审核 <%= folder.pending_count %><% } %></div>
-            <div class="evidence-folder-meta"><%= formatBytes(folder.size_bytes) %></div>
+        </a>
+      <% }) %>
+    <% } else { %>
+      <% childCategories.forEach(category => { %>
+        <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>">
+          <div class="p-3 d-flex align-items-start gap-3">
+            <span class="evidence-folder-icon" aria-hidden="true"></span>
+            <div class="min-w-0 flex-grow-1">
+              <div class="fw-semibold text-truncate"><%= category.name %></div>
+              <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
+              <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.child_count) { %> · <%= category.child_count %> 个子分类<% } %></div>
+            </div>
+            <span class="text-secondary" aria-hidden="true">›</span>
           </div>
-          <span class="text-secondary" aria-hidden="true">›</span>
-        </div>
-      </a>
-    <% }) %>
-    <% if (!folders.length) { %><div class="text-secondary p-4">当前目录下没有证据。</div><% } %>
+        </a>
+      <% }) %>
+      <% folders.forEach(folder => { %>
+        <a class="evidence-folder-card" href="<%= folderUrl(folder) %>">
+          <div class="p-3 d-flex align-items-start gap-3">
+            <span class="evidence-folder-icon" aria-hidden="true"></span>
+            <div class="min-w-0 flex-grow-1">
+              <div class="fw-semibold"><%= periodLabel(folder.folder_key) %></div>
+              <div class="evidence-folder-meta mt-1"><%= folder.total %> 项<% if (folder.pending_count) { %> · 待审核 <%= folder.pending_count %><% } %></div>
+              <div class="evidence-folder-meta"><%= formatBytes(folder.size_bytes) %></div>
+            </div>
+            <span class="text-secondary" aria-hidden="true">›</span>
+          </div>
+        </a>
+      <% }) %>
+    <% } %>
   </div>
+</div>
 <% } %>
 
-<% if (browseMode === 'records') { %>
 <div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0 evidence-table">
   <thead><tr><th>证据名称</th><th>分类与周期</th><th>状态</th><th>文件</th><th>引用</th><th>更新</th><th>操作</th></tr></thead>
   <tbody>
@@ -253,7 +235,6 @@ const categoryUsable = category => {
 </table></div>
 <% if (pageCount > 1) { %><div class="card-footer d-flex align-items-center"><span class="small text-secondary">第 <%= page %> / <%= pageCount %> 页</span><nav class="ms-auto"><ul class="pagination pagination-sm mb-0"><li class="page-item <%= page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page - 1 }) %>">上一页</a></li><li class="page-item <%= page >= pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page + 1 }) %>">下一页</a></li></ul></nav></div><% } %>
 </div>
-<% } %>
 
 <% if (canContribute) { %>
 <div class="modal fade" id="evidenceUploadModal" tabindex="-1" aria-labelledby="evidenceUploadTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">

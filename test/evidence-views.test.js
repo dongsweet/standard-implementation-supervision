@@ -7,27 +7,26 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '../app/view');
 
-test('browses project evidence in category, year, and period folders', () => {
+test('shows folder controls, child directories, and evidence list on every library page', () => {
   const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
   const controller = fs.readFileSync(path.join(__dirname, '../app/controller/evidence.js'), 'utf8');
-  assert.match(view, /browseMode === 'categories'/);
-  assert.match(view, /browseMode === 'subcategories'/);
-  assert.match(view, /直属证据/);
+  assert.match(view, /证据目录/);
   assert.match(view, /categoryPath\.forEach/);
-  assert.match(view, /name="year" value="<%= filters\.year %>"/);
-  assert.match(view, /name="period" value="<%= filters\.period %>"/);
-  assert.match(view, /browseMode === 'years' \|\| browseMode === 'periods'/);
+  assert.match(view, /当前：<%= selectedCategory \? selectedCategoryLabel : '证据库' %>/);
+  assert.match(view, /证据分类目录/);
+  assert.match(view, /childCategories\.forEach/);
+  assert.match(view, /folders\.forEach/);
   assert.match(view, /evidence-folder-card/);
-  assert.match(view, /evidence-breadcrumb/);
-  assert.match(view, /无明确周期/);
-  assert.match(view, /按项目证据目录浏览/);
-  assert.match(controller, /browseMode = 'categories'/);
-  assert.match(controller, /else if \(childCategories\.length\) browseMode = 'subcategories'/);
-  assert.match(controller, /else if \(!categoryIsPeriodic\) browseMode = 'records'/);
-  assert.match(view, /按周期归档/);
-  assert.match(view, /周期目录/);
-  assert.match(view, /直接浏览/);
+  assert.match(view, /evidence-table/);
+  assert.match(view, /id="evidenceFolderCreatePanel"/);
+  assert.match(view, /id="evidenceFolderEditPanel"/);
+  assert.doesNotMatch(view, /列表查看/);
+  assert.doesNotMatch(view, /直属证据/);
+  assert.doesNotMatch(view, /browseMode === 'subcategories'/);
+  assert.doesNotMatch(view, /browseMode === 'years' \|\| browseMode === 'periods'/);
   assert.doesNotMatch(view, /id="evidenceCategoryModal"/);
+  assert.match(controller, /const result = await this\.ctx\.service\.evidence\.list/);
+  assert.match(controller, /categoryIsPeriodic && !period/);
 });
 
 test('exposes the evidence library without the construction placeholder', () => {

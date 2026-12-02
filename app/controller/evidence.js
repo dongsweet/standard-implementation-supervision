@@ -31,9 +31,7 @@ class EvidenceController extends Controller {
       : '';
     const search = String(this.ctx.query.search || '');
     const status = String(this.ctx.query.status || '');
-    const categoryScope = String(this.ctx.query.scope || '') === 'direct' ? 'direct' : 'subtree';
-    const listMode = String(this.ctx.query.view || '') === 'list'
-      || Boolean(search || status || period) || categoryScope === 'direct';
+    const categoryScope = 'subtree';
     const childCategories = selectedCategory
       ? categories.filter(category => category.parent_id === selectedCategory.id)
       : [];
@@ -41,23 +39,14 @@ class EvidenceController extends Controller {
       ? String(selectedCategory.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean)
       : [];
     const categoryPath = selectedPath.map(id => categories.find(category => category.id === id)).filter(Boolean);
-    let browseMode = 'categories';
-    if (selectedCategory) {
-      if (listMode) browseMode = 'records';
-      else if (childCategories.length) browseMode = 'subcategories';
-      else if (!categoryIsPeriodic) browseMode = 'records';
-      else browseMode = year ? 'periods' : 'years';
-    } else if (listMode) browseMode = 'records';
-    const result = browseMode === 'records'
-      ? await this.ctx.service.evidence.list(project.id, {
-        ...this.ctx.query,
-        categoryId: selectedCategory?.id || '',
-        categoryScope,
-        year,
-        period,
-      })
-      : { rows: [], total: 0, page: 1, pageSize: 20, pageCount: 1 };
-    const folders = selectedCategory && (browseMode === 'periods' || browseMode === 'years')
+    const result = await this.ctx.service.evidence.list(project.id, {
+      ...this.ctx.query,
+      categoryId: selectedCategory?.id || '',
+      categoryScope,
+      year,
+      period,
+    });
+    const folders = selectedCategory && categoryIsPeriodic && !period
       ? await this.ctx.service.evidence.folders(
         project.id,
         selectedCategory.id,
@@ -80,8 +69,8 @@ class EvidenceController extends Controller {
       selectedYear: year,
       selectedPeriod: period,
       folders,
-      browseMode,
-      listMode,
+      browseMode: selectedCategory ? 'records' : 'categories',
+      listMode: true,
       canContribute: this.ctx.service.evidence.canContribute(project.id),
       canReview: this.ctx.service.evidence.canReview(project.id),
       inboxMode: false,
