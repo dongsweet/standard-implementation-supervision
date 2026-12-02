@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const nativeFs = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { Readable } = require('node:stream');
 
 function normalizeStorageKey(key) {
   const value = String(key || '').trim();
@@ -227,6 +228,11 @@ class S3StorageProvider {
     return Buffer.from(await response.arrayBuffer());
   }
 
+  async createReadStream(key) {
+    const response = await this.signedFetch({ method: 'GET', key });
+    return response.body ? Readable.fromWeb(response.body) : Readable.from([]);
+  }
+
   async head(key, timeoutMs = null) {
     const response = await this.signedFetch({ method: 'HEAD', key, timeoutMs });
     return {
@@ -328,6 +334,10 @@ class LocalStorageProvider {
 
   async get(key) {
     return fs.readFile(this.resolveKey(key));
+  }
+
+  async createReadStream(key) {
+    return nativeFs.createReadStream(this.resolveKey(key));
   }
 
   async head(key) {

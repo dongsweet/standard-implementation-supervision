@@ -13,11 +13,40 @@ class AnswerEvidenceDescriptorService extends Service {
   }
 
   async suggestions(projectId, descriptorId) {
-    return this.repository.suggestState(projectId, descriptorId);
+    const [ files, packages ] = await Promise.all([
+      this.repository.suggestions(projectId, descriptorId),
+      this.ctx.service.evidencePackage.packageSuggestions(projectId, descriptorId),
+    ]);
+    const packageCandidates = packages.map(item => ({
+      id: `package:${item.id}`,
+      target_type: 'package',
+      package_version_id: item.id,
+      name: item.name,
+      topic: `${item.branch_name} · 文件夹包`,
+      status: 'active',
+      original_filename: `${item.file_count} 个文件`,
+      score: item.score,
+    }));
+    const suggestions = [ ...packageCandidates, ...files ]
+      .sort((left, right) => Number(right.score || 0) - Number(left.score || 0));
+    const state = await this.repository.setSuggestionState(
+      projectId,
+      descriptorId,
+      suggestions.length,
+    );
+    return { state, suggestions };
   }
 
   async link(projectId, descriptorId, evidenceId, actorId) {
     try {
+      if (String(evidenceId).startsWith('package:')) {
+        return await this.ctx.service.evidencePackage.linkDescriptor(
+          projectId,
+          descriptorId,
+          String(evidenceId).slice('package:'.length),
+          actorId,
+        );
+      }
       return await this.repository.link({ projectId, descriptorId, evidenceId, actorId });
     } catch (error) {
       if (error.code === 'EVIDENCE_NOT_AVAILABLE') this.ctx.throw(409, error.message);

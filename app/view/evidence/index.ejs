@@ -90,6 +90,7 @@ const categoryUsable = category => {
     </div>
     <div class="ms-auto d-flex flex-wrap gap-2">
       <% if (!inboxMode && selectedCategory) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
+      <% if (!inboxMode && !selectedCategory) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence/packages">证据事项</a><% } %>
       <% if (!inboxMode && canReview) { %>
         <% if (selectedCategory) { %>
           <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建子分类</button>

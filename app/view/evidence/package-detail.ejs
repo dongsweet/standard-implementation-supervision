@@ -1,0 +1,45 @@
+<% const formatBytes = value => { const size = Number(value || 0); if (!size) return '-'; if (size < 1024) return size + ' B'; if (size < 1024 * 1024) return (size / 1024).toFixed(1) + ' KB'; if (size < 1024 * 1024 * 1024) return (size / 1024 / 1024).toFixed(1) + ' MB'; return (size / 1024 / 1024 / 1024).toFixed(2) + ' GB'; }; %>
+<div class="d-flex flex-wrap align-items-start gap-2 mb-3">
+  <div>
+    <div class="small text-secondary"><a href="/evidence/packages">证据事项</a> / <%= package.subject_name %></div>
+    <h2 class="h4 mb-1"><%= package.subject_name %> · <%= package.branch_name %></h2>
+    <div class="small text-secondary"><%= package.branch_code %> · <%= package.category || '未分类' %></div>
+  </div>
+  <div class="ms-auto d-flex gap-2">
+    <% if (package.current_version_id) { %><a class="btn btn-sm btn-primary" href="/evidence/packages/<%= package.id %>/download">下载当前包</a><% } %>
+    <a class="btn btn-sm btn-outline-secondary" href="/evidence/packages">返回事项</a>
+  </div>
+</div>
+<div class="card mb-3">
+  <div class="card-body">
+    <% if (package.state === 'missing') { %>
+      <div class="alert alert-warning mb-0">当前分支尚未提供正式版本。<%= package.notes || '' %></div>
+    <% } else { %>
+      <div class="row g-3">
+        <div class="col-md-5"><div class="small text-secondary">当前版本</div><div class="fw-semibold"><%= package.current_version_name %></div></div>
+        <div class="col-md-2"><div class="small text-secondary">类型</div><div><%= package.package_kind === 'folder_package' ? '文件夹包' : '压缩包' %></div></div>
+        <div class="col-md-2"><div class="small text-secondary">文件数</div><div><%= package.file_count %></div></div>
+        <div class="col-md-3"><div class="small text-secondary">总大小</div><div><%= formatBytes(package.total_bytes) %></div></div>
+        <div class="col-12"><div class="small text-secondary">目录树 SHA-256</div><code class="small"><%= package.tree_sha256 %></code></div>
+      </div>
+    <% } %>
+  </div>
+</div>
+<% if (sources.length) { %>
+<div class="card mb-3">
+  <div class="card-header"><strong>来源位置</strong></div>
+  <div class="card-body py-2"><% sources.forEach(source => { %><div class="small py-1"><span class="badge <%= source.is_first_seen ? 'text-bg-primary' : 'text-bg-light border' %> me-1"><%= source.is_first_seen ? '首次来源' : '副本位置' %></span><code><%= source.source_path %></code></div><% }) %></div>
+</div>
+<% } %>
+<% if (versions.length > 1) { %>
+<div class="card mb-3">
+  <div class="card-header"><strong>版本记录</strong></div>
+  <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>版本</th><th>名称</th><th>文件</th><th>状态</th></tr></thead><tbody><% versions.forEach(version => { %><tr><td>v<%= version.version_no %></td><td><%= version.name %></td><td><%= version.file_count %> · <%= formatBytes(version.total_bytes) %></td><td><span class="badge <%= version.is_current ? 'text-bg-success' : 'text-bg-secondary' %>"><%= version.is_current ? '当前' : '历史' %></span></td></tr><% }) %></tbody></table></div>
+</div>
+<% } %>
+<div class="card">
+  <div class="card-header d-flex align-items-center"><strong>包内成员</strong><span class="badge text-bg-light ms-2"><%= members.length %></span></div>
+  <% if (members.length) { %>
+  <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0"><thead><tr><th>相对路径</th><th>大小</th><th>SHA-256</th></tr></thead><tbody><% members.forEach(member => { %><tr><td class="small"><%= member.relative_path %></td><td class="small"><%= formatBytes(member.size_bytes) %></td><td><code class="small"><%= member.sha256.slice(0, 16) %>…</code></td></tr><% }) %></tbody></table></div>
+  <% } else { %><div class="card-body text-secondary">当前槽位没有正式成员。</div><% } %>
+</div>

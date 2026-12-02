@@ -162,26 +162,37 @@ class AnswerEvidenceDescriptorRepository {
 
   async suggestState(projectId, descriptorId) {
     const suggestions = await this.suggestions(projectId, descriptorId);
-    const state = suggestions.length ? 'suggested' : 'unmatched';
+    const state = await this.setSuggestionState(projectId, descriptorId, suggestions.length);
+    return { state, suggestions };
+  }
+
+  async setSuggestionState(projectId, descriptorId, suggestionCount) {
+    const state = suggestionCount ? 'suggested' : 'unmatched';
     await this.pool.query(`
       UPDATE answer_evidence_descriptors
       SET state = CASE WHEN state = 'linked' THEN state ELSE $3 END, updated_at = now()
       WHERE id = $1 AND project_id = $2`, [ descriptorId, projectId, state ]);
-    return { state, suggestions };
+    return state;
   }
 
   async linkedDescriptors(projectId, answerIds) {
     if (!answerIds.length) return [];
     const result = await this.pool.query(`
       SELECT d.id, d.answer_id, d.value, d.state,
-             l.evidence_id, l.evidence_version_id,
+             l.evidence_id, l.evidence_version_id, l.package_version_id,
              e.name AS evidence_name, e.evidence_kind, e.topic, e.status AS evidence_status,
              v.original_filename,
+             pv.name AS package_name, pv.file_count AS package_file_count,
+             pv.total_bytes AS package_total_bytes, pv.package_kind,
+             pkg.id AS package_id, cc.name AS package_branch_name,
              NULL::jsonb AS suggestions
       FROM answer_evidence_descriptors d
       LEFT JOIN descriptor_evidence_links l ON l.descriptor_id = d.id
       LEFT JOIN evidence_materials e ON e.id = l.evidence_id
       LEFT JOIN evidence_versions v ON v.id = l.evidence_version_id
+      LEFT JOIN evidence_package_versions pv ON pv.id = l.package_version_id
+      LEFT JOIN evidence_packages pkg ON pkg.id = pv.package_id
+      LEFT JOIN cloud_centers cc ON cc.id = pkg.cloud_center_id
       WHERE d.project_id = $1 AND d.answer_id = ANY($2::uuid[]) AND d.is_active = true
       ORDER BY d.answer_id, d.ordinal`, [ projectId, answerIds ]);
     return result.rows;
