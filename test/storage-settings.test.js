@@ -4,11 +4,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { storageConfigFromRows } = require('../app/lib/storageConfig');
+const { encryptSecret } = require('../app/lib/secretBox');
 let StorageServiceModule;
-let encryptSecret;
 try {
   StorageServiceModule = require('../app/service/storage');
-  ({ encryptSecret } = require('../app/lib/secretBox'));
 } catch (error) {
   if (error.code !== 'MODULE_NOT_FOUND') throw error;
 }
@@ -55,6 +55,36 @@ function createService(rows = new Map(), config = {}) {
   });
   return { service, saved: () => saved };
 }
+
+test('standalone batch tools load and decrypt the active system storage configuration', () => {
+  const secret = encryptSecret('test-secret', 'test-signing-key');
+  const config = storageConfigFromRows([
+    { key: 'storage_driver', value: 's3' },
+    { key: 'storage_s3_endpoint', value: 'http://172.20.38.74:9000' },
+    { key: 'storage_s3_bucket', value: 'standard-supervision-test' },
+    { key: 'storage_s3_region', value: 'us-east-1' },
+    { key: 'storage_s3_access_key_id', value: 'svc-standard-test' },
+    { key: 'storage_s3_secret_access_key', value: secret },
+    { key: 'storage_s3_prefix', value: 'sis' },
+    { key: 'storage_s3_timeout_ms', value: '15000' },
+  ], {
+    fallback: { localRoot: '/app/storage' },
+    encryptionKey: 'test-signing-key',
+  });
+  assert.equal(config.driver, 's3');
+  assert.equal(config.endpoint, 'http://172.20.38.74:9000');
+  assert.equal(config.bucket, 'standard-supervision-test');
+  assert.equal(config.accessKeyId, 'svc-standard-test');
+  assert.equal(config.secretAccessKey, 'test-secret');
+  assert.equal(config.prefix, 'sis');
+});
+
+test('standalone batch tools fail clearly when object storage settings are incomplete', () => {
+  assert.throws(() => storageConfigFromRows([
+    { key: 'storage_driver', value: 's3' },
+    { key: 'storage_s3_endpoint', value: 'http://172.20.38.74:9000' },
+  ], { encryptionKey: 'test-signing-key' }), /对象存储配置不完整/);
+});
 
 test('loads encrypted MinIO credentials and public settings never expose the secret', { skip: !StorageService }, async () => {
   const rows = new Map([
