@@ -365,12 +365,13 @@ class EvidenceRepository {
       SELECT e.id, e.name, e.category_id, ec.name AS category_name,
              e.category, e.topic, e.cloud_center_id,
              v.id AS version_id, v.original_filename,
-             b.size_bytes, b.mime_type
+             b.size_bytes, b.mime_type, e.status
       FROM evidence_materials e
       LEFT JOIN evidence_categories ec ON ec.id = e.category_id
       JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
       JOIN evidence_blobs b ON b.id = v.blob_id
-      WHERE e.project_id = $1 AND e.evidence_kind = 'file' AND e.status = 'active'
+      WHERE e.project_id = $1 AND e.evidence_kind = 'file'
+        AND e.status IN ('pending_review', 'active')
         AND (e.effective_to IS NULL OR e.effective_to >= CURRENT_DATE)
         ${searchClause}
       ORDER BY e.name
