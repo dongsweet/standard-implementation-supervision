@@ -133,7 +133,7 @@ async function main() {
                evidence_period, description, confidentiality, status, content_hash,
                storage_key, import_source_paths, import_staged_path, created_by, updated_at)
             VALUES ($1, $2, $3, 'file', $4, $5, $6, $7, $8, 'internal',
-                    'pending_review', $9, $10, $11, $12::jsonb, $13, $14, now())
+                    'pending_review', $9, $10, $11, $12::jsonb, $13, now())
             RETURNING id`, [
             projectId,
             code,

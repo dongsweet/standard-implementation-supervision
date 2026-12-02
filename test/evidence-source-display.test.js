@@ -23,6 +23,8 @@ test('evidence records store all original sources separately from staged paths',
   assert.match(repository, /e\.import_source_paths, e\.import_staged_path/);
   assert.match(importer, /JSON\.stringify\(\[ String\(row\.source/);
   assert.match(importer, /String\(row\.stagedPath \|\| ''\)\.slice\(0, 4000\) \|\| null/);
+  assert.match(importer, /\$12::jsonb, \$13, now\(\)/);
+  assert.doesNotMatch(importer, /\$12::jsonb, \$13, \$14, now\(\)/);
   assert.doesNotMatch(backfill, /updated_at\s*=\s*now\(\)/);
 });
 
