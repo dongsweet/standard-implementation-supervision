@@ -1,10 +1,10 @@
 'use strict';
 
 exports.up = pgm => {
+  pgm.dropConstraint('evidence_aliases', 'evidence_aliases_pkey');
   pgm.addConstraint('evidence_aliases', 'evidence_aliases_composite_pk', {
     primaryKey: [ 'alias', 'evidence_id' ],
   });
-  pgm.dropConstraint('evidence_aliases', 'evidence_aliases_pkey');
 };
 
 exports.down = pgm => {
