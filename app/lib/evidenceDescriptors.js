@@ -32,10 +32,7 @@ function splitDescriptorValues(value) {
     if (bracketMatches.length > 1) {
       values.push(...bracketMatches);
     } else {
-      for (const part of line.split(/(?=《[^》]{2,}》)/).map(item => item.trim()).filter(Boolean)) {
-        if (IGNORED_EVIDENCE_VALUES.has(part) || part.endsWith('：') || part.endsWith(':')) continue;
-        values.push(part);
-      }
+      values.push(line);
     }
   }
   return [ ...new Map(values.map(value => [ normalizeDescriptorValue(value), value ])).entries() ]

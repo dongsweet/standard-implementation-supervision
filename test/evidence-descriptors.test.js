@@ -28,6 +28,13 @@ test('splits multiple answer evidence descriptors and removes non-evidence marke
   ]);
 });
 
+test('parses the value from split descriptor records rather than stringifying the record', () => {
+  const split = splitDescriptorValues('6008《事件处理计划》\n6020 主机安全截图');
+  assert.deepEqual(split.map(item => item.value), [ '6008《事件处理计划》', '6020 主机安全截图' ]);
+  assert.equal(parseDescriptorValue(split[0].value).value, '6008《事件处理计划》');
+  assert.doesNotMatch(parseDescriptorValue(split[0].value).value, /object Object/i);
+});
+
 test('parses descriptor identifiers while preserving leading zeroes', () => {
   const decorated = parseDescriptorValue('《0003-抚州政务云资产清单》');
   const plain = parseDescriptorValue('0003 抚州政务云资产清单');
