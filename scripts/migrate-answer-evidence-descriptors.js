@@ -89,9 +89,10 @@ async function main() {
             AND e.status IN ('pending_review', 'active')
             AND (
               a.alias = d.normalized_value
-              OR (d.evidence_code IS NOT NULL AND a.alias LIKE d.evidence_code || '%')
+              OR (d.evidence_code IS NOT NULL AND length(d.evidence_code) >= 4 AND a.alias LIKE d.evidence_code || '%')
               OR (
-                length(d.normalized_title) >= 6
+                length(d.normalized_title) >= 8
+                AND length(a.alias) >= 6
                 AND (
                   a.alias LIKE '%' || d.normalized_title || '%'
                   OR d.normalized_title LIKE '%' || a.alias || '%'
@@ -114,9 +115,10 @@ async function main() {
               AND e.status IN ('pending_review', 'active')
               AND (
                 a.alias = d.normalized_value
-                OR (d.evidence_code IS NOT NULL AND a.alias LIKE d.evidence_code || '%')
+                OR (d.evidence_code IS NOT NULL AND length(d.evidence_code) >= 4 AND a.alias LIKE d.evidence_code || '%')
                 OR (
-                  length(d.normalized_title) >= 6
+                  length(d.normalized_title) >= 8
+                  AND length(a.alias) >= 6
                   AND (
                     a.alias LIKE '%' || d.normalized_title || '%'
                     OR d.normalized_title LIKE '%' || a.alias || '%'

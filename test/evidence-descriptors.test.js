@@ -64,6 +64,10 @@ test('answer pages show descriptors and no longer create descriptor evidence ent
   assert.match(branchView, /partials\/evidence-descriptors/);
   assert.match(linkModal, /fetch\('\/api\/evidence\/options\?search='/);
   assert.doesNotMatch(linkModal, /option\.hidden/);
+  const descriptorRepository = fs.readFileSync(path.join(root, 'app/repository/answerEvidenceDescriptors.js'), 'utf8');
+  assert.match(descriptorRepository, /length\(\$3\) >= 4/);
+  assert.match(descriptorRepository, /length\(\$4\) >= 8/);
+  assert.match(descriptorRepository, /length\(a\.alias\) >= 6/);
   assert.match(chapterView, /for \(const chapter of chapters\)/);
   assert.match(branchView, /for \(const chapter of data\.chapters\)/);
   assert.match(chapterView, /for \(const item of chapterItems\)/);

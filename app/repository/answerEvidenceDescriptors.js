@@ -117,9 +117,10 @@ class AnswerEvidenceDescriptorRepository {
         AND a.alias IS NOT NULL
         AND (
           a.alias = $2
-          OR ($3 IS NOT NULL AND a.alias LIKE $3 || '%')
+          OR ($3 IS NOT NULL AND length($3) >= 4 AND a.alias LIKE $3 || '%')
           OR (
-            length($4) >= 6
+            length($4) >= 8
+            AND length(a.alias) >= 6
             AND (a.alias LIKE '%' || $4 || '%' OR $4 LIKE '%' || a.alias || '%')
           )
         )
@@ -170,9 +171,17 @@ class AnswerEvidenceDescriptorRepository {
                    AND e2.status IN ('pending_review', 'active')
                    AND (
                      a2.alias = d.normalized_value
-                     OR a2.alias LIKE '%' || d.normalized_value || '%'
-                     OR d.normalized_value LIKE '%' || a2.alias || '%'
+                     OR (d.evidence_code IS NOT NULL AND length(d.evidence_code) >= 4 AND a2.alias LIKE d.evidence_code || '%')
+                     OR (
+                       length(d.normalized_title) >= 8
+                       AND length(a2.alias) >= 6
+                       AND (
+                         a2.alias LIKE '%' || d.normalized_title || '%'
+                         OR d.normalized_title LIKE '%' || a2.alias || '%'
+                       )
+                     )
                    )
+                 ORDER BY e2.topic, e2.name
                  LIMIT 8
                ) candidate
              ) AS suggestions
