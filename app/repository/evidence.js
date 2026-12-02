@@ -355,28 +355,54 @@ class EvidenceRepository {
 
   async listOptions(projectId, search = '', limit = 100) {
     const values = [ projectId ];
-    let searchClause = '';
+    let fileSearch = '';
+    let packageSearch = '';
     if (search) {
       values.push(`%${search}%`);
-      searchClause = `AND (e.name ILIKE $2 OR COALESCE(e.topic, '') ILIKE $2 OR COALESCE(v.original_filename, '') ILIKE $2)`;
+      fileSearch = 'AND (e.name ILIKE $2 OR COALESCE(e.topic, \'\') ILIKE $2 OR COALESCE(v.original_filename, \'\') ILIKE $2)';
+      packageSearch = 'AND (pv.name ILIKE $2 OR s.name ILIKE $2 OR cc.name ILIKE $2)';
     }
     values.push(limit);
     const result = await this.pool.query(`
-      SELECT e.id, e.name, e.category_id, ec.name AS category_name,
-             e.category, e.topic, e.cloud_center_id,
-             v.id AS version_id, v.original_filename,
-             b.size_bytes, b.mime_type, e.status
-      FROM evidence_materials e
-      LEFT JOIN evidence_categories ec ON ec.id = e.category_id
-      JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
-      JOIN evidence_blobs b ON b.id = v.blob_id
-      WHERE e.project_id = $1 AND e.evidence_kind = 'file'
-        AND e.status IN ('pending_review', 'active')
-        AND (e.effective_to IS NULL OR e.effective_to >= CURRENT_DATE)
-        ${searchClause}
-      ORDER BY e.name
+      SELECT target.id, target.name, target.category_id, target.category_name,
+             target.category, target.topic, target.cloud_center_id, target.version_id,
+             target.original_filename, target.size_bytes, target.mime_type,
+             target.status, target.target_type, target.package_version_id
+      FROM (
+        SELECT e.id, e.name, e.category_id, ec.name AS category_name,
+               e.category, e.topic, e.cloud_center_id, v.id AS version_id,
+               v.original_filename, b.size_bytes, b.mime_type, e.status,
+               'file'::text AS target_type, NULL::uuid AS package_version_id,
+               e.name AS sort_name
+        FROM evidence_materials e
+        LEFT JOIN evidence_categories ec ON ec.id = e.category_id
+        JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
+        JOIN evidence_blobs b ON b.id = v.blob_id
+        WHERE e.project_id = $1 AND e.evidence_kind = 'file'
+          AND e.status IN ('pending_review', 'active')
+          AND (e.effective_to IS NULL OR e.effective_to >= CURRENT_DATE)
+          ${fileSearch}
+        UNION ALL
+        SELECT p.id, s.name || ' · ' || cc.name || ' · 文件夹包',
+               s.category_id, ec.name, s.category, s.category,
+               p.cloud_center_id, pv.id, pv.name, pv.total_bytes,
+               'application/zip', 'active', 'package'::text, pv.id, s.name
+        FROM evidence_packages p
+        JOIN evidence_subjects s ON s.id = p.subject_id
+        JOIN cloud_centers cc ON cc.id = p.cloud_center_id
+        JOIN evidence_package_versions pv ON pv.package_id = p.id AND pv.is_current = true
+        LEFT JOIN evidence_categories ec ON ec.id = s.category_id
+        WHERE p.project_id = $1 AND p.state = 'ready'
+          ${packageSearch}
+      ) target
+      ORDER BY target.sort_name, target.topic
       LIMIT $${values.length}`, values);
-    return result.rows;
+    return result.rows.map(row => ({
+      ...row,
+      select_value: row.target_type === 'package'
+        ? `package:${row.package_version_id}`
+        : row.id,
+    }));
   }
 
   async findDownload({ projectId, evidenceId, versionId = null }) {
