@@ -118,7 +118,8 @@ test('keeps the shared answer editor compact with a fixed footer and wider descr
   assert.match(markerRow, /符合性标记/);
   assert.match(markerRow, /name="status"/);
   assert.match(markerRow, /重点项标记/);
-  assert.equal((markerRow.match(/class="col-md-4"/g) || []).length, 3);
+  assert.match(view, /<%= editorShowPriority \? 'col-md-4' : 'col-md-6' %>/);
+  assert.equal((view.match(/class="col-md-4"/g) || []).length, 2);
   assert.match(view, /<div class="col-md-8">[\s\S]*name="complianceDescription" rows="7"/);
   assert.match(view, /<div class="col-md-4">[\s\S]*name="actualEvidence" rows="7"/);
   assert.doesNotMatch(view, /expectedEvidence|所需证据/);

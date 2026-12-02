@@ -54,7 +54,7 @@ const editorAction = item => typeof answerEditorAction === 'function'
             <% if (item.content_snapshot && item.content_snapshot !== item.explanation_snapshot) { %><div class="answer-item-copy"><%= item.content_snapshot %></div><% } %>
           </div>
           <div class="row g-2">
-            <div class="col-md-4">
+            <div class="<%= editorShowPriority ? 'col-md-4' : 'col-md-6' %>">
               <label class="answer-editor-field-label form-label" for="answerApplicability-<%= item.standard_item_id %>">适用性标记</label>
               <select class="form-select form-select-sm" id="answerApplicability-<%= item.standard_item_id %>" name="applicability">
                 <option value="unspecified" <%= item.applicability === 'unspecified' ? 'selected' : '' %>>未标记</option>
@@ -62,7 +62,7 @@ const editorAction = item => typeof answerEditorAction === 'function'
                 <option value="not_applicable" <%= item.applicability === 'not_applicable' ? 'selected' : '' %>>不适用</option>
               </select>
             </div>
-            <div class="col-md-4">
+            <div class="<%= editorShowPriority ? 'col-md-4' : 'col-md-6' %>">
               <label class="answer-editor-field-label form-label" for="answerStatus-<%= item.standard_item_id %>">符合性标记</label>
               <select class="form-select form-select-sm" id="answerStatus-<%= item.standard_item_id %>" name="status">
                 <option value="unassessed" <%= item.answer_status === 'unassessed' ? 'selected' : '' %>>未标记</option>
