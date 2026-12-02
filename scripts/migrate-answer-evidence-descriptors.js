@@ -28,7 +28,7 @@ async function main() {
     files: 0,
     aliases: 0,
     descriptorsWithCandidates: 0,
-    suggestedDescriptors: 0,
+    reconciledDescriptorStates: 0,
     removedLegacyDescriptorEvidence: 0,
   };
   const client = await pool.connect();
@@ -102,32 +102,40 @@ async function main() {
         )`, [ projectId ]);
     report.descriptorsWithCandidates = candidateResult.rows[0].descriptor_count;
     if (apply) {
-      const suggested = await client.query(`
+      const reconciled = await client.query(`
+        WITH candidate_state AS (
+          SELECT d.id,
+                 EXISTS (
+                   SELECT 1
+                   FROM evidence_aliases a
+                   JOIN evidence_materials e ON e.id = a.evidence_id
+                   WHERE e.project_id = d.project_id
+                     AND e.evidence_kind = 'file'
+                     AND e.status IN ('pending_review', 'active')
+                     AND (
+                       a.alias = d.normalized_value
+                       OR (d.evidence_code IS NOT NULL AND length(d.evidence_code) >= 4 AND a.alias LIKE d.evidence_code || '%')
+                       OR (
+                         length(d.normalized_title) >= 8
+                         AND length(a.alias) >= 6
+                         AND (
+                           a.alias LIKE '%' || d.normalized_title || '%'
+                           OR d.normalized_title LIKE '%' || a.alias || '%'
+                         )
+                       )
+                     )
+                 ) AS has_candidate
+          FROM answer_evidence_descriptors d
+          WHERE d.project_id = $1 AND d.is_active AND d.state <> 'linked'
+        )
         UPDATE answer_evidence_descriptors d
-        SET state = 'suggested', updated_at = now()
-        WHERE d.project_id = $1 AND d.is_active AND d.state <> 'linked'
-          AND EXISTS (
-            SELECT 1
-            FROM evidence_aliases a
-            JOIN evidence_materials e ON e.id = a.evidence_id
-            WHERE e.project_id = $1
-              AND e.evidence_kind = 'file'
-              AND e.status IN ('pending_review', 'active')
-              AND (
-                a.alias = d.normalized_value
-                OR (d.evidence_code IS NOT NULL AND length(d.evidence_code) >= 4 AND a.alias LIKE d.evidence_code || '%')
-                OR (
-                  length(d.normalized_title) >= 8
-                  AND length(a.alias) >= 6
-                  AND (
-                    a.alias LIKE '%' || d.normalized_title || '%'
-                    OR d.normalized_title LIKE '%' || a.alias || '%'
-                  )
-                )
-              )
-          )
-        RETURNING id`, [ projectId ]);
-      report.suggestedDescriptors = suggested.rowCount;
+        SET state = CASE WHEN c.has_candidate THEN 'suggested' ELSE 'unmatched' END,
+            updated_at = now()
+        FROM candidate_state c
+        WHERE d.id = c.id
+          AND d.state IS DISTINCT FROM CASE WHEN c.has_candidate THEN 'suggested' ELSE 'unmatched' END
+        RETURNING d.id`, [ projectId ]);
+      report.reconciledDescriptorStates = reconciled.rowCount;
     }
     if (apply) {
       const removed = await descriptorRepository.removeLegacyEvidenceDescriptors(projectId, client);
