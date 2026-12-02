@@ -15,10 +15,16 @@ function sha256File(filename) {
   });
 }
 
-async function objectState(storage, key) {
+function transferTimeoutMs(sizeBytes, baseTimeoutMs) {
+  const base = Math.max(15000, Number(baseTimeoutMs) || 0);
+  const estimated = Math.ceil(Number(sizeBytes) / (1024 * 1024) * 1000) + 30000;
+  return Math.min(Math.max(base, estimated), 30 * 60 * 1000);
+}
+
+async function objectState(storage, key, timeoutMs = null) {
   try {
-    const head = await storage.head(key);
-    const sha256 = await storage.hash(key);
+    const head = await storage.head(key, Math.min(timeoutMs || storage.timeoutMs, 60000));
+    const sha256 = await storage.hash(key, timeoutMs);
     return { exists: true, sizeBytes: Number(head.sizeBytes), sha256 };
   } catch (error) {
     if (/\(404\)|NoSuchKey|not found/i.test(error.message)) return { exists: false };
@@ -28,9 +34,10 @@ async function objectState(storage, key) {
 
 async function migrateBlob({ blob, local, target, client }) {
   const key = normalizeStorageKey(blob.storage_key);
+  const timeoutMs = transferTimeoutMs(blob.size_bytes, target.timeoutMs);
   if (blob.storage_driver === target.driver
     && (!target.bucket || blob.storage_bucket === target.bucket)) {
-    const state = await objectState(target, key);
+    const state = await objectState(target, key, timeoutMs);
     if (!state.exists || state.sizeBytes !== Number(blob.size_bytes) || state.sha256 !== blob.sha256) {
       throw new Error(`目标对象已存在但校验失败：${key}`);
     }
@@ -50,7 +57,7 @@ async function migrateBlob({ blob, local, target, client }) {
     throw new Error(`本地文件 SHA-256 不一致：${key}`);
   }
 
-  const existing = await objectState(target, key);
+  const existing = await objectState(target, key, timeoutMs);
   if (existing.exists) {
     if (existing.sizeBytes !== Number(blob.size_bytes) || existing.sha256 !== blob.sha256) {
       throw new Error(`目标对象冲突，拒绝覆盖：${key}`);
@@ -60,10 +67,11 @@ async function migrateBlob({ blob, local, target, client }) {
       sizeBytes: stat.size,
       payloadHash: blob.sha256,
       contentType: blob.mime_type || 'application/octet-stream',
+      timeoutMs,
     });
   }
 
-  const verified = await objectState(target, key);
+  const verified = await objectState(target, key, timeoutMs);
   if (!verified.exists
     || verified.sizeBytes !== Number(blob.size_bytes)
     || verified.sha256 !== blob.sha256) {
@@ -90,4 +98,5 @@ module.exports = {
   migrateBlob,
   objectState,
   sha256File,
+  transferTimeoutMs,
 };

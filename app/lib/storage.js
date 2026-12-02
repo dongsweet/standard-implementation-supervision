@@ -144,17 +144,32 @@ class S3StorageProvider {
     });
     const requestUrl = new URL(`${this.endpoint}${canonicalPath}`);
     requestUrl.search = canonicalQuery(query);
+    const timeout = Number(timeoutMs) || this.timeoutMs;
+    const controller = new AbortController();
+    let timer = null;
     let response;
     try {
-      response = await fetch(requestUrl, {
-        method,
-        headers,
-        body: body || undefined,
-        duplex: body && typeof body.pipe === 'function' ? 'half' : undefined,
-        signal: AbortSignal.timeout(Number(timeoutMs) || this.timeoutMs),
-      });
+      response = await Promise.race([
+        fetch(requestUrl, {
+          method,
+          headers,
+          body: body || undefined,
+          duplex: body && typeof body.pipe === 'function' ? 'half' : undefined,
+          signal: controller.signal,
+        }),
+        new Promise((resolve, reject) => {
+          timer = setTimeout(() => {
+            const error = new Error(`请求超过${timeout}毫秒`);
+            error.name = 'TimeoutError';
+            controller.abort();
+            reject(error);
+          }, timeout);
+        }),
+      ]);
     } catch (error) {
       throw new Error(`无法连接对象存储：${error.message}`);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
     if (!response.ok) {
       const text = await response.text().catch(() => '');
@@ -170,7 +185,12 @@ class S3StorageProvider {
     return { key: normalizeStorageKey(key), sizeBytes: buffer.length, driver: this.driver };
   }
 
-  async putFile(key, filename, { sizeBytes, payloadHash, contentType = 'application/octet-stream' } = {}) {
+  async putFile(key, filename, {
+    sizeBytes,
+    payloadHash,
+    contentType = 'application/octet-stream',
+    timeoutMs = null,
+  } = {}) {
     const size = Number(sizeBytes);
     const hash = String(payloadHash || '').toLowerCase();
     if (!Number.isSafeInteger(size) || size < 0) throw new Error('文件大小无效');
@@ -182,6 +202,7 @@ class S3StorageProvider {
         key,
         body: stream,
         payloadHash: hash,
+        timeoutMs,
         extraHeaders: {
           'content-length': size,
           'content-type': contentType,
@@ -193,8 +214,8 @@ class S3StorageProvider {
     return { key: normalizeStorageKey(key), sizeBytes: size, driver: this.driver };
   }
 
-  async hash(key) {
-    const response = await this.signedFetch({ method: 'GET', key });
+  async hash(key, timeoutMs = null) {
+    const response = await this.signedFetch({ method: 'GET', key, timeoutMs });
     const hash = crypto.createHash('sha256');
     if (!response.body) return hash.digest('hex');
     for await (const chunk of response.body) hash.update(Buffer.from(chunk));
@@ -206,8 +227,8 @@ class S3StorageProvider {
     return Buffer.from(await response.arrayBuffer());
   }
 
-  async head(key) {
-    const response = await this.signedFetch({ method: 'HEAD', key });
+  async head(key, timeoutMs = null) {
+    const response = await this.signedFetch({ method: 'HEAD', key, timeoutMs });
     return {
       key: normalizeStorageKey(key),
       sizeBytes: Number(response.headers.get('content-length') || 0),

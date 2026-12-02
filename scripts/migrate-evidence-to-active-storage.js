@@ -60,6 +60,7 @@ async function main() {
       SELECT id, sha256, size_bytes, mime_type, storage_driver, storage_bucket, storage_key
       FROM evidence_blobs
       WHERE deleted_at IS NULL
+        AND storage_driver = 'local'
       ORDER BY created_at, id`);
     const blobs = limit ? result.rows.slice(0, limit) : result.rows;
     if (!blobs.length) throw new Error('没有需要迁移的证据文件');
@@ -73,6 +74,7 @@ async function main() {
       reusedVerified: 0,
       failed: 0,
       bytes: 0,
+      migratedBytes: 0,
       items: [],
     };
     let cursor = 0;
@@ -99,8 +101,10 @@ async function main() {
               const migrated = await migrateBlob({ blob, local, target, client });
               await client.query('COMMIT');
               item.status = migrated.status;
-              if (migrated.status === 'migrated') report.migrated += 1;
-              else if (migrated.status === 'reused_verified') report.reusedVerified += 1;
+              if (migrated.status === 'migrated') {
+                report.migrated += 1;
+                report.migratedBytes += Number(blob.size_bytes);
+              } else if (migrated.status === 'reused_verified') report.reusedVerified += 1;
               else report.alreadyTarget += 1;
               report.bytes += Number(blob.size_bytes);
             } catch (error) {
@@ -137,6 +141,7 @@ async function main() {
           alreadyTarget: report.alreadyTarget,
           failed: report.failed,
           bytes: report.bytes,
+          migratedBytes: report.migratedBytes,
         }),
       ]);
     }
@@ -152,6 +157,7 @@ async function main() {
       alreadyTarget: report.alreadyTarget,
       failed: report.failed,
       bytes: report.bytes,
+      migratedBytes: report.migratedBytes,
     }, null, 2) + '\n');
     if (report.failed) process.exitCode = 2;
   } finally {

@@ -6,7 +6,10 @@ const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { migrateBlob } = require('../app/lib/evidenceStorageMigration');
+const {
+  migrateBlob,
+  transferTimeoutMs,
+} = require('../app/lib/evidenceStorageMigration');
 
 async function fixture() {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'evidence-migration-'));
@@ -31,6 +34,12 @@ async function fixture() {
     },
   };
 }
+
+test('scales transfer timeout with file size for large evidence', () => {
+  assert.equal(transferTimeoutMs(1024 * 1024, 15000), 31000);
+  assert.equal(transferTimeoutMs(100 * 1024 * 1024, 15000), 130000);
+  assert.equal(transferTimeoutMs(2 * 1024 * 1024 * 1024, 15000), 30 * 60 * 1000);
+});
 
 test('migrates a verified local blob and updates only its storage metadata', async () => {
   const data = await fixture();
