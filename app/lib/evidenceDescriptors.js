@@ -49,20 +49,26 @@ function parseDescriptorValue(value) {
   return {
     value: String(value || '').trim(),
     normalizedValue: normalizeDescriptorValue(value),
+    normalizedTitle: normalizeDescriptorValue(
+      original.replace(/^[A-Z]{0,3}\d{2,6}\s*[-—:]?\s*/i, ''),
+    ),
     evidenceCode: codeMatch ? codeMatch[1].toLowerCase() : null,
     evidenceTitle: normalizeDescriptorValue(original.replace(/^[A-Z]{0,3}\d{2,6}\s*[-—:]?\s*/i, '')),
   };
 }
 
 function evidenceAliases({ name, originalFilename, sourcePaths = [] }) {
-  const aliases = new Set([
-    normalizeDescriptorValue(name),
-    normalizeDescriptorValue(String(originalFilename || '').replace(/\\/g, '/').split('/').pop()),
-  ]);
+  const aliases = new Set();
+  const add = value => {
+    const normalized = normalizeDescriptorValue(value);
+    if (normalized.length >= 2) aliases.add(normalized);
+  };
+  add(name);
+  add(String(originalFilename || '').replace(/\\/g, '/').split('/').pop());
   for (const sourcePath of sourcePaths) {
-    aliases.add(normalizeDescriptorValue(String(sourcePath || '').replace(/\\/g, '/').split('/').pop()));
+    add(String(sourcePath || '').replace(/\\/g, '/').split('/').pop());
   }
-  return [ ...aliases ].filter(alias => alias.length >= 2);
+  return [ ...aliases ];
 }
 
 module.exports = {

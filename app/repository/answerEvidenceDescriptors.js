@@ -28,13 +28,15 @@ class AnswerEvidenceDescriptorRepository {
         await client.query(`
           UPDATE answer_evidence_descriptors
           SET value = $2, normalized_value = $3, evidence_code = $4,
-              evidence_title = $5, ordinal = $6, is_active = true, updated_at = now()
+              evidence_title = $5, normalized_title = $6, ordinal = $7,
+              is_active = true, updated_at = now()
           WHERE id = $1`, [
           candidate.id,
           descriptor.value,
           descriptor.normalizedValue,
           descriptor.evidenceCode,
           descriptor.evidenceTitle,
+          descriptor.normalizedTitle,
           index + 1,
         ]);
         continue;
@@ -42,8 +44,8 @@ class AnswerEvidenceDescriptorRepository {
       const inserted = await client.query(`
         INSERT INTO answer_evidence_descriptors
           (answer_id, project_id, cloud_center_id, ordinal, value,
-           normalized_value, evidence_code, evidence_title)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           normalized_value, evidence_code, evidence_title, normalized_title)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         RETURNING id`, [
         answerId,
         projectId,
@@ -53,6 +55,7 @@ class AnswerEvidenceDescriptorRepository {
         descriptor.normalizedValue,
         descriptor.evidenceCode,
         descriptor.evidenceTitle,
+        descriptor.normalizedTitle,
       ]);
       used.add(inserted.rows[0].id);
     }
@@ -80,7 +83,7 @@ class AnswerEvidenceDescriptorRepository {
 
   async suggestions(projectId, descriptorId, limit = 8) {
     const result = await this.pool.query(`
-      SELECT d.id, d.value, d.normalized_value, d.evidence_code, d.evidence_title
+      SELECT d.id, d.value, d.normalized_value, d.normalized_title, d.evidence_code, d.evidence_title
       FROM answer_evidence_descriptors d
       WHERE d.id = $1 AND d.project_id = $2 AND d.is_active = true`, [ descriptorId, projectId ]);
     const descriptor = result.rows[0];
@@ -88,15 +91,25 @@ class AnswerEvidenceDescriptorRepository {
     const candidates = await this.pool.query(`
       SELECT e.id, e.name, e.category, e.topic, e.evidence_period,
              v.id AS version_id, v.original_filename,
-             count(a.alias)::integer AS alias_matches
+             max(
+               CASE
+                 WHEN a.alias = $2 THEN 100
+                 WHEN a.alias LIKE '%' || $2 || '%' OR $2 LIKE '%' || a.alias || '%' THEN 60
+                 ELSE 0
+               END
+             )::integer AS score
       FROM evidence_materials e
       JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
       LEFT JOIN evidence_aliases a ON a.evidence_id = e.id
-        AND (a.alias = $2 OR a.alias LIKE '%' || $2 || '%' OR $2 LIKE '%' || a.alias || '%')
       WHERE e.project_id = $1 AND e.evidence_kind = 'file' AND e.status = 'active'
+        AND a.alias IS NOT NULL
+        AND (
+          a.alias = $2
+          OR a.alias LIKE '%' || $2 || '%'
+          OR $2 LIKE '%' || a.alias || '%'
+        )
       GROUP BY e.id, v.id
-      HAVING count(a.alias) > 0
-      ORDER BY alias_matches DESC, e.topic, e.name
+      ORDER BY score DESC, e.topic, e.name
       LIMIT $3`, [ projectId, descriptor.normalized_value, limit ]);
     return candidates.rows;
   }

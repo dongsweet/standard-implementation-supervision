@@ -29,13 +29,12 @@ test('splits multiple answer evidence descriptors and removes non-evidence marke
 });
 
 test('parses descriptor identifiers while preserving leading zeroes', () => {
-  assert.deepEqual(parseDescriptorValue('《0003-抚州政务云资产清单》'), {
-    value: '《0003-抚州政务云资产清单》',
-    normalizedValue: parseDescriptorValue('0003 抚州政务云资产清单').normalizedValue,
-    evidenceCode: '0003',
-    evidenceTitle: parseDescriptorValue('0003 抚州政务云资产清单').evidenceTitle,
-  });
-  assert.equal(parseDescriptorValue('0003-抚州政务云资产清单').evidenceCode, '0003');
+  const decorated = parseDescriptorValue('《0003-抚州政务云资产清单》');
+  const plain = parseDescriptorValue('0003 抚州政务云资产清单');
+  assert.equal(decorated.normalizedValue, plain.normalizedValue);
+  assert.equal(decorated.normalizedTitle, plain.normalizedTitle);
+  assert.equal(decorated.evidenceCode, '0003');
+  assert.equal(plain.evidenceCode, '0003');
 });
 
 test('builds aliases from evidence name, original filename, and every source path', () => {

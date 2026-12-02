@@ -27,6 +27,8 @@ async function main() {
     descriptors: 0,
     files: 0,
     aliases: 0,
+    descriptorsWithCandidates: 0,
+    suggestedDescriptors: 0,
   };
   try {
     await pool.query('BEGIN');
@@ -71,6 +73,45 @@ async function main() {
       });
       report.files += 1;
       report.aliases += aliases;
+    }
+    const candidateResult = await pool.query(`
+      SELECT count(*)::integer AS descriptor_count
+      FROM answer_evidence_descriptors d
+      WHERE d.project_id = $1 AND d.is_active
+        AND EXISTS (
+          SELECT 1
+          FROM evidence_aliases a
+          JOIN evidence_materials e ON e.id = a.evidence_id
+          WHERE e.project_id = $1
+            AND e.evidence_kind = 'file'
+            AND e.status = 'active'
+            AND (
+              a.alias = d.normalized_value
+              OR a.alias LIKE '%' || d.normalized_value || '%'
+              OR d.normalized_value LIKE '%' || a.alias || '%'
+            )
+        )`, [ projectId ]);
+    report.descriptorsWithCandidates = candidateResult.rows[0].descriptor_count;
+    if (apply) {
+      const suggested = await pool.query(`
+        UPDATE answer_evidence_descriptors d
+        SET state = 'suggested', updated_at = now()
+        WHERE d.project_id = $1 AND d.is_active AND d.state <> 'linked'
+          AND EXISTS (
+            SELECT 1
+            FROM evidence_aliases a
+            JOIN evidence_materials e ON e.id = a.evidence_id
+            WHERE e.project_id = $1
+              AND e.evidence_kind = 'file'
+              AND e.status = 'active'
+              AND (
+                a.alias = d.normalized_value
+                OR a.alias LIKE '%' || d.normalized_value || '%'
+                OR d.normalized_value LIKE '%' || a.alias || '%'
+              )
+          )
+        RETURNING id`, [ projectId ]);
+      report.suggestedDescriptors = suggested.rowCount;
     }
     if (apply) await pool.query('COMMIT');
     else await pool.query('ROLLBACK');
