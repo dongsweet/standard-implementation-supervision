@@ -75,10 +75,10 @@ const categoryUsable = category => {
   <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
     <div class="d-flex align-items-center gap-2 min-w-0">
       <span class="text-secondary"><%= inboxMode ? '集中处理新上传、范围和有效期异常的证据材料。' : '证据目录' %></span>
-      <span class="badge text-bg-secondary"><%= total %> 项</span>
+      <span class="badge text-bg-secondary"><%= inboxMode ? total + ' 项' : selectedCategory ? selectedCategory.total + ' 项' : categories.filter(category => !category.parent_id).length + ' 个目录' %></span>
     </div>
     <div class="ms-auto d-flex flex-wrap gap-2">
-      <% if (!inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
+      <% if (!inboxMode && selectedCategory) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
       <% if (!inboxMode && canReview) { %>
         <% if (selectedCategory) { %>
           <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建子分类</button>
@@ -137,6 +137,7 @@ const categoryUsable = category => {
   <% } %>
 </div>
 
+<% if (inboxMode || selectedCategory) { %>
 <div class="card mb-3"><div class="card-body"><form method="get" action="<%= returnTo %>" class="row g-2 align-items-end">
   <% if (filters.categoryId) { %><input type="hidden" name="categoryId" value="<%= filters.categoryId %>"><% } %>
   <% if (filters.year) { %><input type="hidden" name="year" value="<%= filters.year %>"><% } %>
@@ -235,6 +236,7 @@ const categoryUsable = category => {
 </table></div>
 <% if (pageCount > 1) { %><div class="card-footer d-flex align-items-center"><span class="small text-secondary">第 <%= page %> / <%= pageCount %> 页</span><nav class="ms-auto"><ul class="pagination pagination-sm mb-0"><li class="page-item <%= page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page - 1 }) %>">上一页</a></li><li class="page-item <%= page >= pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page + 1 }) %>">下一页</a></li></ul></nav></div><% } %>
 </div>
+<% } %>
 
 <% if (canContribute) { %>
 <div class="modal fade" id="evidenceUploadModal" tabindex="-1" aria-labelledby="evidenceUploadTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
