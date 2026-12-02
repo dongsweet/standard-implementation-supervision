@@ -1,0 +1,89 @@
+'use strict';
+
+const { Pool } = require('pg');
+const { AnswerEvidenceDescriptorRepository } = require('../app/repository/answerEvidenceDescriptors');
+
+function argument(name, fallback = '') {
+  const prefix = `--${name}=`;
+  const value = process.argv.slice(2).find(item => item.startsWith(prefix));
+  return value ? value.slice(prefix.length) : fallback;
+}
+
+async function main() {
+  const projectId = String(argument('project') || '').trim();
+  const apply = process.argv.includes('--apply');
+  if (!projectId) throw new Error('必须提供 --project=<项目ID>');
+  const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    max: 4,
+    connectionTimeoutMillis: 10000,
+  });
+  const descriptorRepository = new AnswerEvidenceDescriptorRepository(pool);
+  const report = {
+    mode: apply ? 'apply' : 'dry-run',
+    legacyDescriptorEvidence: 0,
+    legacyAnswerLinks: 0,
+    answers: 0,
+    descriptors: 0,
+    files: 0,
+    aliases: 0,
+  };
+  try {
+    await pool.query('BEGIN');
+    const legacy = await pool.query(`
+      SELECT
+        (SELECT count(*)::integer FROM evidence_materials
+         WHERE project_id = $1 AND evidence_kind = 'descriptor') AS descriptor_count,
+        (SELECT count(*)::integer
+         FROM answer_evidence ae
+         JOIN evidence_materials e ON e.id = ae.evidence_id
+         WHERE e.project_id = $1 AND e.evidence_kind = 'descriptor') AS link_count`, [ projectId ]);
+    report.legacyDescriptorEvidence = legacy.rows[0].descriptor_count;
+    report.legacyAnswerLinks = legacy.rows[0].link_count;
+    const answers = await pool.query(`
+      SELECT id, project_id, cloud_center_id, actual_evidence
+      FROM project_standard_answers
+      WHERE project_id = $1
+        AND btrim(COALESCE(actual_evidence, '')) <> ''
+      ORDER BY id`, [ projectId ]);
+    for (const answer of answers.rows) {
+      const count = await descriptorRepository.syncForAnswer(pool, {
+        answerId: answer.id,
+        projectId: answer.project_id,
+        cloudCenterId: answer.cloud_center_id,
+        value: answer.actual_evidence,
+      });
+      report.answers += 1;
+      report.descriptors += count;
+    }
+    const files = await pool.query(`
+      SELECT e.id, e.name, e.import_source_paths,
+             v.original_filename
+      FROM evidence_materials e
+      JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
+      WHERE e.project_id = $1 AND e.evidence_kind = 'file'
+      ORDER BY e.id`, [ projectId ]);
+    for (const evidence of files.rows) {
+      const aliases = await descriptorRepository.refreshAliases(pool, evidence.id, {
+        name: evidence.name,
+        originalFilename: evidence.original_filename,
+        sourcePaths: evidence.import_source_paths || [],
+      });
+      report.files += 1;
+      report.aliases += aliases;
+    }
+    if (apply) await pool.query('COMMIT');
+    else await pool.query('ROLLBACK');
+    process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+  } catch (error) {
+    await pool.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    await pool.end();
+  }
+}
+
+main().catch(error => {
+  console.error(error.stack || error.message);
+  process.exitCode = 1;
+});

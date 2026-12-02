@@ -696,8 +696,9 @@ test('writes assignment details, implementation requirements, and real evidence 
         explanation_snapshot: null, content_snapshot: '采购合同中提出安全要求[赋值：云服务商定义的安全要求]。',
       } ] };
       if (statement.startsWith('INSERT INTO project_standard_answers')) return { rowCount: 1, rows: [ { id: 'answer-1' } ] };
-      if (statement.startsWith('INSERT INTO evidence_materials')) return { rowCount: 1, rows: [ { id: 'evidence-1' } ] };
-      if (statement.startsWith('INSERT INTO answer_evidence')) return { rowCount: 1, rows: [] };
+      if (statement.includes('FROM answer_evidence_descriptors')) return { rowCount: 0, rows: [] };
+      if (statement.startsWith('INSERT INTO answer_evidence_descriptors')) return { rowCount: 1, rows: [ { id: `descriptor-${calls.length}` } ] };
+      if (statement.startsWith('UPDATE answer_evidence_descriptors')) return { rowCount: 1, rows: [] };
       if (statement.startsWith('UPDATE project_data_import_jobs')) return { rowCount: 1, rows: [] };
       throw new Error(`Unexpected query: ${statement}`);
     },
@@ -771,10 +772,11 @@ test('writes only the selected branch answer and its evidence during branch impo
       if (statement.startsWith('INSERT INTO project_standard_answers')) {
         return { rowCount: 1, rows: [ { id: 'branch-answer-1' } ] };
       }
-      if (statement.startsWith('INSERT INTO evidence_materials')) {
-        return { rowCount: 1, rows: [ { id: `evidence-${values[1]}` } ] };
+      if (statement.includes('FROM answer_evidence_descriptors')) return { rowCount: 0, rows: [] };
+      if (statement.startsWith('INSERT INTO answer_evidence_descriptors')) {
+        return { rowCount: 1, rows: [ { id: `descriptor-${calls.length}` } ] };
       }
-      if (statement.startsWith('INSERT INTO answer_evidence')) return { rowCount: 1, rows: [] };
+      if (statement.startsWith('UPDATE answer_evidence_descriptors')) return { rowCount: 1, rows: [] };
       if (statement.startsWith('UPDATE project_data_import_jobs')) return { rowCount: 1, rows: [] };
       throw new Error(`Unexpected query: ${statement}`);
     },
@@ -795,7 +797,7 @@ test('writes only the selected branch answer and its evidence during branch impo
     '分支证据A\n分支证据B', 'applicable', 'satisfied', '分支备注',
   ]);
   assert.equal(calls.filter(call => call.statement.startsWith('INSERT INTO project_standard_answers')).length, 1);
-  assert.equal(calls.filter(call => call.statement.startsWith('INSERT INTO evidence_materials')).length, 2);
+  assert.equal(calls.filter(call => call.statement.startsWith('INSERT INTO answer_evidence_descriptors')).length, 2);
   assert.equal(result.importScope, 'branch');
   assert.equal(result.answerCount, 0);
   assert.equal(result.cloudAnswerCount, 1);
@@ -954,10 +956,11 @@ test('writes each multi-branch sheet to its own branch and keeps same-name evide
       if (statement.startsWith('INSERT INTO project_standard_answers')) {
         return { rowCount: 1, rows: [ { id: `answer-${values[2]}` } ] };
       }
-      if (statement.startsWith('INSERT INTO evidence_materials')) {
-        return { rowCount: 1, rows: [ { id: `evidence-${values[2]}` } ] };
+      if (statement.includes('FROM answer_evidence_descriptors')) return { rowCount: 0, rows: [] };
+      if (statement.startsWith('INSERT INTO answer_evidence_descriptors')) {
+        return { rowCount: 1, rows: [ { id: `descriptor-${calls.length}` } ] };
       }
-      if (statement.startsWith('INSERT INTO answer_evidence')) return { rowCount: 1, rows: [] };
+      if (statement.startsWith('UPDATE answer_evidence_descriptors')) return { rowCount: 1, rows: [] };
       if (statement.startsWith('UPDATE project_data_import_jobs')) return { rowCount: 1, rows: [] };
       throw new Error(`Unexpected query: ${statement}`);
     },
@@ -970,11 +973,11 @@ test('writes each multi-branch sheet to its own branch and keeps same-name evide
     acknowledgeAssignmentReview: false, actorId: 'user-1',
   });
   const answerWrites = calls.filter(call => call.statement.startsWith('INSERT INTO project_standard_answers'));
-  const evidenceWrites = calls.filter(call => call.statement.startsWith('INSERT INTO evidence_materials'));
+  const descriptorWrites = calls.filter(call => call.statement.startsWith('INSERT INTO answer_evidence_descriptors'));
   assert.deepEqual(answerWrites.map(call => call.values[2]), [ 'branch-fz', 'branch-xj' ]);
   assert.deepEqual(answerWrites.map(call => call.values[3]), [ '抚州措施', '新疆措施' ]);
-  assert.equal(evidenceWrites.length, 2);
-  assert.deepEqual(evidenceWrites.map(call => JSON.parse(call.values[2]).cloudCenterId), [ 'branch-fz', 'branch-xj' ]);
+  assert.equal(descriptorWrites.length, 2);
+  assert.deepEqual(descriptorWrites.map(call => call.values[2]), [ 'branch-fz', 'branch-xj' ]);
   assert.equal(result.importScope, 'branches');
   assert.equal(result.targetBranchId, null);
   assert.equal(result.cloudAnswerCount, 2);

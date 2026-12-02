@@ -25,6 +25,9 @@ router.post('/evidence/categories/:categoryId', controller.evidence.updateCatego
   router.get('/api/evidence/options', controller.evidence.options);
   router.post('/api/answers/:answerId/evidence/link', controller.evidence.linkAnswer);
   router.post('/api/answers/:answerId/evidence/:evidenceId/unlink', controller.evidence.unlinkAnswer);
+  router.get('/api/evidence-descriptors/:descriptorId/suggestions', controller.answerEvidenceDescriptors.suggestions);
+  router.post('/evidence-descriptors/:descriptorId/link', controller.answerEvidenceDescriptors.link);
+  router.post('/evidence-descriptors/:descriptorId/unlink', controller.answerEvidenceDescriptors.unlink);
   router.get('/dedupe', controller.dedupe.index);
   router.get('/dedupe/history', controller.dedupe.history);
   router.get('/cloud-centers', controller.cloudCenter.index);

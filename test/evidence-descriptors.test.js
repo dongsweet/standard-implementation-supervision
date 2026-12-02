@@ -1,0 +1,63 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  evidenceAliases,
+  parseDescriptorValue,
+  splitDescriptorValues,
+} = require('../app/lib/evidenceDescriptors');
+
+const root = path.join(__dirname, '..');
+
+test('splits multiple answer evidence descriptors and removes non-evidence markers', () => {
+  const rows = splitDescriptorValues([
+    '制度文件目录：',
+    '《云计算平台规划和建设管理规范》《风险评估和持续监控管理规范》',
+    '0',
+    '不存在该情况',
+    '9001-组织架构与人员管理规范；9010人员岗位职责说明',
+  ].join('\n'));
+  assert.deepEqual(rows.map(row => row.value), [
+    '《云计算平台规划和建设管理规范》',
+    '《风险评估和持续监控管理规范》',
+    '9001-组织架构与人员管理规范',
+    '9010人员岗位职责说明',
+  ]);
+});
+
+test('parses descriptor identifiers while preserving leading zeroes', () => {
+  assert.deepEqual(parseDescriptorValue('《0003-抚州政务云资产清单》'), {
+    value: '《0003-抚州政务云资产清单》',
+    normalizedValue: parseDescriptorValue('0003 抚州政务云资产清单').normalizedValue,
+    evidenceCode: '0003',
+    evidenceTitle: parseDescriptorValue('0003 抚州政务云资产清单').evidenceTitle,
+  });
+  assert.equal(parseDescriptorValue('0003-抚州政务云资产清单').evidenceCode, '0003');
+});
+
+test('builds aliases from evidence name, original filename, and every source path', () => {
+  const aliases = evidenceAliases({
+    name: '0120基于云计算的电子政务公共平台技术规范',
+    originalFilename: '证据文件\\02-方案计划与架构\\0120基于云计算的电子政务公共平台技术规范.pdf',
+    sourcePaths: [ '文档2基础信息证据材料\\0120基于云计算的电子政务公共平台技术规范.pdf' ],
+  });
+  assert.ok(aliases.length >= 2);
+  assert.ok(aliases.some(alias => alias.includes('0120基于云计算')));
+});
+
+test('answer pages show descriptors and no longer create descriptor evidence entities', () => {
+  const chapterView = fs.readFileSync(path.join(root, 'app/view/projects/answer-standard.ejs'), 'utf8');
+  const branchView = fs.readFileSync(path.join(root, 'app/view/projects/branch-answers.ejs'), 'utf8');
+  const importer = fs.readFileSync(path.join(root, 'app/repository/projectWorkbookImport.js'), 'utf8');
+  const migration = fs.readFileSync(path.join(root, 'db/migrations/046_answer_evidence_descriptors.js'), 'utf8');
+  assert.match(chapterView, /partials\/evidence-descriptors/);
+  assert.match(branchView, /partials\/evidence-descriptors/);
+  assert.doesNotMatch(importer, /INSERT INTO evidence_materials \(project_id, name, metadata, created_by\)/);
+  assert.match(importer, /syncForAnswer\(client/);
+  assert.match(migration, /answer_evidence_descriptors/);
+  assert.match(migration, /descriptor_evidence_links/);
+  assert.match(migration, /evidence_aliases/);
+});

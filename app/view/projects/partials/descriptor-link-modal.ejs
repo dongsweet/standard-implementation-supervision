@@ -1,0 +1,51 @@
+<div class="modal fade" id="descriptorLinkModal" tabindex="-1" aria-labelledby="descriptorLinkModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <form method="post" id="descriptorLinkForm">
+        <input type="hidden" name="_csrf" value="<%= evidenceLinkCsrf || csrf %>">
+        <input type="hidden" name="returnTo" value="<%= evidenceLinkReturnTo %>">
+        <div class="modal-header">
+          <div><h2 class="modal-title fs-5" id="descriptorLinkModalTitle">关联证据文件</h2><div class="small text-secondary" id="descriptorLinkValue"></div></div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body">
+          <label class="form-label" for="descriptorEvidenceSearch">搜索已审核文件</label>
+          <input class="form-control mb-2" id="descriptorEvidenceSearch" type="search" placeholder="输入证据名称、文件名或范围">
+          <select class="form-select" id="descriptorEvidenceSelect" name="evidenceId" size="10" required>
+            <% (typeof evidenceOptions === 'undefined' ? [] : evidenceOptions).forEach(evidence => { %>
+              <option value="<%= evidence.id %>" data-search="<%= [evidence.name, evidence.original_filename, evidence.topic, evidence.category].filter(Boolean).join(' ') %>"><%= evidence.name %> · <%= evidence.topic || '未标注范围' %> · <%= evidence.original_filename %></option>
+            <% }) %>
+          </select>
+          <% if (!(typeof evidenceOptions === 'undefined' ? [] : evidenceOptions).length) { %><div class="form-text text-warning">当前项目暂无已审核文件证据，请先从证据材料页面上传并审核。</div><% } %>
+        </div>
+        <div class="modal-footer">
+          <a class="btn btn-outline-secondary" href="/evidence">打开证据库</a>
+          <button class="btn btn-primary" type="submit" <%= (typeof evidenceOptions === 'undefined' ? [] : evidenceOptions).length ? '' : 'disabled' %>>确认关联</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<script>
+  (() => {
+    const modal = document.getElementById('descriptorLinkModal');
+    if (!modal) return;
+    modal.addEventListener('show.bs.modal', event => {
+      const trigger = event.relatedTarget;
+      const descriptorId = trigger?.dataset.descriptorId || '';
+      document.getElementById('descriptorLinkForm').action = '/evidence-descriptors/' + encodeURIComponent(descriptorId) + '/link';
+      document.getElementById('descriptorLinkValue').textContent = trigger?.dataset.descriptorValue || '';
+      document.getElementById('descriptorEvidenceSearch').value = '';
+      const select = document.getElementById('descriptorEvidenceSelect');
+      [...select.options].forEach(option => { option.hidden = false; });
+      select.value = '';
+    });
+    document.getElementById('descriptorEvidenceSearch')?.addEventListener('input', event => {
+      const query = event.target.value.trim().toLowerCase();
+      const select = document.getElementById('descriptorEvidenceSelect');
+      [...select.options].forEach(option => {
+        option.hidden = Boolean(query) && !String(option.dataset.search || '').toLowerCase().includes(query);
+      });
+    });
+  })();
+</script>

@@ -49,11 +49,25 @@ test('loads branch answer context and excludes answer-not-required items', async
 
 test('saves a branch answer in its branch-specific row', async () => {
   let query;
-  const repository = new ProjectBranchAnswerRepository({
+  const client = {
     async query(sql, values) {
-      query = { sql: sql.replace(/\s+/g, ' ').trim(), values };
-      return { rows: [ { id: 'answer-1' } ] };
+      const statement = sql.replace(/\s+/g, ' ').trim();
+      if (statement.startsWith('INSERT INTO project_standard_answers')) {
+        query = { sql: statement, values };
+        return { rows: [ { id: 'answer-1' } ], rowCount: 1 };
+      }
+      if (statement.includes('FROM answer_evidence_descriptors')) return { rows: [], rowCount: 0 };
+      if (statement.startsWith('INSERT INTO answer_evidence_descriptors')) {
+        return { rows: [ { id: 'descriptor-1' } ], rowCount: 1 };
+      }
+      if (statement.startsWith('UPDATE answer_evidence_descriptors')) return { rows: [], rowCount: 1 };
+      if ([ 'BEGIN', 'COMMIT', 'ROLLBACK' ].includes(statement)) return { rows: [], rowCount: 0 };
+      throw new Error(`Unexpected query: ${statement}`);
     },
+    release() {},
+  };
+  const repository = new ProjectBranchAnswerRepository({
+    async connect() { return client; },
   });
   const result = await repository.saveAnswer({
     projectId: 'project-1', branchId: 'branch-1', standardItemId: 'item-1',

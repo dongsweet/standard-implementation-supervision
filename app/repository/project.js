@@ -973,30 +973,48 @@ class ProjectRepository {
   }
 
   async saveAnswer({ projectId, standardItemId, isKey, clauseAssignment, assignmentDetails, complianceDescription, applicability, status, actualEvidence, answerNotes, ownerUserId }) {
-    const result = await this.pool.query(`
-      INSERT INTO project_standard_answers
-        (project_id, standard_item_id, is_key, clause_assignment, assignment_details,
-         compliance_description, applicability, status, actual_evidence,
-         answer_notes, owner_user_id, updated_at)
-      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, now())
-      ON CONFLICT (project_id, standard_item_id) WHERE cloud_center_id IS NULL DO UPDATE SET
-        is_key = EXCLUDED.is_key,
-        clause_assignment = EXCLUDED.clause_assignment,
-        assignment_details = EXCLUDED.assignment_details,
-        compliance_description = EXCLUDED.compliance_description,
-        applicability = EXCLUDED.applicability,
-        status = EXCLUDED.status, actual_evidence = EXCLUDED.actual_evidence,
-        answer_notes = EXCLUDED.answer_notes,
-        owner_user_id = EXCLUDED.owner_user_id,
-        updated_at = now()
-      RETURNING *`, [
-      projectId, standardItemId, isKey === true,
-      clauseAssignment || null, JSON.stringify(assignmentDetails || []),
-      complianceDescription || null,
-      applicability, status, actualEvidence || null,
-      answerNotes || null, ownerUserId || null,
-    ]);
-    return result.rows[0];
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(`
+        INSERT INTO project_standard_answers
+          (project_id, standard_item_id, is_key, clause_assignment, assignment_details,
+           compliance_description, applicability, status, actual_evidence,
+           answer_notes, owner_user_id, updated_at)
+        VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, now())
+        ON CONFLICT (project_id, standard_item_id) WHERE cloud_center_id IS NULL DO UPDATE SET
+          is_key = EXCLUDED.is_key,
+          clause_assignment = EXCLUDED.clause_assignment,
+          assignment_details = EXCLUDED.assignment_details,
+          compliance_description = EXCLUDED.compliance_description,
+          applicability = EXCLUDED.applicability,
+          status = EXCLUDED.status, actual_evidence = EXCLUDED.actual_evidence,
+          answer_notes = EXCLUDED.answer_notes,
+          owner_user_id = EXCLUDED.owner_user_id,
+          updated_at = now()
+        RETURNING *`, [
+        projectId, standardItemId, isKey === true,
+        clauseAssignment || null, JSON.stringify(assignmentDetails || []),
+        complianceDescription || null,
+        applicability, status, actualEvidence || null,
+        answerNotes || null, ownerUserId || null,
+      ]);
+      const { AnswerEvidenceDescriptorRepository } = require('./answerEvidenceDescriptors');
+      await new AnswerEvidenceDescriptorRepository(this.pool)
+        .syncForAnswer(client, {
+          answerId: result.rows[0].id,
+          projectId,
+          cloudCenterId: null,
+          value: actualEvidence,
+        });
+      await client.query('COMMIT');
+      return result.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 }
 

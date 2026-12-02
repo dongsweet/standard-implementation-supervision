@@ -183,6 +183,7 @@ class ProjectBranchAnswerRepository {
                COALESCE(psa.answer_notes, '') AS answer_notes,
                COALESCE(psa.applicability, 'unspecified') AS applicability,
                COALESCE(psa.status, 'unassessed') AS answer_status,
+               COALESCE(psa.id::text, '') AS answer_id,
                psa.updated_at
         FROM project_standard_items psi
         JOIN standard_items si ON si.id = psi.standard_item_id
@@ -254,26 +255,44 @@ class ProjectBranchAnswerRepository {
   }
 
   async saveAnswer({ projectId, branchId, standardItemId, complianceDescription, actualEvidence, applicability, status, answerNotes, ownerUserId }) {
-    const result = await this.pool.query(`
-      INSERT INTO project_standard_answers
-        (project_id, standard_item_id, cloud_center_id, compliance_description,
-         actual_evidence, applicability, status, answer_notes, owner_user_id, updated_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
-      ON CONFLICT (project_id, standard_item_id, cloud_center_id)
-        WHERE cloud_center_id IS NOT NULL DO UPDATE SET
-        compliance_description = EXCLUDED.compliance_description,
-        actual_evidence = EXCLUDED.actual_evidence,
-        applicability = EXCLUDED.applicability,
-        status = EXCLUDED.status,
-        answer_notes = EXCLUDED.answer_notes,
-        owner_user_id = EXCLUDED.owner_user_id,
-        updated_at = now()
-      RETURNING *`, [
-      projectId, standardItemId, branchId,
-      complianceDescription || null, actualEvidence || null,
-      applicability, status, answerNotes || null, ownerUserId || null,
-    ]);
-    return result.rows[0];
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(`
+        INSERT INTO project_standard_answers
+          (project_id, standard_item_id, cloud_center_id, compliance_description,
+           actual_evidence, applicability, status, answer_notes, owner_user_id, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
+        ON CONFLICT (project_id, standard_item_id, cloud_center_id)
+          WHERE cloud_center_id IS NOT NULL DO UPDATE SET
+          compliance_description = EXCLUDED.compliance_description,
+          actual_evidence = EXCLUDED.actual_evidence,
+          applicability = EXCLUDED.applicability,
+          status = EXCLUDED.status,
+          answer_notes = EXCLUDED.answer_notes,
+          owner_user_id = EXCLUDED.owner_user_id,
+          updated_at = now()
+        RETURNING *`, [
+        projectId, standardItemId, branchId,
+        complianceDescription || null, actualEvidence || null,
+        applicability, status, answerNotes || null, ownerUserId || null,
+      ]);
+      const { AnswerEvidenceDescriptorRepository } = require('./answerEvidenceDescriptors');
+      await new AnswerEvidenceDescriptorRepository(this.pool)
+        .syncForAnswer(client, {
+          answerId: result.rows[0].id,
+          projectId,
+          cloudCenterId: branchId,
+          value: actualEvidence,
+        });
+      await client.query('COMMIT');
+      return result.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 }
 

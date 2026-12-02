@@ -101,7 +101,12 @@ const canEditItemAnswer = item => item.answer_editable === true;
   }) %>
 
   <% if (!data.chapters.length) { %><div class="card"><div class="card-body text-center text-secondary py-5">没有符合条件的安全措施标准项。</div></div><% } %>
-  <% data.chapters.forEach(chapter => { const chapterItems = data.items.filter(item => item.chapter_code_snapshot === chapter.code); %>
+  <style>
+  .evidence-descriptor-list { display:grid; gap:.55rem; }
+  .evidence-descriptor-item { padding:.45rem .55rem; border:1px solid var(--bs-border-color); border-radius:.35rem; background:var(--bs-body-bg); }
+  .evidence-descriptor-value { overflow-wrap:anywhere; }
+</style>
+<% data.chapters.forEach(chapter => { const chapterItems = data.items.filter(item => item.chapter_code_snapshot === chapter.code); %>
         <div class="card mb-3">
           <div class="card-header d-flex align-items-center"><h3 class="card-title h6 mb-0"><%= chapter.code %> · <%= chapter.name %></h3><span class="badge text-bg-light ms-2"><%= chapter.item_count %> 项</span></div>
           <div class="table-responsive branch-answer-table-wrap"><table class="table table-sm table-striped align-middle mb-0 branch-answer-table">
@@ -113,7 +118,7 @@ const canEditItemAnswer = item => item.answer_editable === true;
                   <td><span class="branch-answer-item-number"><%= item.standard_number_snapshot %></span><span class="branch-answer-item-code"><strong><%= item.item_code_snapshot %></strong></span><% if (item.title) { %><div class="branch-answer-item-title"><%= item.title %></div><% } %></td>
                   <td class="branch-answer-copy"><% if (item.explanation_snapshot) { %><div><strong>说明：</strong><%= item.explanation_snapshot %></div><% } %><% if (item.content_snapshot && item.content_snapshot !== item.explanation_snapshot) { %><div><%= item.content_snapshot %></div><% } %></td>
                   <td class="branch-answer-copy"><%= item.compliance_description || '-' %><% if (item.answer_notes) { %><div class="small text-secondary mt-1">备注：<%= item.answer_notes %></div><% } %></td>
-                  <td class="branch-answer-copy"><%= item.actual_evidence || '-' %></td>
+                  <td class="branch-answer-copy"><% if (item.actual_evidence) { %><div class="small text-secondary mb-2"><%= item.actual_evidence %></div><% } %><%- await include('./partials/evidence-descriptors', { item, csrf, evidenceLinkReturnTo, evidenceLinkCsrf }) %></td>
                   <td><span class="badge <%= item.applicability === 'applicable' ? 'text-bg-primary' : item.applicability === 'not_applicable' ? 'text-bg-secondary' : 'text-bg-light' %>"><%= item.applicability === 'applicable' ? '适用' : item.applicability === 'not_applicable' ? '不适用' : '未标记' %></span></td>
                   <td><span class="badge <%= item.answer_status === 'satisfied' ? 'text-bg-success' : item.answer_status === 'partially_satisfied' ? 'text-bg-warning' : item.answer_status === 'not_satisfied' ? 'text-bg-danger' : 'text-bg-secondary' %>"><%= item.answer_status === 'satisfied' ? '符合' : item.answer_status === 'partially_satisfied' ? '部分符合' : item.answer_status === 'not_satisfied' ? '不符合' : '未标记' %></span></td>
                   <td><% if (canEditItemAnswer(item)) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerEditorModal-<%= item.standard_item_id %>">编辑</button><% } else { %><span class="small text-secondary">只读</span><% } %></td>
@@ -126,6 +131,12 @@ const canEditItemAnswer = item => item.answer_editable === true;
       <% }) %>
 
       
+  <%- await include('./partials/descriptor-link-modal', {
+    evidenceOptions: typeof evidenceOptions === 'undefined' ? [] : evidenceOptions,
+    csrf,
+    evidenceLinkReturnTo,
+    evidenceLinkCsrf,
+  }) %>
   <%- await include('./partials/answer-editor', { answerEditorItems: data.items }) %>
   <%- await include('./partials/chapter-heading-groups', { controlMode: 'answer', headingDepthElementId: 'branchAnswerHeadingDepth', headingTableSelectorOverride: '.branch-answer-table', headingItemSelectorOverride: '.branch-answer-item-row', collapseButtonElementId: 'branchAnswerCollapseGroups', expandButtonElementId: 'branchAnswerExpandGroups' }) %>
 </div>

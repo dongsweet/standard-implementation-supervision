@@ -46,6 +46,7 @@ test('creates a blob, evidence record, version, and audit in one transaction', a
       if (statement.startsWith('INSERT INTO evidence_versions')) {
         return { rows: [ { id: 'version-1', evidence_id: values[0], version_no: 1 } ], rowCount: 1 };
       }
+      if (statement.startsWith('INSERT INTO evidence_aliases')) return { rows: [], rowCount: 1 };
       if (statement.startsWith('INSERT INTO audit_logs')) return { rows: [], rowCount: 1 };
       throw new Error('Unexpected query: ' + statement);
     },

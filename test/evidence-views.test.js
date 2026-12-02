@@ -49,14 +49,19 @@ test('exposes the evidence library without the construction placeholder', () => 
   assert.match(view, /action="\/evidence\/<%= row\.id %>\/review"/);
 });
 
-test('offers answer-level evidence linking and pinned-version unlink controls', () => {
+test('offers descriptor-level evidence linking and pinned-version unlink controls', () => {
   const view = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
+  const descriptors = fs.readFileSync(path.join(root, 'projects/partials/evidence-descriptors.ejs'), 'utf8');
+  const modal = fs.readFileSync(path.join(root, 'projects/partials/descriptor-link-modal.ejs'), 'utf8');
   const repository = fs.readFileSync(path.join(__dirname, '../app/repository/project.js'), 'utf8');
-  assert.match(view, /id="evidenceLinkModal"/);
-  assert.match(view, /function openEvidenceLinker\(answerId, itemCode\)/);
-  assert.match(view, /\/api\/answers\/<%= item\.answer_id %>\/evidence\/<%= evidence\.id %>\/unlink/);
+  const descriptorRepository = fs.readFileSync(path.join(__dirname, '../app/repository/answerEvidenceDescriptors.js'), 'utf8');
+  assert.match(view, /partials\/evidence-descriptors/);
+  assert.match(view, /partials\/descriptor-link-modal/);
+  assert.match(descriptors, /\/evidence-descriptors\/<%= descriptor\.id %>\/link/);
+  assert.match(descriptors, /\/evidence-descriptors\/<%= descriptor\.id %>\/unlink/);
+  assert.match(modal, /id="descriptorLinkModal"/);
   assert.match(repository, /COALESCE\(psa\.id::text, ''\) AS answer_id/);
-  assert.match(repository, /JOIN evidence_versions v ON v\.id = ae\.evidence_version_id/);
+  assert.match(descriptorRepository, /descriptor_evidence_links/);
 });
 
 test('registers evidence pages and answer-link APIs before generic application pages', () => {

@@ -81,6 +81,11 @@ const assignmentDisplayValue = detail => {
 }) %>
 
 <% if (!chapters.length) { %><div class="card"><div class="card-body text-center text-secondary py-5">没有符合条件的标准项。</div></div><% } %>
+<style>
+  .evidence-descriptor-list { display:grid; gap:.55rem; }
+  .evidence-descriptor-item { padding:.45rem .55rem; border:1px solid var(--bs-border-color); border-radius:.35rem; background:var(--bs-body-bg); }
+  .evidence-descriptor-value { overflow-wrap:anywhere; }
+</style>
 <% chapters.forEach(chapter => { %>
   <div class="card mb-3">
     <div class="card-header d-flex flex-wrap align-items-center gap-2"><h3 class="card-title mb-0"><%= chapter.code %> · <%= chapter.name %> <span class="badge text-bg-light ms-2"><%= chapter.item_count %> 项</span></h3><div class="ms-auto d-flex flex-wrap align-items-center gap-2"><% if (chapter.semantic_pending_count && chapter.chapter_id) { %><a class="btn btn-sm btn-warning" href="/joint-reviews?projectId=<%= project.project_id %>&chapterId=<%= chapter.chapter_id %>&reviewType=semantic_duplicate&humanDecision=pending"><%= chapter.semantic_pending_count %> 条语义判同待复核<% if (chapter.semantic_same_check_count) { %>（疑似同一项 <%= chapter.semantic_same_check_count %>）<% } %></a><% } %><% if (canImport && chapter.chapter_id) { %><form method="post" action="/joint-reviews/semantic-scan" class="m-0"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="projectId" value="<%= project.project_id %>"><button class="btn btn-sm btn-outline-primary" type="submit" title="扫描整个项目，不限制在当前章节">全项目语义判同</button></form><% } %></div></div>
@@ -94,7 +99,7 @@ const assignmentDisplayValue = detail => {
           <td class="answer-item-copy"><% if (Array.isArray(item.assignment_details) && item.assignment_details.length) { %><% item.assignment_details.filter(detail => detail.selected !== false).forEach(detail => { const detailLabel = detail.type === 'selection' ? '选择' : (detail.label || '需赋值项'); const detailClass = detail.parentSelectionId ? 'ms-3 border-start ps-2' : ''; %><div class="<%= detailClass %>"><span class="text-secondary"><%= detailLabel %>：</span><%= assignmentDisplayValue(detail) || '待确认' %><% if (detail.reviewRequired) { %><span class="badge text-bg-warning ms-1">待复核</span><% } %></div><% }) %><% } else { %><%= item.clause_assignment || '-' %><% } %></td>
           <td><span class="badge <%= item.applicability === 'applicable' ? 'text-bg-primary' : item.applicability === 'not_applicable' ? 'text-bg-secondary' : 'text-bg-light' %>"><%= item.applicability === 'applicable' ? '适用' : item.applicability === 'not_applicable' ? '不适用' : '未标记' %></span></td>
           <td><span class="badge <%= item.answer_status === 'satisfied' ? 'text-bg-success' : item.answer_status === 'partially_satisfied' ? 'text-bg-warning' : item.answer_status === 'not_satisfied' ? 'text-bg-danger' : 'text-bg-secondary' %>"><%= item.answer_status === 'satisfied' ? '符合' : item.answer_status === 'partially_satisfied' ? '部分符合' : item.answer_status === 'not_satisfied' ? '不符合' : '未标记' %></span></td>
-          <td class="answer-item-copy"><% const linkedEvidence = Array.isArray(item.linked_evidence) ? item.linked_evidence : []; %><% if (item.actual_evidence) { %><div><%= item.actual_evidence %></div><% } %><% linkedEvidence.forEach(evidence => { %><div class="answer-evidence-link"><a href="/evidence/<%= evidence.id %>/download"><%= evidence.name %></a><span class="badge text-bg-success ms-1">文件</span><% if (item.answer_editable) { %><form class="d-inline" method="post" action="/api/answers/<%= item.answer_id %>/evidence/<%= evidence.id %>/unlink" data-confirm="确认解除这份证据与当前应答的关联？"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= buildUrl({}) %>"><button class="btn btn-link btn-sm text-danger p-0 ms-1" type="submit">解除</button></form><% } %></div><% }) %><% if (!item.actual_evidence && !linkedEvidence.length) { %><span class="text-secondary">-</span><% } %><% if (item.pending_evidence) { %><div class="small text-warning mt-1">待提供：<%= item.pending_evidence %></div><% } %><% if (item.answer_editable && item.answer_id) { %><button class="btn btn-link btn-sm p-0 mt-1" type="button" data-bs-toggle="modal" data-bs-target="#evidenceLinkModal" onclick="openEvidenceLinker('<%= item.answer_id %>', '<%= item.item_code_snapshot %>')">关联证据</button><% } else if (item.answer_editable && !item.answer_id) { %><div class="small text-secondary mt-1">先保存应答后可关联证据</div><% } %></td>
+          <td class="answer-item-copy"><% if (item.actual_evidence) { %><div class="small text-secondary mb-2"><%= item.actual_evidence %></div><% } %><%- await include('./partials/evidence-descriptors', { item, csrf, evidenceLinkReturnTo, evidenceLinkCsrf }) %><% if (item.pending_evidence) { %><div class="small text-warning mt-1">待提供：<%= item.pending_evidence %></div><% } %></td>
           <td class="answer-item-copy"><%= item.compliance_description || '-' %><% if (item.answer_notes) { %><div class="small text-secondary mt-1">备注：<%= item.answer_notes %></div><% } %></td>
           <td><% if (item.response_requirement === 'required' && item.answer_editable) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerEditorModal-<%= item.standard_item_id %>">编辑</button><% } %></td>
         </tr>
@@ -106,22 +111,7 @@ const assignmentDisplayValue = detail => {
 
 
 </div>
-<div class="modal fade" id="evidenceLinkModal" tabindex="-1" aria-labelledby="evidenceLinkModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-  <form method="post" id="evidenceLinkForm"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= buildUrl({}) %>">
-    <div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceLinkModalTitle">关联证据</h2><div class="small text-secondary" id="evidenceLinkModalSubtitle"></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
-    <div class="modal-body"><label class="form-label" for="evidenceLinkSelect">已审核文件证据</label><select class="form-select" id="evidenceLinkSelect" name="evidenceId" required><option value="">请选择证据</option><% (typeof evidenceOptions === 'undefined' ? [] : evidenceOptions).forEach(evidence => { %><option value="<%= evidence.id %>"><%= evidence.name %> · <%= evidence.original_filename %></option><% }) %></select><% if (!(typeof evidenceOptions === 'undefined' ? [] : evidenceOptions).length) { %><div class="form-text text-warning">当前项目暂无已审核文件证据，请先从证据材料页面上传并审核。</div><% } %></div>
-    <div class="modal-footer"><a class="btn btn-outline-secondary" href="/evidence">打开证据库</a><button class="btn btn-primary" type="submit" <%= (typeof evidenceOptions === 'undefined' ? [] : evidenceOptions).length ? '' : 'disabled' %>>确认关联</button></div>
-  </form>
-</div></div></div>
-
-<script>
-  function openEvidenceLinker(answerId, itemCode) {
-    const form = document.getElementById('evidenceLinkForm');
-    form.action = '/api/answers/' + encodeURIComponent(answerId) + '/evidence/link';
-    document.getElementById('evidenceLinkModalSubtitle').textContent = itemCode || '';
-    document.getElementById('evidenceLinkSelect').value = '';
-  }
-</script>
+<%- await include('./partials/descriptor-link-modal', { evidenceOptions, csrf, evidenceLinkReturnTo, evidenceLinkCsrf }) %>
 
 <%- await include('./partials/answer-editor') %>
 

@@ -49,9 +49,23 @@ class ProjectBranchAnswerController extends Controller {
       this.ctx.session.userId,
     );
     const editableChapterIdsSet = new Set(editableChapterIds.map(String));
+    const evidenceOptions = await this.ctx.service.evidence.options(currentProject.id);
     answerData.items = (answerData.items || []).map(item => ({
       ...item,
       answer_editable: canEditAllAnswers || editableChapterIdsSet.has(String(item.chapter_id || '')),
+    }));
+    const descriptorRows = await this.ctx.service.answerEvidenceDescriptors.listForAnswers(
+      currentProject.id,
+      answerData.items.map(item => item.answer_id).filter(Boolean),
+    );
+    const descriptorsByAnswer = new Map();
+    for (const descriptor of descriptorRows) {
+      if (!descriptorsByAnswer.has(descriptor.answer_id)) descriptorsByAnswer.set(descriptor.answer_id, []);
+      descriptorsByAnswer.get(descriptor.answer_id).push(descriptor);
+    }
+    answerData.items = answerData.items.map(item => ({
+      ...item,
+      evidence_descriptors: descriptorsByAnswer.get(item.answer_id) || [],
     }));
     await this.ctx.render('projects/branch-answers', {
       title: `分支应答 · ${answerData.project.standard_code || currentProject.name}`,
@@ -59,10 +73,13 @@ class ProjectBranchAnswerController extends Controller {
       branch,
       selectedVersion,
       answerData,
+      evidenceOptions,
       csrf: this.ctx.csrf,
       canEditAllAnswers,
       editableChapterIds,
       answerEditorProjectId: currentProject.id,
+      evidenceLinkReturnTo: this.ctx.url,
+      evidenceLinkCsrf: this.ctx.csrf,
       answerEditorReturnTo: this.ctx.url,
       answerEditorCsrf: this.ctx.csrf,
       answerEditorAction: item => `/projects/${currentProject.id}/branch-answers/${branch.id}/standard-items/${item.standard_item_id}`,

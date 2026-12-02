@@ -494,6 +494,16 @@ class EvidenceRepository {
           (evidence_id, blob_id, version_no, original_filename, uploaded_by, is_current)
         VALUES ($1, $2, 1, $3, $4, true)
         RETURNING *`, [ evidence.id, blobResult.rows[0].id, file.originalFilename, actorId ]);
+      const aliasValues = [ name, String(file.originalFilename || '').replace(/\\/g, '/').split('/').pop() ]
+        .map(value => String(value || '').normalize('NFKC').trim().toLowerCase()
+          .replace(/[《》〈〉【】\[\]（）()·•\-—_:：,，.。\/\\'"“”‘’\s]/g, ''))
+        .filter(alias => alias.length >= 2);
+      for (const alias of new Set(aliasValues)) {
+        await client.query(`
+          INSERT INTO evidence_aliases (alias, evidence_id, alias_kind)
+          VALUES ($1, $2, 'name')
+          ON CONFLICT (alias) DO UPDATE SET evidence_id = EXCLUDED.evidence_id`, [ alias, evidence.id ]);
+      }
       await this.recordAudit(client, actorId, 'upload', evidence.id, {
         blobId: blobResult.rows[0].id,
         versionId: versionResult.rows[0].id,
@@ -558,6 +568,14 @@ class EvidenceRepository {
       description, confidentiality, effectiveFrom, effectiveTo,
     ]);
     if (result.rowCount) {
+      const version = await this.pool.query(`
+        SELECT original_filename FROM evidence_versions
+        WHERE evidence_id = $1 AND is_current = true LIMIT 1`, [ evidenceId ]);
+      const { AnswerEvidenceDescriptorRepository } = require('./answerEvidenceDescriptors');
+      await new AnswerEvidenceDescriptorRepository(this.pool).refreshAliases(this.pool, evidenceId, {
+        name: result.rows[0].name,
+        originalFilename: version.rows[0]?.original_filename,
+      });
       await this.recordAudit(this.pool, actorId, 'update_metadata', evidenceId, {
         category, topic, confidentiality,
       });

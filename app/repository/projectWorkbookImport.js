@@ -735,22 +735,16 @@ class ProjectWorkbookImportRepository {
       let answerCount = 0;
       let cloudAnswerCount = 0;
       let evidenceCount = 0;
-      const evidenceCache = new Map();
+      const { AnswerEvidenceDescriptorRepository } = require('./answerEvidenceDescriptors');
+      const descriptors = new AnswerEvidenceDescriptorRepository(this.pool);
       const addEvidence = async (answerId, value, metadata) => {
-        for (const name of splitEvidence(value)) {
-          const key = [ projectId, metadata.cloudCenterId || '', name ].join('|');
-          let evidenceId = evidenceCache.get(key);
-          if (!evidenceId) {
-            const created = await client.query(`
-              INSERT INTO evidence_materials (project_id, name, metadata, created_by)
-              VALUES ($1, $2, $3::jsonb, $4)
-              RETURNING id`, [ projectId, name, JSON.stringify({ importSource: job.original_filename, ...metadata }), actorId ]);
-            evidenceId = created.rows[0].id;
-            evidenceCache.set(key, evidenceId);
-            evidenceCount += 1;
-          }
-          await client.query('INSERT INTO answer_evidence (answer_id, evidence_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [ answerId, evidenceId ]);
-        }
+        const count = await descriptors.syncForAnswer(client, {
+          answerId,
+          projectId,
+          cloudCenterId: metadata.cloudCenterId || null,
+          value,
+        });
+        evidenceCount += count;
       };
       for (const row of matches) {
         const hasGlobalData = branchImport ? false : row.sourceKind === 'answer'
@@ -790,7 +784,7 @@ class ProjectWorkbookImportRepository {
             row.isKey !== null && row.isKey !== undefined,
           ]);
           answerCount += 1;
-          await addEvidence(globalAnswer.rows[0].id, row.actualEvidence || row.pendingEvidence, { scope: row.actualEvidence ? 'actual' : 'pending' });
+          await addEvidence(globalAnswer.rows[0].id, row.actualEvidence, {});
         }
         if (branchImport) {
           const providedBranchFields = [

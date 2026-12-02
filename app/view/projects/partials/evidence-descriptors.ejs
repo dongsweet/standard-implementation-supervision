@@ -1,0 +1,20 @@
+<% const descriptorItems = Array.isArray(item.evidence_descriptors) ? item.evidence_descriptors : []; %>
+<% if (descriptorItems.length) { %>
+  <div class="evidence-descriptor-list">
+    <% descriptorItems.forEach(descriptor => { const suggestions = Array.isArray(descriptor.suggestions) ? descriptor.suggestions : []; const linked = descriptor.evidence_id; %>
+      <div class="evidence-descriptor-item">
+        <div class="d-flex flex-wrap align-items-center gap-1">
+          <span class="evidence-descriptor-value"><%= descriptor.value %></span>
+          <% if (linked) { %><span class="badge text-bg-success">已关联</span><% } else if (suggestions.length) { %><span class="badge text-bg-warning">有候选</span><% } else { %><span class="badge text-bg-secondary">未关联</span><% } %>
+        </div>
+        <% if (linked) { %>
+          <div class="small mt-1"><a href="/evidence/<%= descriptor.evidence_id %>/download"><%= descriptor.evidence_name %></a><span class="text-secondary"> · <%= descriptor.topic || '未标注范围' %></span></div>
+          <% if (item.answer_editable) { %><form method="post" action="/evidence-descriptors/<%= descriptor.id %>/unlink" data-confirm="确认解除这条证据描述的关联？"><input type="hidden" name="_csrf" value="<%= evidenceLinkCsrf || csrf %>"><input type="hidden" name="returnTo" value="<%= evidenceLinkReturnTo %>"><button class="btn btn-link btn-sm text-danger p-0 mt-1" type="submit">解除关联</button></form><% } %>
+        <% } else { %>
+          <% if (suggestions.length) { %><div class="small text-secondary mt-1">匹配候选：</div><% suggestions.forEach(candidate => { %><form class="d-flex align-items-center gap-2 mt-1" method="post" action="/evidence-descriptors/<%= descriptor.id %>/link"><input type="hidden" name="_csrf" value="<%= evidenceLinkCsrf || csrf %>"><input type="hidden" name="returnTo" value="<%= evidenceLinkReturnTo %>"><input type="hidden" name="evidenceId" value="<%= candidate.id %>"><span class="small flex-grow-1"><%= candidate.name %><span class="text-secondary"> · <%= candidate.topic || '未标注范围' %></span></span><button class="btn btn-sm btn-outline-primary" type="submit">关联</button></form><% }) %><% } %>
+          <% if (item.answer_editable) { %><button class="btn btn-link btn-sm p-0 mt-1" type="button" data-bs-toggle="modal" data-bs-target="#descriptorLinkModal" data-descriptor-id="<%= descriptor.id %>" data-descriptor-value="<%= descriptor.value %>">手动选择文件</button><% } %>
+        <% } %>
+      </div>
+    <% }) %>
+  </div>
+<% } else { %><span class="text-secondary">-</span><% } %>

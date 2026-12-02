@@ -74,6 +74,19 @@ class ProjectController extends Controller {
       ...item,
       answer_editable: canEditAllAnswers || editableChapterIdsSet.has(String(item.chapter_id || '')),
     }));
+    const descriptorRows = await this.ctx.service.answerEvidenceDescriptors.listForAnswers(
+      currentProject.id,
+      detail.items.map(item => item.answer_id).filter(Boolean),
+    );
+    const descriptorsByAnswer = new Map();
+    for (const descriptor of descriptorRows) {
+      if (!descriptorsByAnswer.has(descriptor.answer_id)) descriptorsByAnswer.set(descriptor.answer_id, []);
+      descriptorsByAnswer.get(descriptor.answer_id).push(descriptor);
+    }
+    detail.items = detail.items.map(item => ({
+      ...item,
+      evidence_descriptors: descriptorsByAnswer.get(item.answer_id) || [],
+    }));
     await this.ctx.render('projects/answer-standard', {
       title: `章节应答 · ${detail.project.standard_code} · ${detail.project.version}`,
       ...detail,
@@ -82,6 +95,8 @@ class ProjectController extends Controller {
       canEditAllAnswers,
       editableChapterIds,
       evidenceOptions,
+      evidenceLinkReturnTo: this.ctx.url,
+      evidenceLinkCsrf: this.ctx.csrf,
       answerEditorProjectId: currentProject.id,
       answerEditorReturnTo: this.ctx.url,
       answerEditorCsrf: this.ctx.csrf,
