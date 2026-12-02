@@ -17,6 +17,10 @@ class EvidenceController extends Controller {
       return;
     }
     const categories = await this.ctx.service.evidence.categories(project.id);
+    const centerResult = await this.ctx.app.db.query(`
+      SELECT cc.id, cc.name, cc.code
+      FROM project_cloud_centers pcc JOIN cloud_centers cc ON cc.id = pcc.cloud_center_id
+      WHERE pcc.project_id = $1 ORDER BY cc.name`, [ project.id ]);
     const categoryId = String(this.ctx.query.categoryId || '');
     const selectedCategory = categories.find(category => category.id === categoryId) || null;
     const requestedPeriod = String(this.ctx.query.period || '');
@@ -64,6 +68,7 @@ class EvidenceController extends Controller {
         search, status, categoryId: selectedCategory?.id || '', year, period, scope: categoryScope,
       },
       categories,
+      evidenceCenters: centerResult.rows,
       selectedCategory,
       selectedCategoryLabel: categoryPathLabel(selectedCategory),
       categoryPath,
@@ -87,6 +92,10 @@ class EvidenceController extends Controller {
       return;
     }
     const categories = await this.ctx.service.evidence.categories(project.id);
+    const centerResult = await this.ctx.app.db.query(`
+      SELECT cc.id, cc.name, cc.code
+      FROM project_cloud_centers pcc JOIN cloud_centers cc ON cc.id = pcc.cloud_center_id
+      WHERE pcc.project_id = $1 ORDER BY cc.name`, [ project.id ]);
     const categoryId = String(this.ctx.query.categoryId || '');
     const selectedCategory = categories.find(category => category.id === categoryId) || null;
     const result = await this.ctx.service.evidence.list(project.id, {
@@ -109,6 +118,7 @@ class EvidenceController extends Controller {
         scope: 'subtree',
       },
       categories,
+      evidenceCenters: centerResult.rows,
       selectedCategory,
       selectedCategoryLabel: categoryPathLabel(selectedCategory),
       categoryPath: [],

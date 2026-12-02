@@ -137,6 +137,15 @@ class AnswerEvidenceDescriptorRepository {
       WHERE e.project_id = $1 AND e.evidence_kind = 'file'
         AND e.candidate_eligible = true
         AND e.status IN ('pending_review', 'active')
+        AND NOT EXISTS (
+          WITH RECURSIVE category_path AS (
+            SELECT id, parent_id, is_referenceable FROM evidence_categories WHERE id = e.category_id
+            UNION ALL
+            SELECT parent.id, parent.parent_id, parent.is_referenceable
+            FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
+          )
+          SELECT 1 FROM category_path WHERE is_referenceable
+        )
         AND a.alias IS NOT NULL
         AND (
           a.alias = $2
@@ -161,6 +170,56 @@ class AnswerEvidenceDescriptorRepository {
     return candidates.rows;
   }
 
+  async folderSuggestions(projectId, descriptorId, limit = 8) {
+    const result = await this.pool.query(`
+      SELECT d.normalized_value, d.evidence_code, d.normalized_title, pa.cloud_center_id
+      FROM answer_evidence_descriptors d
+      JOIN project_standard_answers pa ON pa.id = d.answer_id
+      WHERE d.id = $1 AND d.project_id = $2 AND d.is_active = true`, [ descriptorId, projectId ]);
+    const descriptor = result.rows[0];
+    if (!descriptor) return [];
+    const folders = await this.pool.query(`
+      SELECT c.id AS folder_category_id,
+             (CASE WHEN c.reference_visibility = 'branch'
+               THEN '【特有·' || COALESCE(cc.name, '分支') || '】'
+               ELSE '【公共】' END) || c.name AS name,
+             c.name AS folder_name, c.code, c.reference_visibility,
+             c.reference_cloud_center_id, cc.name AS branch_name,
+             (
+               CASE
+                 WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(c.reference_aliases) alias_value
+                   WHERE lower(regexp_replace(alias_value, '[《》〈〉【】\\[\\]（）()·•\\-—_:：,，.。/\\\\"“”‘’[:space:]]', '', 'g')) = lower($2)) THEN 100
+                 WHEN c.code IS NOT NULL AND lower(c.code) = lower($2) THEN 100
+                 WHEN lower(c.name) = lower($2) THEN 100
+                 WHEN c.name ILIKE '%' || $3 || '%' OR $3 ILIKE '%' || c.name || '%' THEN 70
+                 ELSE 0
+               END
+               + CASE WHEN c.reference_visibility = 'public' THEN 15
+                      WHEN c.reference_cloud_center_id = $4 THEN 30 ELSE 0 END
+             )::integer AS score
+      FROM evidence_categories c
+      LEFT JOIN cloud_centers cc ON cc.id = c.reference_cloud_center_id
+      WHERE c.project_id = $1 AND c.is_active = true AND c.is_referenceable = true
+        AND (c.reference_visibility = 'public' OR c.reference_cloud_center_id = $4)
+        AND (
+          (c.code IS NOT NULL AND lower(c.code) = lower($2))
+          OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(c.reference_aliases) alias_value
+            WHERE lower(regexp_replace(alias_value, '[《》〈〉【】\\[\\]（）()·•\\-—_:：,，.。/\\\\"“”‘’[:space:]]', '', 'g')) = lower($2))
+          OR lower(c.name) = lower($2)
+          OR (length($3) >= 4 AND (c.name ILIKE '%' || $3 || '%' OR $3 ILIKE '%' || c.name || '%'))
+        )
+      ORDER BY score DESC, c.name
+      LIMIT $5`, [ projectId, descriptor.normalized_value, descriptor.normalized_title, descriptor.cloud_center_id, limit ]);
+    return folders.rows.map(row => ({
+      ...row,
+      id: `folder:${row.folder_category_id}`,
+      target_type: 'folder',
+      topic: row.reference_visibility === 'branch' ? row.branch_name : '公共',
+      status: 'active',
+      original_filename: '文件夹及其全部成员',
+    }));
+  }
+
   async suggestState(projectId, descriptorId) {
     const suggestions = await this.suggestions(projectId, descriptorId);
     const state = await this.setSuggestionState(projectId, descriptorId, suggestions.length);
@@ -180,12 +239,15 @@ class AnswerEvidenceDescriptorRepository {
     if (!answerIds.length) return [];
     const result = await this.pool.query(`
       SELECT d.id, d.answer_id, d.value, d.state,
-             l.evidence_id, l.evidence_version_id, l.package_version_id,
+             l.evidence_id, l.evidence_version_id, l.package_version_id, l.evidence_category_id,
              e.name AS evidence_name, e.evidence_kind, e.topic, e.status AS evidence_status,
              v.original_filename,
              pv.name AS package_name, pv.file_count AS package_file_count,
              pv.total_bytes AS package_total_bytes, pv.package_kind,
              pkg.id AS package_id, cc.name AS package_branch_name,
+             fc.name AS folder_name, fc.code AS folder_code,
+             fc.reference_visibility AS folder_visibility,
+             fcc.name AS folder_branch_name,
              NULL::jsonb AS suggestions
       FROM answer_evidence_descriptors d
       LEFT JOIN descriptor_evidence_links l ON l.descriptor_id = d.id
@@ -194,6 +256,8 @@ class AnswerEvidenceDescriptorRepository {
       LEFT JOIN evidence_package_versions pv ON pv.id = l.package_version_id
       LEFT JOIN evidence_packages pkg ON pkg.id = pv.package_id
       LEFT JOIN cloud_centers cc ON cc.id = pkg.cloud_center_id
+      LEFT JOIN evidence_categories fc ON fc.id = l.evidence_category_id
+      LEFT JOIN cloud_centers fcc ON fcc.id = fc.reference_cloud_center_id
       WHERE d.project_id = $1 AND d.answer_id = ANY($2::uuid[]) AND d.is_active = true
       ORDER BY d.answer_id, d.ordinal`, [ projectId, answerIds ]);
     return result.rows;
@@ -266,6 +330,47 @@ class AnswerEvidenceDescriptorRepository {
         WHERE id = $1`, [ descriptorId ]);
       await client.query('COMMIT');
       return evidence.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async linkFolder({ projectId, descriptorId, folderCategoryId, actorId, method = 'manual' }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const folder = await client.query(`
+        SELECT id FROM evidence_categories
+        WHERE id = $1 AND project_id = $2 AND is_active = true AND is_referenceable = true
+        FOR UPDATE`, [ folderCategoryId, projectId ]);
+      if (!folder.rowCount) {
+        const error = new Error('证据文件夹不存在或不可作为最终证据');
+        error.code = 'FOLDER_NOT_AVAILABLE';
+        throw error;
+      }
+      const descriptor = await client.query(`
+        SELECT id FROM answer_evidence_descriptors
+        WHERE id = $1 AND project_id = $2 AND is_active = true FOR UPDATE`, [ descriptorId, projectId ]);
+      if (!descriptor.rowCount) {
+        const error = new Error('证据描述不存在');
+        error.code = 'DESCRIPTOR_NOT_FOUND';
+        throw error;
+      }
+      await client.query(`
+        INSERT INTO descriptor_evidence_links
+          (descriptor_id, evidence_id, evidence_version_id, package_version_id, evidence_category_id, match_method, confirmed_by)
+        VALUES ($1, NULL, NULL, NULL, $2, $3, $4)
+        ON CONFLICT (descriptor_id) DO UPDATE SET
+          evidence_id = NULL, evidence_version_id = NULL, package_version_id = NULL,
+          evidence_category_id = EXCLUDED.evidence_category_id,
+          match_method = EXCLUDED.match_method, confirmed_by = EXCLUDED.confirmed_by,
+          confirmed_at = now()`, [ descriptorId, folderCategoryId, method, actorId ]);
+      await client.query(`UPDATE answer_evidence_descriptors SET state = 'linked', updated_at = now() WHERE id = $1`, [ descriptorId ]);
+      await client.query('COMMIT');
+      return folder.rows[0];
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;

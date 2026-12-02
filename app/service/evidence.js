@@ -91,9 +91,18 @@ class EvidenceService extends Service {
     const sortOrder = Number.parseInt(payload.sortOrder, 10);
     const isActive = payload.isActive === true || payload.isActive === 'true' || payload.isActive === 'on';
     const isPeriodic = payload.isPeriodic === true || payload.isPeriodic === 'true' || payload.isPeriodic === 'on';
+    const isReferenceable = payload.isReferenceable === true || payload.isReferenceable === 'true' || payload.isReferenceable === 'on';
+    const referenceVisibility = String(payload.referenceVisibility || 'public').trim() || 'public';
+    const referenceCloudCenterId = String(payload.referenceCloudCenterId || '').trim() || null;
+    const referencePackageVersionId = String(payload.referencePackageVersionId || '').trim() || null;
+    const referenceAliases = String(payload.referenceAliases || '')
+      .split(/[\r\n,，;；]+/).map(item => item.trim()).filter(Boolean).slice(0, 20);
     const parentId = String(payload.parentId || '').trim() || null;
     if (!name) this.ctx.throw(400, '请填写分类名称');
     if (code && !/^[A-Z0-9-]{1,40}$/.test(code)) this.ctx.throw(400, '分类编码只能使用字母、数字和短横线');
+    if (!['public', 'branch'].includes(referenceVisibility)) this.ctx.throw(400, '无效的证据引用范围');
+    if (isReferenceable && referenceVisibility === 'branch' && !referenceCloudCenterId) this.ctx.throw(400, '分支特有目录必须选择分支机构');
+    if (referenceVisibility === 'public' && referenceCloudCenterId) this.ctx.throw(400, '公共目录不能绑定分支机构');
     return {
       parentId,
       name,
@@ -102,6 +111,11 @@ class EvidenceService extends Service {
       sortOrder: Number.isFinite(sortOrder) ? sortOrder : null,
       isActive,
       isPeriodic,
+      isReferenceable,
+      referenceVisibility,
+      referenceCloudCenterId,
+      referencePackageVersionId,
+      referenceAliases,
     };
   }
 
@@ -115,6 +129,10 @@ class EvidenceService extends Service {
       if (!parent.is_active) this.ctx.throw(400, '父分类已停用，不能新增子分类');
     }
     const existing = await this.repository.listCategories(projectId);
+    if (category.isReferenceable && category.referenceVisibility === 'branch'
+      && !await this.repository.cloudCenterBelongsToProject(projectId, category.referenceCloudCenterId)) {
+      this.ctx.throw(400, '分支机构不属于当前项目');
+    }
     const siblings = existing.filter(item => (item.parent_id || null) === category.parentId);
     const code = category.code || `CUSTOM-${Date.now().toString(36).toUpperCase()}`;
     const sortOrder = category.sortOrder ?? Math.max(0, ...siblings.map(item => Number(item.sort_order) || 0)) + 10;
@@ -127,6 +145,10 @@ class EvidenceService extends Service {
         description: category.description,
         sortOrder,
         isPeriodic: parent ? parent.is_periodic : category.isPeriodic,
+        isReferenceable: category.isReferenceable,
+        referenceVisibility: category.isReferenceable ? category.referenceVisibility : 'public',
+        referenceCloudCenterId: category.isReferenceable ? category.referenceCloudCenterId : null,
+        referencePackageVersionId: category.referencePackageVersionId,
         actorId,
       });
     } catch (error) {
@@ -140,6 +162,10 @@ class EvidenceService extends Service {
     const category = this.normalizeCategory(payload);
     const existing = await this.repository.findCategory(projectId, categoryId);
     if (!existing) this.ctx.throw(404, '证据分类不存在');
+    if (category.isReferenceable && category.referenceVisibility === 'branch'
+      && !await this.repository.cloudCenterBelongsToProject(projectId, category.referenceCloudCenterId)) {
+      this.ctx.throw(400, '分支机构不属于当前项目');
+    }
     try {
       return await this.repository.updateCategory({
         projectId,
@@ -151,6 +177,10 @@ class EvidenceService extends Service {
         isPeriodic: existing.parent_id
           ? existing.is_periodic
           : payload.isPeriodic === undefined ? existing.is_periodic : category.isPeriodic,
+        isReferenceable: category.isReferenceable,
+        referenceVisibility: category.isReferenceable ? category.referenceVisibility : 'public',
+        referenceCloudCenterId: category.isReferenceable ? category.referenceCloudCenterId : null,
+        referencePackageVersionId: category.referencePackageVersionId,
         actorId: this.ctx.session.userId,
       });
     } catch (error) {

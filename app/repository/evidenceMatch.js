@@ -75,10 +75,10 @@ class EvidenceMatchRepository {
   async exactMatches(projectId, descriptorIds) {
     if (!descriptorIds.length) return [];
     const result = await this.pool.query(`
-      SELECT matches.descriptor_id, matches.evidence_id, matches.version_id,
+      SELECT matches.descriptor_id, matches.evidence_id, matches.version_id, matches.folder_category_id,
              count(*) OVER (PARTITION BY matches.descriptor_id)::integer AS match_count
       FROM (
-        SELECT DISTINCT d.id AS descriptor_id, e.id AS evidence_id, v.id AS version_id
+        SELECT DISTINCT d.id AS descriptor_id, e.id AS evidence_id, v.id AS version_id, NULL::uuid AS folder_category_id
         FROM answer_evidence_descriptors d
         JOIN evidence_aliases alias_match
           ON alias_match.alias IN (d.normalized_value, d.normalized_title, d.evidence_code)
@@ -87,8 +87,29 @@ class EvidenceMatchRepository {
           AND e.evidence_kind = 'file' AND e.candidate_eligible = true
           AND e.status IN ('pending_review', 'active')
          AND (e.effective_to IS NULL OR e.effective_to >= CURRENT_DATE)
+         AND NOT EXISTS (
+           WITH RECURSIVE category_path AS (
+             SELECT id, parent_id, is_referenceable FROM evidence_categories WHERE id = e.category_id
+             UNION ALL
+             SELECT parent.id, parent.parent_id, parent.is_referenceable
+             FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
+           )
+           SELECT 1 FROM category_path WHERE is_referenceable
+         )
         JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
         WHERE d.project_id = $1 AND d.id = ANY($2::uuid[])
+        UNION ALL
+        SELECT DISTINCT d.id AS descriptor_id, NULL::uuid AS evidence_id, NULL::uuid AS version_id,
+               c.id AS folder_category_id
+        FROM answer_evidence_descriptors d
+        JOIN evidence_categories c ON c.project_id = d.project_id
+          AND c.is_active = true AND c.is_referenceable = true
+          AND (c.reference_visibility = 'public' OR c.reference_cloud_center_id = d.cloud_center_id)
+        WHERE d.project_id = $1 AND d.id = ANY($2::uuid[])
+          AND (
+            (c.code IS NOT NULL AND lower(c.code) IN (lower(d.normalized_value), lower(COALESCE(d.evidence_code, ''))))
+            OR lower(c.name) IN (lower(d.normalized_value), lower(d.normalized_title))
+          )
       ) matches`, [ projectId, descriptorIds ]);
     return result.rows;
   }
@@ -101,9 +122,9 @@ class EvidenceMatchRepository {
       for (const match of matches.filter(row => Number(row.match_count) === 1)) {
         const result = await client.query(`
           INSERT INTO descriptor_evidence_links
-            (descriptor_id, evidence_id, evidence_version_id, match_method, match_score)
-          VALUES ($1, $2, $3, 'exact_auto', 1)
-          ON CONFLICT (descriptor_id) DO NOTHING`, [ match.descriptor_id, match.evidence_id, match.version_id ]);
+            (descriptor_id, evidence_id, evidence_version_id, evidence_category_id, match_method, match_score)
+          VALUES ($1, $2, $3, $4, 'exact_auto', 1)
+          ON CONFLICT (descriptor_id) DO NOTHING`, [ match.descriptor_id, match.evidence_id, match.version_id, match.folder_category_id ]);
         if (result.rowCount) {
           linked += 1;
           await client.query(`

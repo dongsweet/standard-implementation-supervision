@@ -13,9 +13,10 @@ class AnswerEvidenceDescriptorService extends Service {
   }
 
   async suggestions(projectId, descriptorId) {
-    const [ files, packages ] = await Promise.all([
+    const [ files, packages, folders ] = await Promise.all([
       this.repository.suggestions(projectId, descriptorId),
       this.ctx.service.evidencePackage.packageSuggestions(projectId, descriptorId),
+      this.repository.folderSuggestions(projectId, descriptorId),
     ]);
     const packageCandidates = packages.map(item => ({
       id: `package:${item.id}`,
@@ -27,7 +28,7 @@ class AnswerEvidenceDescriptorService extends Service {
       original_filename: `${item.file_count} 个文件`,
       score: item.score,
     }));
-    const suggestions = [ ...packageCandidates, ...files ]
+    const suggestions = [ ...folders, ...packageCandidates, ...files ]
       .sort((left, right) => Number(right.score || 0) - Number(left.score || 0));
     const state = await this.repository.setSuggestionState(
       projectId,
@@ -47,10 +48,17 @@ class AnswerEvidenceDescriptorService extends Service {
           actorId,
         );
       }
+      if (String(evidenceId).startsWith('folder:')) {
+        return await this.repository.linkFolder({
+          projectId, descriptorId,
+          folderCategoryId: String(evidenceId).slice('folder:'.length), actorId,
+        });
+      }
       return await this.repository.link({ projectId, descriptorId, evidenceId, actorId });
     } catch (error) {
       if (error.code === 'EVIDENCE_NOT_AVAILABLE') this.ctx.throw(409, error.message);
       if (error.code === 'DESCRIPTOR_NOT_FOUND') this.ctx.throw(404, error.message);
+      if (error.code === 'FOLDER_NOT_AVAILABLE') this.ctx.throw(409, error.message);
       throw error;
     }
   }

@@ -163,7 +163,9 @@ class EvidenceRepository {
         GROUP BY ancestor.id
       )
       SELECT c.id, c.parent_id, c.code, c.name, c.description, c.sort_order,
-             c.is_active, c.is_periodic, tree.root_id, tree.path_ids, tree.path_names,
+             c.is_active, c.is_periodic, c.is_referenceable, c.reference_visibility,
+             c.reference_cloud_center_id, c.reference_package_version_id, c.reference_aliases,
+             tree.root_id, tree.path_ids, tree.path_names,
              COALESCE(st.total, 0)::integer AS total,
              COALESCE(st.active_count, 0)::integer AS active_count,
              COALESCE(st.pending_count, 0)::integer AS pending_count,
@@ -234,13 +236,16 @@ class EvidenceRepository {
     if (!categoryId) return null;
     const result = await this.pool.query(`
       SELECT id, project_id, parent_id, code, name, description, sort_order,
-             is_active, is_periodic
+             is_active, is_periodic, is_referenceable, reference_visibility,
+             reference_cloud_center_id, reference_package_version_id, reference_aliases
       FROM evidence_categories
       WHERE id = $1 AND project_id = $2`, [ categoryId, projectId ]);
     return result.rows[0] || null;
   }
 
-  async createCategory({ projectId, parentId = null, name, code, description, sortOrder, isPeriodic = false, actorId }) {
+  async createCategory({ projectId, parentId = null, name, code, description, sortOrder, isPeriodic = false,
+    isReferenceable = false, referenceVisibility = 'public', referenceCloudCenterId = null,
+    referencePackageVersionId = null, referenceAliases = [], actorId }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -254,10 +259,14 @@ class EvidenceRepository {
       const result = await client.query(`
         INSERT INTO evidence_categories
           (project_id, parent_id, code, name, description, sort_order, is_periodic,
-           created_by, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+           is_referenceable, reference_visibility, reference_cloud_center_id,
+           reference_package_version_id, reference_aliases, created_by, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now())
         RETURNING *`, [
-        projectId, parentId, code, name, description, sortOrder, isPeriodic, actorId || null,
+        projectId, parentId, code, name, description, sortOrder, isPeriodic,
+        isReferenceable, referenceVisibility, referenceCloudCenterId, referencePackageVersionId,
+        JSON.stringify(referenceAliases),
+        actorId || null,
       ]);
       await this.recordAudit(client, actorId, 'create_category', result.rows[0].id, {
         projectId, parentId, code, name,
@@ -274,7 +283,8 @@ class EvidenceRepository {
 
   async updateCategory({
     projectId, categoryId, name, description, sortOrder, isActive,
-    isPeriodic, actorId,
+    isPeriodic, isReferenceable = false, referenceVisibility = 'public',
+    referenceCloudCenterId = null, referencePackageVersionId = null, referenceAliases = [], actorId,
   }) {
     const client = await this.pool.connect();
     try {
@@ -282,10 +292,14 @@ class EvidenceRepository {
       const result = await client.query(`
         UPDATE evidence_categories
         SET name = $3, description = $4, sort_order = $5, is_active = $6,
-            is_periodic = $7, updated_at = now()
+            is_periodic = $7, is_referenceable = $8, reference_visibility = $9,
+            reference_cloud_center_id = $10, reference_package_version_id = $11, reference_aliases = $12::jsonb,
+            updated_at = now()
         WHERE id = $1 AND project_id = $2
         RETURNING *`, [
         categoryId, projectId, name, description, sortOrder, isActive, isPeriodic,
+        isReferenceable, referenceVisibility, referenceCloudCenterId, referencePackageVersionId,
+        JSON.stringify(referenceAliases),
       ]);
       if (result.rowCount) {
         await client.query(`
@@ -374,12 +388,14 @@ class EvidenceRepository {
       SELECT target.id, target.name, target.category_id, target.category_name,
              target.category, target.topic, target.cloud_center_id, target.version_id,
              target.original_filename, target.size_bytes, target.mime_type,
-             target.status, target.target_type, target.package_version_id
+             target.status, target.target_type, target.package_version_id,
+             target.folder_category_id
       FROM (
         SELECT e.id, e.name, e.category_id, ec.name AS category_name,
                e.category, e.topic, e.cloud_center_id, v.id AS version_id,
                v.original_filename, b.size_bytes, b.mime_type, e.status,
                'file'::text AS target_type, NULL::uuid AS package_version_id,
+               NULL::uuid AS folder_category_id,
                e.name AS sort_name
         FROM evidence_materials e
         LEFT JOIN evidence_categories ec ON ec.id = e.category_id
@@ -394,7 +410,7 @@ class EvidenceRepository {
         SELECT p.id, s.name || ' · ' || cc.name || ' · 文件夹包',
                s.category_id, ec.name, s.category, s.category,
                p.cloud_center_id, pv.id, pv.name, pv.total_bytes,
-               'application/zip', 'active', 'package'::text, pv.id, s.name
+               'application/zip', 'active', 'package'::text, pv.id, NULL::uuid, s.name
         FROM evidence_packages p
         JOIN evidence_subjects s ON s.id = p.subject_id
         JOIN cloud_centers cc ON cc.id = p.cloud_center_id
@@ -402,6 +418,15 @@ class EvidenceRepository {
         LEFT JOIN evidence_categories ec ON ec.id = s.category_id
         WHERE p.project_id = $1 AND p.state = 'ready'
           ${packageSearch}
+        UNION ALL
+        SELECT c.id, (CASE WHEN c.reference_visibility = 'branch' THEN '【特有·' || COALESCE(cc.name, '分支') || '】' ELSE '【公共】' END) || c.name,
+               c.id, c.name, c.name, NULL, c.reference_cloud_center_id, NULL,
+               c.name, NULL, 'application/x-directory', 'active', 'folder'::text, NULL, c.id, c.name
+        FROM evidence_categories c
+        LEFT JOIN cloud_centers cc ON cc.id = c.reference_cloud_center_id
+        WHERE c.project_id = $1 AND c.is_active = true AND c.is_referenceable = true
+          AND (c.reference_visibility = 'public' OR c.reference_cloud_center_id IS NOT NULL)
+          ${search ? 'AND (c.name ILIKE $2 OR c.code ILIKE $2)' : ''}
       ) target
       ORDER BY target.sort_name, target.topic
       LIMIT $${values.length}`, values);
@@ -409,6 +434,7 @@ class EvidenceRepository {
       ...row,
       select_value: row.target_type === 'package'
         ? `package:${row.package_version_id}`
+        : row.target_type === 'folder' ? `folder:${row.folder_category_id}`
         : row.id,
     }));
   }

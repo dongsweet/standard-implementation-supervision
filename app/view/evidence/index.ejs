@@ -128,7 +128,11 @@ const categoryUsable = category => {
         <div class="col-md-4"><label class="form-label small mb-1" for="evidenceFolderName">目录名称</label><input class="form-control form-control-sm" id="evidenceFolderName" name="name" maxlength="200" placeholder="例如：运维制度、研发制度" required></div>
         <div class="col-md-5"><label class="form-label small mb-1" for="evidenceFolderDescription">说明</label><input class="form-control form-control-sm" id="evidenceFolderDescription" name="description" maxlength="1000"></div>
         <% if (!selectedCategory) { %><div class="col-md-2"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="newRootCategoryPeriodic" name="isPeriodic" value="on"><label class="form-check-label small" for="newRootCategoryPeriodic">按周期归档</label></div></div><% } %>
-        <div class="<%= selectedCategory ? 'col-md-3' : 'col-md-1' %>"><button class="btn btn-sm btn-primary w-100" type="submit">创建目录</button></div>
+        <div class="col-md-3"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="newFolderReferenceable" name="isReferenceable" value="on"><label class="form-check-label small" for="newFolderReferenceable">可作为最终证据</label></div></div>
+        <div class="col-md-3"><select class="form-select form-select-sm" name="referenceVisibility" aria-label="新目录引用范围"><option value="public">公共</option><option value="branch">分支特有</option></select></div>
+        <div class="col-md-3"><select class="form-select form-select-sm" name="referenceCloudCenterId" aria-label="新目录分支"><option value="">选择分支（特有时）</option><% (evidenceCenters || []).forEach(center => { %><option value="<%= center.id %>"><%= center.name %></option><% }) %></select></div>
+        <div class="col-md-3"><input class="form-control form-control-sm" name="referenceAliases" placeholder="匹配别名，如 1048"></div>
+        <div class="col-md-3"><button class="btn btn-sm btn-primary w-100" type="submit">创建目录</button></div>
       </form>
     </div>
   </div>
@@ -142,6 +146,10 @@ const categoryUsable = category => {
         <div class="col-md-4"><label class="form-label small mb-1" for="editEvidenceFolderDescription">说明</label><input class="form-control form-control-sm" id="editEvidenceFolderDescription" name="description" maxlength="1000" value="<%= selectedCategory.description || '' %>"></div>
         <% if (!selectedCategory.parent_id) { %><div class="col-md-2"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editEvidenceFolderPeriodic" name="isPeriodic" value="on" <%= selectedCategory.is_periodic ? 'checked' : '' %>><label class="form-check-label small" for="editEvidenceFolderPeriodic">按周期归档</label></div></div><% } %>
         <div class="col-md-1"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editEvidenceFolderActive" name="isActive" value="on" <%= selectedCategory.is_active ? 'checked' : '' %>><label class="form-check-label small" for="editEvidenceFolderActive">启用</label></div></div>
+        <div class="col-md-3"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editFolderReferenceable" name="isReferenceable" value="on" <%= selectedCategory.is_referenceable ? 'checked' : '' %>><label class="form-check-label small" for="editFolderReferenceable">可作为最终证据</label></div></div>
+        <div class="col-md-2"><select class="form-select form-select-sm" name="referenceVisibility" aria-label="目录引用范围"><option value="public" <%= selectedCategory.reference_visibility === 'public' ? 'selected' : '' %>>公共</option><option value="branch" <%= selectedCategory.reference_visibility === 'branch' ? 'selected' : '' %>>分支特有</option></select></div>
+        <div class="col-md-3"><select class="form-select form-select-sm" name="referenceCloudCenterId" aria-label="目录分支"><option value="">选择分支（特有时）</option><% (evidenceCenters || []).forEach(center => { %><option value="<%= center.id %>" <%= selectedCategory.reference_cloud_center_id === center.id ? 'selected' : '' %>><%= center.name %></option><% }) %></select></div>
+        <div class="col-md-3"><input class="form-control form-control-sm" name="referenceAliases" value="<%= Array.isArray(selectedCategory.reference_aliases) ? selectedCategory.reference_aliases.join('，') : '' %>" placeholder="匹配别名，如 1048"></div>
         <div class="col-md-1"><button class="btn btn-sm btn-primary w-100" type="submit">保存</button></div>
       </form>
     </div>
@@ -174,7 +182,7 @@ const categoryUsable = category => {
             <div class="min-w-0 flex-grow-1">
               <div class="fw-semibold text-truncate"><%= category.code %> · <%= category.name %></div>
               <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
-              <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.is_periodic) { %> · 周期目录<% } else { %> · 直接浏览<% } %><% if (category.child_count) { %> · <%= category.child_count %> 个子分类<% } %></div>
+              <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.is_referenceable) { %> · <span class="text-primary">可引用 · <%= category.reference_visibility === 'branch' ? '特有' : '公共' %></span><% } else if (category.is_periodic) { %> · 周期目录<% } else { %> · 直接浏览<% } %><% if (category.child_count) { %> · <%= category.child_count %> 个子分类<% } %></div>
             </div>
             <span class="text-secondary" aria-hidden="true">›</span>
           </div>
@@ -188,7 +196,7 @@ const categoryUsable = category => {
             <div class="min-w-0 flex-grow-1">
               <div class="fw-semibold text-truncate"><%= category.name %></div>
               <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
-              <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.child_count) { %> · <%= category.child_count %> 个子分类<% } %></div>
+              <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.is_referenceable) { %> · <span class="text-primary">可引用 · <%= category.reference_visibility === 'branch' ? '特有' : '公共' %></span><% } %><% if (category.child_count) { %> · <%= category.child_count %> 个子分类<% } %></div>
             </div>
             <span class="text-secondary" aria-hidden="true">›</span>
           </div>
