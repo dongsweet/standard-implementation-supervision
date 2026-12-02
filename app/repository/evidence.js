@@ -245,6 +245,20 @@ class EvidenceRepository {
     return result.rows[0] || null;
   }
 
+  async listDirectFolderMembers(projectId, categoryId) {
+    const result = await this.pool.query(`
+      SELECT child.name AS member_name, 'folder'::text AS member_kind
+      FROM evidence_categories child
+      WHERE child.project_id = $1 AND child.parent_id = $2
+      UNION ALL
+      SELECT v.original_filename AS member_name, 'file'::text AS member_kind
+      FROM evidence_materials e
+      JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
+      WHERE e.project_id = $1 AND e.category_id = $2 AND e.evidence_kind = 'file'
+      ORDER BY member_name`, [ projectId, categoryId ]);
+    return result.rows;
+  }
+
   async createCategory({ projectId, parentId = null, name, code, description, sortOrder, isPeriodic = false,
     isReferenceable = false, referenceVisibility = 'public', referenceCloudCenterId = null,
     contentPeriodicity = 'none',

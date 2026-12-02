@@ -195,6 +195,16 @@ class EvidenceService extends Service {
         this.ctx.throw(409, '该目录下已有可引用文件夹，请先解除子目录的引用标记');
       }
     }
+    if (category.contentPeriodicity !== 'none') {
+      const members = await this.repository.listDirectFolderMembers(projectId, categoryId);
+      for (const member of members) {
+        try {
+          validatePeriodName(member.member_name, category.contentPeriodicity, member.member_kind === 'file' ? '文件' : '文件夹');
+        } catch (error) {
+          this.ctx.throw(409, `现有${member.member_kind === 'file' ? '文件' : '文件夹'}“${member.member_name}”不符合新周期，无法保存`);
+        }
+      }
+    }
     if (category.isReferenceable && category.referenceVisibility === 'branch'
       && !(await Promise.all(category.referenceCloudCenterIds.map(id => this.repository.cloudCenterBelongsToProject(projectId, id)))).every(Boolean)) {
       this.ctx.throw(400, '分支机构不属于当前项目');
