@@ -37,6 +37,9 @@ class EvidenceMatchController extends Controller {
     if (!project) this.ctx.throw(400, '请先选择项目');
     requireProject(this.ctx, project.id);
     const job = await this.ctx.service.evidenceMatch.findJob(project.id, this.ctx.params.jobId);
+    const unresolved = job.status === 'completed'
+      ? await this.ctx.service.evidenceMatch.listUnmatchedDescriptors(job.id)
+      : [];
     this.ctx.body = {
       data: {
         id: job.id,
@@ -48,6 +51,7 @@ class EvidenceMatchController extends Controller {
         ambiguousCount: job.ambiguous_count,
         unmatchedCount: job.unmatched_count,
         errorMessage: job.error_message,
+        unresolved,
       },
     };
   }

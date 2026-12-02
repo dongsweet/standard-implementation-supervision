@@ -113,33 +113,133 @@ const assignmentDisplayValue = detail => {
 </div>
 <%- await include('./partials/descriptor-link-modal', { evidenceOptions, csrf, evidenceLinkReturnTo, evidenceLinkCsrf }) %>
 
+<div class="modal fade" id="evidenceMatchModal" tabindex="-1" aria-labelledby="evidenceMatchModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content"><div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceMatchModalTitle">章节证据匹配工作台</h2><div class="small text-secondary" id="evidenceMatchModalScope"></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div><div class="modal-body"><div class="d-flex justify-content-between mb-1"><span id="evidenceMatchModalStatus">尚未开始</span><span id="evidenceMatchModalProgressText">0 / 0</span></div><div class="progress mb-3" role="progressbar" aria-label="证据匹配进度"><div class="progress-bar" id="evidenceMatchModalProgress" style="width:0%">0%</div></div><div class="row g-2 text-center"><div class="col-4"><div class="border rounded p-2"><div class="fs-5 fw-semibold" id="evidenceMatchLinked">0</div><div class="small text-secondary">自动关联</div></div></div><div class="col-4"><div class="border rounded p-2"><div class="fs-5 fw-semibold" id="evidenceMatchAmbiguous">0</div><div class="small text-secondary">待确认</div></div></div><div class="col-4"><div class="border rounded p-2"><div class="fs-5 fw-semibold" id="evidenceMatchUnmatched">0</div><div class="small text-secondary">未找到</div></div></div></div><div class="alert alert-info mt-3 mb-3" id="evidenceMatchModalMessage">系统只会自动关联唯一的精确匹配；多个候选或模糊匹配会保留给人工确认。</div><div id="evidenceMatchUnresolvedPanel" class="d-none"><h3 class="h6">待人工处理的证据描述</h3><div class="list-group small" id="evidenceMatchUnresolvedList"></div></div></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">后台运行</button><button type="button" class="btn btn-primary d-none" id="evidenceMatchReload">关闭并刷新章节</button></div></div></div></div>
 <script>
 (() => {
+  const modalElement = document.getElementById('evidenceMatchModal');
+  const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+  const statusElement = document.getElementById('evidenceMatchModalStatus');
+  const scopeElement = document.getElementById('evidenceMatchModalScope');
+  const progressElement = document.getElementById('evidenceMatchModalProgress');
+  const progressText = document.getElementById('evidenceMatchModalProgressText');
+  const messageElement = document.getElementById('evidenceMatchModalMessage');
+  const reloadButton = document.getElementById('evidenceMatchReload');
+  const unresolvedPanel = document.getElementById('evidenceMatchUnresolvedPanel');
+  const unresolvedList = document.getElementById('evidenceMatchUnresolvedList');
+  const update = job => {
+    const total = Number(job.totalCount || 0);
+    const processed = Number(job.processedCount || 0);
+    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : (job.status === 'completed' ? 100 : 0);
+    progressElement.style.width = `${percent}%`;
+    progressElement.textContent = `${percent}%`;
+    progressText.textContent = `${processed} / ${total}`;
+    document.getElementById('evidenceMatchLinked').textContent = job.autoLinkedCount || 0;
+    document.getElementById('evidenceMatchAmbiguous').textContent = job.ambiguousCount || 0;
+    document.getElementById('evidenceMatchUnmatched').textContent = job.unmatchedCount || 0;
+    statusElement.textContent = ({ queued: '排队中', running: '匹配中', completed: '匹配完成', failed: '匹配失败' })[job.status] || job.status;
+    if (job.status === 'completed' && Array.isArray(job.unresolved) && job.unresolved.length) {
+      unresolvedPanel.classList.remove('d-none');
+      unresolvedList.replaceChildren(...job.unresolved.slice(0, 100).map(item => {
+        const row = document.createElement('div');
+        row.className = 'list-group-item d-flex align-items-center gap-2';
+        const label = document.createElement('span');
+        label.className = 'flex-grow-1';
+        label.textContent = item.value;
+        const candidatesButton = document.createElement('button');
+        candidatesButton.type = 'button';
+        candidatesButton.className = 'btn btn-sm btn-outline-secondary';
+        candidatesButton.textContent = '查看候选';
+        const candidates = document.createElement('div');
+        candidates.className = 'w-100 ms-2';
+        candidatesButton.addEventListener('click', async () => {
+          candidatesButton.disabled = true;
+          candidatesButton.textContent = '查询中…';
+          try {
+            const candidateResponse = await fetch('/api/evidence-descriptors/' + encodeURIComponent(item.id) + '/suggestions', { headers: { accept: 'application/json' } });
+            const candidateBody = await candidateResponse.json();
+            if (!candidateResponse.ok) throw new Error(candidateBody.message || '候选读取失败');
+            const rows = Array.isArray(candidateBody.data?.suggestions) ? candidateBody.data.suggestions : [];
+            candidates.replaceChildren();
+            if (!rows.length) {
+              candidates.textContent = '没有可推荐候选，可用“手动选择文件”搜索。';
+            } else {
+              rows.forEach(candidate => {
+                const form = document.createElement('form');
+                form.method = 'post';
+                form.action = '/evidence-descriptors/' + encodeURIComponent(item.id) + '/link';
+                form.className = 'd-flex align-items-center gap-2 mt-1';
+                const csrfInput = document.createElement('input');
+                csrfInput.type = 'hidden'; csrfInput.name = '_csrf'; csrfInput.value = '<%= csrf %>';
+                const returnInput = document.createElement('input');
+                returnInput.type = 'hidden'; returnInput.name = 'returnTo'; returnInput.value = '<%= evidenceLinkReturnTo %>';
+                const idInput = document.createElement('input');
+                idInput.type = 'hidden'; idInput.name = 'evidenceId'; idInput.value = candidate.id;
+                const name = document.createElement('span');
+                name.className = 'small flex-grow-1'; name.textContent = [ candidate.name, candidate.topic ].filter(Boolean).join(' · ');
+                const selectButton = document.createElement('button');
+                selectButton.type = 'submit'; selectButton.className = 'btn btn-sm btn-outline-primary'; selectButton.textContent = '关联';
+                form.append(csrfInput, returnInput, idInput, name, selectButton);
+                candidates.append(form);
+              });
+            }
+          } catch (error) {
+            candidates.textContent = error.message || '候选读取失败';
+          } finally {
+            candidatesButton.textContent = '刷新候选';
+            candidatesButton.disabled = false;
+          }
+        });
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-sm btn-outline-primary';
+        button.textContent = '手动选择文件';
+        button.dataset.bsToggle = 'modal';
+        button.dataset.bsTarget = '#descriptorLinkModal';
+        button.dataset.descriptorId = item.id;
+        button.dataset.descriptorValue = item.value;
+        row.append(label, candidatesButton, button, candidates);
+        return row;
+      }));
+    }
+  };
+  const openError = message => {
+    statusElement.textContent = '无法创建匹配任务';
+    messageElement.className = 'alert alert-warning mt-3 mb-0';
+    messageElement.textContent = message;
+    reloadButton.classList.add('d-none');
+    modal.show();
+  };
   document.querySelectorAll('.evidence-match-button').forEach(button => {
     button.addEventListener('click', async () => {
       if (button.disabled) return;
       button.disabled = true;
-      const original = button.textContent;
-      button.textContent = '创建任务…';
+      scopeElement.textContent = `章节 ${button.dataset.chapterCode}`;
+      statusElement.textContent = '正在创建任务…';
+      messageElement.className = 'alert alert-info mt-3 mb-0';
+      messageElement.textContent = '任务创建后将在后台按批次处理，关闭窗口不会中断任务。';
+      reloadButton.classList.add('d-none');
+      unresolvedPanel.classList.add('d-none');
+      unresolvedList.replaceChildren();
+      modal.show();
       try {
         const response = await fetch('/api/chapter-answers/' + encodeURIComponent(button.dataset.standardVersionId) + '/evidence-match', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-csrf-token': '<%= csrf %>', accept: 'application/json' },
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': '<%= csrf %>', accept: 'application/json' },
           body: JSON.stringify({ chapterCode: button.dataset.chapterCode }),
         });
         const body = await response.json();
         if (!response.ok) throw new Error(body.message || '匹配任务创建失败');
         const jobId = body.data.id;
-        button.textContent = '匹配中…';
         const poll = async () => {
           const statusResponse = await fetch('/api/evidence-match-jobs/' + encodeURIComponent(jobId), { headers: { accept: 'application/json' } });
           const statusBody = await statusResponse.json();
           if (!statusResponse.ok) throw new Error(statusBody.message || '匹配状态读取失败');
           const job = statusBody.data;
-          button.textContent = job.totalCount ? `匹配中 ${job.processedCount}/${job.totalCount}` : '匹配中…';
+          update(job);
           if (job.status === 'completed') {
-            window.showAppToast(`本章节完成：自动关联 ${job.autoLinkedCount} 条，待确认 ${job.ambiguousCount} 条，未找到 ${job.unmatchedCount} 条`);
-            window.setTimeout(() => window.location.reload(), 700);
+            messageElement.className = 'alert alert-success mt-3 mb-0';
+            messageElement.textContent = job.autoLinkedCount ? '唯一精确匹配已自动关联；待确认项仍保留在章节中。' : '本次没有找到唯一精确匹配，未关联任何文件。请查看待确认项或手动选择文件。';
+            reloadButton.classList.remove('d-none');
+            button.disabled = false;
             return;
           }
           if (job.status === 'failed') throw new Error(job.errorMessage || '匹配任务失败');
@@ -148,11 +248,11 @@ const assignmentDisplayValue = detail => {
         await poll();
       } catch (error) {
         button.disabled = false;
-        button.textContent = original;
-        window.showAppNotice(error.message || '匹配任务失败', '证据匹配失败');
+        openError(error.message || '匹配任务失败');
       }
     });
   });
+  reloadButton.addEventListener('click', () => window.location.reload());
 })();
 </script>
 

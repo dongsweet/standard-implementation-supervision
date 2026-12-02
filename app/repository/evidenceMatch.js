@@ -30,6 +30,24 @@ class EvidenceMatchRepository {
     return result.rows[0] || null;
   }
 
+  async listUnmatchedDescriptors(jobId) {
+    const result = await this.pool.query(`
+      SELECT d.id, d.value, d.state, d.evidence_code, d.evidence_title
+      FROM evidence_match_jobs j
+      JOIN project_standard_items psi ON psi.project_id = j.project_id
+        AND psi.chapter_code_snapshot = j.chapter_code
+      JOIN standard_items si ON si.id = psi.standard_item_id
+        AND si.standard_version_id = j.standard_version_id
+      JOIN project_standard_answers a ON a.project_id = psi.project_id
+        AND a.standard_item_id = psi.standard_item_id AND a.cloud_center_id IS NULL
+      JOIN answer_evidence_descriptors d ON d.answer_id = a.id AND d.is_active = true
+      LEFT JOIN descriptor_evidence_links l ON l.descriptor_id = d.id
+      WHERE j.id = $1 AND l.descriptor_id IS NULL
+      ORDER BY d.evidence_code NULLS LAST, d.evidence_title, d.value
+      LIMIT 300`, [ jobId ]);
+    return result.rows;
+  }
+
   async claimJob(jobId) {
     const result = await this.pool.query(`
       UPDATE evidence_match_jobs
@@ -66,7 +84,7 @@ class EvidenceMatchRepository {
           ON alias_match.alias IN (d.normalized_value, d.normalized_title, d.evidence_code)
         JOIN evidence_materials e
           ON e.id = alias_match.evidence_id AND e.project_id = d.project_id
-         AND e.evidence_kind = 'file' AND e.status = 'active'
+          AND e.evidence_kind = 'file' AND e.status IN ('pending_review', 'active')
          AND (e.effective_to IS NULL OR e.effective_to >= CURRENT_DATE)
         JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
         WHERE d.project_id = $1 AND d.id = ANY($2::uuid[])

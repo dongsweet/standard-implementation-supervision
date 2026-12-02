@@ -5,7 +5,7 @@
       <div class="evidence-descriptor-item">
         <div class="d-flex flex-wrap align-items-center gap-1">
           <span class="evidence-descriptor-value"><%= descriptor.value %></span>
-          <% if (linked) { %><span class="badge text-bg-success">已关联</span><% } else if (suggestions.length || descriptor.state === 'suggested') { %><span class="badge text-bg-warning">待确认</span><% } else { %><span class="badge text-bg-secondary">未关联</span><% } %>
+          <% if (linked) { %><span class="badge text-bg-success">已关联</span><% } else if (suggestions.length) { %><span class="badge text-bg-warning">待确认</span><% } else if (descriptor.state === 'suggested') { %><span class="badge text-bg-warning">待匹配</span><% } else { %><span class="badge text-bg-secondary">未关联</span><% } %>
         </div>
         <% if (linked) { %>
           <div class="small mt-1"><a href="/evidence/<%= descriptor.evidence_id %>/download"><%= descriptor.evidence_name %></a><span class="text-secondary"> · <%= descriptor.topic || '未标注范围' %></span><% if (descriptor.evidence_status === 'pending_review') { %><span class="badge text-bg-warning ms-1">证据待审核</span><% } %></div>
