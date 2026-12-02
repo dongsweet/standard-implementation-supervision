@@ -106,7 +106,7 @@ const canEditItemAnswer = item => item.answer_editable === true;
   .evidence-descriptor-item { padding:.45rem .55rem; border:1px solid var(--bs-border-color); border-radius:.35rem; background:var(--bs-body-bg); }
   .evidence-descriptor-value { overflow-wrap:anywhere; }
 </style>
-<% data.chapters.forEach(chapter => { const chapterItems = data.items.filter(item => item.chapter_code_snapshot === chapter.code); %>
+<% for (const chapter of data.chapters) { const chapterItems = data.items.filter(item => item.chapter_code_snapshot === chapter.code); %>
         <div class="card mb-3">
           <div class="card-header d-flex align-items-center"><h3 class="card-title h6 mb-0"><%= chapter.code %> · <%= chapter.name %></h3><span class="badge text-bg-light ms-2"><%= chapter.item_count %> 项</span></div>
           <div class="table-responsive branch-answer-table-wrap"><table class="table table-sm table-striped align-middle mb-0 branch-answer-table">
@@ -128,7 +128,7 @@ const canEditItemAnswer = item => item.answer_editable === true;
             </tbody>
           </table></div>
         </div>
-      <% }) %>
+      <% } %>
 
       
   <%- await include('./partials/descriptor-link-modal', {

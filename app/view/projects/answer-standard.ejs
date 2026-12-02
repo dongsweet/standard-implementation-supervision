@@ -86,7 +86,7 @@ const assignmentDisplayValue = detail => {
   .evidence-descriptor-item { padding:.45rem .55rem; border:1px solid var(--bs-border-color); border-radius:.35rem; background:var(--bs-body-bg); }
   .evidence-descriptor-value { overflow-wrap:anywhere; }
 </style>
-<% chapters.forEach(chapter => { %>
+<% for (const chapter of chapters) { %>
   <div class="card mb-3">
     <div class="card-header d-flex flex-wrap align-items-center gap-2"><h3 class="card-title mb-0"><%= chapter.code %> · <%= chapter.name %> <span class="badge text-bg-light ms-2"><%= chapter.item_count %> 项</span></h3><div class="ms-auto d-flex flex-wrap align-items-center gap-2"><% if (chapter.semantic_pending_count && chapter.chapter_id) { %><a class="btn btn-sm btn-warning" href="/joint-reviews?projectId=<%= project.project_id %>&chapterId=<%= chapter.chapter_id %>&reviewType=semantic_duplicate&humanDecision=pending"><%= chapter.semantic_pending_count %> 条语义判同待复核<% if (chapter.semantic_same_check_count) { %>（疑似同一项 <%= chapter.semantic_same_check_count %>）<% } %></a><% } %><% if (canImport && chapter.chapter_id) { %><form method="post" action="/joint-reviews/semantic-scan" class="m-0"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="projectId" value="<%= project.project_id %>"><button class="btn btn-sm btn-outline-primary" type="submit" title="扫描整个项目，不限制在当前章节">全项目语义判同</button></form><% } %></div></div>
     <div class="table-responsive answer-items-table-wrap"><table class="table table-sm table-striped align-middle mb-0 answer-items-table">
@@ -106,7 +106,7 @@ const assignmentDisplayValue = detail => {
       <% } %><% if (!chapterItems.length) { %><tr><td colspan="8" class="text-center text-secondary py-3">本章节暂无符合筛选的标准项。</td></tr><% } %></tbody>
     </table></div>
   </div>
-<% }) %>
+<% } %>
 
 
 
