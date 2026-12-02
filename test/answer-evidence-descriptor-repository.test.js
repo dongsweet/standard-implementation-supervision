@@ -42,25 +42,25 @@ test('reparses legacy descriptor rows and repairs them in place', async () => {
   assert.equal(queries.filter(query => query.statement.startsWith('INSERT INTO answer_evidence_descriptors')).length, 0);
 });
 
-test('retires legacy descriptor evidence inside the caller transaction', async () => {
+test('removes migrated legacy descriptor evidence inside the caller transaction', async () => {
   const queries = [];
   const client = {
     async query(sql, values = []) {
       const statement = String(sql).replace(/\s+/g, ' ').trim();
       queries.push({ statement, values });
-      if (statement.startsWith('UPDATE evidence_materials')) {
+      if (statement.startsWith('DELETE FROM evidence_materials')) {
         return { rowCount: 4284, rows: [] };
       }
       return { rowCount: 9278, rows: [] };
     },
   };
   const repository = new AnswerEvidenceDescriptorRepository({});
-  const retired = await repository.retireLegacyEvidenceDescriptors('project-1', client);
-  assert.equal(retired, 4284);
+  const removed = await repository.removeLegacyEvidenceDescriptors('project-1', client);
+  assert.equal(removed, 4284);
   assert.equal(queries.length, 2);
-  assert.match(queries[0].statement, /evidence_kind = 'descriptor'/);
-  assert.match(queries[0].statement, /status = 'archived'/);
-  assert.match(queries[1].statement, /DELETE FROM answer_evidence/);
+  assert.match(queries[0].statement, /DELETE FROM answer_evidence/);
+  assert.match(queries[1].statement, /DELETE FROM evidence_materials/);
+  assert.match(queries[1].statement, /evidence_kind = 'descriptor'/);
   assert.equal(queries.some(query => [ 'BEGIN', 'COMMIT', 'ROLLBACK' ].includes(query.statement)), false);
 });
 

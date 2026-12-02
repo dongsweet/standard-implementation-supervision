@@ -29,7 +29,7 @@ async function main() {
     aliases: 0,
     descriptorsWithCandidates: 0,
     suggestedDescriptors: 0,
-    retiredLegacyDescriptorEvidence: 0,
+    removedLegacyDescriptorEvidence: 0,
   };
   const client = await pool.connect();
   try {
@@ -128,8 +128,8 @@ async function main() {
       report.suggestedDescriptors = suggested.rowCount;
     }
     if (apply) {
-      const retired = await descriptorRepository.retireLegacyEvidenceDescriptors(projectId, client);
-      report.retiredLegacyDescriptorEvidence = retired;
+      const removed = await descriptorRepository.removeLegacyEvidenceDescriptors(projectId, client);
+      report.removedLegacyDescriptorEvidence = removed;
     }
     if (apply) await client.query('COMMIT');
     else await client.query('ROLLBACK');

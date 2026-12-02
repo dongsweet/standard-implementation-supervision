@@ -185,26 +185,23 @@ class AnswerEvidenceDescriptorRepository {
     return result.rows;
   }
 
-  async retireLegacyEvidenceDescriptors(projectId, externalClient = null) {
+  async removeLegacyEvidenceDescriptors(projectId, externalClient = null) {
     const client = externalClient || await this.pool.connect();
     const ownTransaction = !externalClient;
     try {
       if (ownTransaction) await client.query('BEGIN');
-      const retired = await client.query(`
-        UPDATE evidence_materials
-        SET status = 'archived', metadata = metadata || '{"retiredAs":"answer_descriptor"}'::jsonb,
-            updated_at = now()
-        WHERE project_id = $1 AND evidence_kind = 'descriptor'
-          AND status <> 'archived'
-        RETURNING id`, [ projectId ]);
       await client.query(`
         DELETE FROM answer_evidence ae
         USING evidence_materials e
         WHERE ae.evidence_id = e.id
           AND e.project_id = $1
           AND e.evidence_kind = 'descriptor'`, [ projectId ]);
+      const removed = await client.query(`
+        DELETE FROM evidence_materials
+        WHERE project_id = $1 AND evidence_kind = 'descriptor'
+        RETURNING id`, [ projectId ]);
       if (ownTransaction) await client.query('COMMIT');
-      return retired.rowCount;
+      return removed.rowCount;
     } catch (error) {
       if (ownTransaction) await client.query('ROLLBACK');
       throw error;
