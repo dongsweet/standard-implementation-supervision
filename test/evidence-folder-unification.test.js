@@ -15,6 +15,7 @@ test('unified evidence folders persist referenceability and branch/public marker
   assert.match(migration, /is_referenceable/);
   assert.match(migration, /reference_visibility/);
   assert.match(migration, /reference_cloud_center_id/);
+  assert.match(fs.readFileSync(path.join(root, 'db/migrations/054_virtual_evidence_folders.js'), 'utf8'), /is_virtual/);
   assert.match(migration, /evidence_category_id/);
   assert.match(repository, /reference_package_version_id/);
   assert.match(repository, /target_type, target\.package_version_id/);
@@ -33,6 +34,7 @@ test('folder targets are available to descriptor matching and hide their member 
   assert.match(matchRepository, /folder_category_id/);
   assert.match(matchRepository, /category_path/);
   assert.match(descriptorView, /证据文件夹/);
+  assert.match(fs.readFileSync(path.join(root, 'app/lib/evidenceVirtualFolders.js'), 'utf8'), /visibleFolderChildren/);
 });
 
 test('validates periodic folder member names at the configured granularity', () => {

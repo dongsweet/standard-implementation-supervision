@@ -146,6 +146,15 @@ class AnswerEvidenceDescriptorRepository {
           )
           SELECT 1 FROM category_path WHERE is_referenceable
         )
+        AND NOT EXISTS (
+          WITH RECURSIVE category_path AS (
+            SELECT id, parent_id, is_virtual FROM evidence_categories WHERE id = e.category_id
+            UNION ALL
+            SELECT parent.id, parent.parent_id, parent.is_virtual
+            FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
+          )
+          SELECT 1 FROM category_path WHERE is_virtual
+        )
         AND a.alias IS NOT NULL
         AND (
           a.alias = $2
@@ -199,8 +208,16 @@ class AnswerEvidenceDescriptorRepository {
              )::integer AS score
       FROM evidence_categories c
       LEFT JOIN cloud_centers cc ON cc.id = c.reference_cloud_center_id
-      WHERE c.project_id = $1 AND c.is_active = true AND c.is_referenceable = true
+      WHERE c.project_id = $1 AND c.is_active = true AND c.is_referenceable = true AND c.is_virtual = false
         AND (c.reference_visibility = 'public' OR c.reference_cloud_center_ids @> jsonb_build_array($4::text))
+        AND NOT EXISTS (
+          WITH RECURSIVE category_path AS (
+            SELECT id, parent_id, is_virtual FROM evidence_categories WHERE id = c.id
+            UNION ALL
+            SELECT parent.id, parent.parent_id, parent.is_virtual
+            FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
+          ) SELECT 1 FROM category_path WHERE is_virtual
+        )
         AND (
           (c.code IS NOT NULL AND lower(c.code) = lower($2))
           OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(c.reference_aliases) alias_value
@@ -356,9 +373,17 @@ class AnswerEvidenceDescriptorRepository {
       }
       const folder = await client.query(`
         SELECT id FROM evidence_categories
-        WHERE id = $1 AND project_id = $2 AND is_active = true AND is_referenceable = true
+        WHERE id = $1 AND project_id = $2 AND is_active = true AND is_referenceable = true AND is_virtual = false
           AND (reference_visibility = 'public'
             OR reference_cloud_center_ids @> jsonb_build_array($3::text))
+          AND NOT EXISTS (
+            WITH RECURSIVE category_path AS (
+              SELECT id, parent_id, is_virtual FROM evidence_categories WHERE id = $1
+              UNION ALL
+              SELECT parent.id, parent.parent_id, parent.is_virtual
+              FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
+            ) SELECT 1 FROM category_path WHERE is_virtual
+          )
         FOR UPDATE`, [ folderCategoryId, projectId, descriptor.rows[0].cloud_center_id ]);
       if (!folder.rowCount) {
         const error = new Error('证据文件夹不存在或不可作为最终证据');

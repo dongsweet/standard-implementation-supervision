@@ -3,6 +3,7 @@
 const Controller = require('egg').Controller;
 const { appendNotice } = require('../lib/redirectNotice');
 const { categoryPathLabel } = require('../lib/evidenceCategoryTree');
+const { visibleFolderChildren, nearestVisibleFolder } = require('../lib/evidenceVirtualFolders');
 
 function safeReturnTo(value, fallback = '/evidence') {
   const target = String(value || '');
@@ -22,7 +23,8 @@ class EvidenceController extends Controller {
       FROM project_cloud_centers pcc JOIN cloud_centers cc ON cc.id = pcc.cloud_center_id
       WHERE pcc.project_id = $1 ORDER BY cc.name`, [ project.id ]);
     const categoryId = String(this.ctx.query.categoryId || '');
-    const selectedCategory = categories.find(category => category.id === categoryId) || null;
+    const requestedCategory = categories.find(category => category.id === categoryId) || null;
+    const selectedCategory = requestedCategory?.is_virtual ? nearestVisibleFolder(categories, requestedCategory) : requestedCategory;
     const requestedPeriod = String(this.ctx.query.period || '');
     const periodMatch = requestedPeriod.match(/^(20\d{2})/);
     const categoryIsPeriodic = selectedCategory?.is_periodic === true;
@@ -36,13 +38,11 @@ class EvidenceController extends Controller {
     const search = String(this.ctx.query.search || '');
     const status = String(this.ctx.query.status || '');
     const categoryScope = 'subtree';
-    const childCategories = selectedCategory
-      ? categories.filter(category => category.parent_id === selectedCategory.id)
-      : [];
+    const childCategories = visibleFolderChildren(categories, selectedCategory?.id || null);
     const selectedPath = selectedCategory
       ? String(selectedCategory.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean)
       : [];
-    const categoryPath = selectedPath.map(id => categories.find(category => category.id === id)).filter(Boolean);
+    const categoryPath = selectedPath.map(id => categories.find(category => category.id === id)).filter(Boolean).filter(category => !category.is_virtual);
     const result = await this.ctx.service.evidence.list(project.id, {
       ...this.ctx.query,
       categoryId: selectedCategory?.id || '',

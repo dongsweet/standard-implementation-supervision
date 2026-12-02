@@ -96,6 +96,14 @@ class EvidenceMatchRepository {
            )
            SELECT 1 FROM category_path WHERE is_referenceable
          )
+         AND NOT EXISTS (
+           WITH RECURSIVE category_path AS (
+             SELECT id, parent_id, is_virtual FROM evidence_categories WHERE id = e.category_id
+             UNION ALL
+             SELECT parent.id, parent.parent_id, parent.is_virtual
+             FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
+           ) SELECT 1 FROM category_path WHERE is_virtual
+         )
         JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
         WHERE d.project_id = $1 AND d.id = ANY($2::uuid[])
         UNION ALL
@@ -103,12 +111,20 @@ class EvidenceMatchRepository {
                c.id AS folder_category_id
         FROM answer_evidence_descriptors d
         JOIN evidence_categories c ON c.project_id = d.project_id
-          AND c.is_active = true AND c.is_referenceable = true
+          AND c.is_active = true AND c.is_referenceable = true AND c.is_virtual = false
           AND (c.reference_visibility = 'public' OR c.reference_cloud_center_ids @> jsonb_build_array(d.cloud_center_id::text))
         WHERE d.project_id = $1 AND d.id = ANY($2::uuid[])
           AND (
             (c.code IS NOT NULL AND lower(c.code) IN (lower(d.normalized_value), lower(COALESCE(d.evidence_code, ''))))
             OR lower(c.name) IN (lower(d.normalized_value), lower(d.normalized_title))
+          )
+          AND NOT EXISTS (
+            WITH RECURSIVE category_path AS (
+              SELECT id, parent_id, is_virtual FROM evidence_categories WHERE id = c.id
+              UNION ALL
+              SELECT parent.id, parent.parent_id, parent.is_virtual
+              FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
+            ) SELECT 1 FROM category_path WHERE is_virtual
           )
       ) matches`, [ projectId, descriptorIds ]);
     return result.rows;

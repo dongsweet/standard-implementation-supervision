@@ -163,7 +163,7 @@ class EvidenceRepository {
         GROUP BY ancestor.id
       )
       SELECT c.id, c.parent_id, c.code, c.name, c.description, c.sort_order,
-             c.is_active, c.is_periodic, c.content_periodicity, c.is_referenceable, c.reference_visibility,
+             c.is_active, c.is_periodic, c.content_periodicity, c.is_virtual, c.is_referenceable, c.reference_visibility,
              c.reference_cloud_center_id, c.reference_cloud_center_ids,
              c.reference_package_version_id, c.reference_aliases,
              tree.root_id, tree.path_ids, tree.path_names,
@@ -237,7 +237,7 @@ class EvidenceRepository {
     if (!categoryId) return null;
     const result = await this.pool.query(`
       SELECT id, project_id, parent_id, code, name, description, sort_order,
-             is_active, is_periodic, content_periodicity, is_referenceable, reference_visibility,
+             is_active, is_periodic, content_periodicity, is_virtual, is_referenceable, reference_visibility,
              reference_cloud_center_id, reference_cloud_center_ids,
              reference_package_version_id, reference_aliases
       FROM evidence_categories
@@ -267,7 +267,7 @@ class EvidenceRepository {
   }
 
   async createCategory({ projectId, parentId = null, name, code, description, sortOrder, isPeriodic = false,
-    isReferenceable = false, referenceVisibility = 'public', referenceCloudCenterId = null,
+    isVirtual = false, isReferenceable = false, referenceVisibility = 'public', referenceCloudCenterId = null,
     contentPeriodicity = 'none',
     referencePackageVersionId = null, referenceAliases = [], referenceCloudCenterIds = [], actorId }) {
     const client = await this.pool.connect();
@@ -283,12 +283,12 @@ class EvidenceRepository {
       const result = await client.query(`
         INSERT INTO evidence_categories
            (project_id, parent_id, code, name, description, sort_order, is_periodic, content_periodicity,
-           is_referenceable, reference_visibility, reference_cloud_center_id,
+           is_virtual, is_referenceable, reference_visibility, reference_cloud_center_id,
            reference_package_version_id, reference_aliases, reference_cloud_center_ids, created_by, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now())
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now())
         RETURNING *`, [
         projectId, parentId, code, name, description, sortOrder, isPeriodic, contentPeriodicity,
-        isReferenceable, referenceVisibility, referenceCloudCenterId, referencePackageVersionId,
+        isVirtual, isReferenceable, referenceVisibility, referenceCloudCenterId, referencePackageVersionId,
         JSON.stringify(referenceAliases), JSON.stringify(referenceCloudCenterIds),
         actorId || null,
       ]);
@@ -307,7 +307,7 @@ class EvidenceRepository {
 
   async updateCategory({
     projectId, categoryId, name, description, sortOrder, isActive,
-    isPeriodic, contentPeriodicity = 'none', isReferenceable = false, referenceVisibility = 'public',
+    isPeriodic, contentPeriodicity = 'none', isVirtual = false, isReferenceable = false, referenceVisibility = 'public',
     referenceCloudCenterId = null, referencePackageVersionId = null, referenceAliases = [],
     referenceCloudCenterIds = [], actorId,
   }) {
@@ -317,14 +317,14 @@ class EvidenceRepository {
       const result = await client.query(`
         UPDATE evidence_categories
         SET name = $3, description = $4, sort_order = $5, is_active = $6,
-            is_periodic = $7, content_periodicity = $8, is_referenceable = $9, reference_visibility = $10,
-            reference_cloud_center_id = $11, reference_package_version_id = $12,
-            reference_aliases = $13::jsonb, reference_cloud_center_ids = $14::jsonb,
+            is_periodic = $7, content_periodicity = $8, is_virtual = $9, is_referenceable = $10, reference_visibility = $11,
+            reference_cloud_center_id = $12, reference_package_version_id = $13,
+            reference_aliases = $14::jsonb, reference_cloud_center_ids = $15::jsonb,
             updated_at = now()
         WHERE id = $1 AND project_id = $2
         RETURNING *`, [
         categoryId, projectId, name, description, sortOrder, isActive, isPeriodic, contentPeriodicity,
-        isReferenceable, referenceVisibility, referenceCloudCenterId, referencePackageVersionId,
+        isVirtual, isReferenceable, referenceVisibility, referenceCloudCenterId, referencePackageVersionId,
         JSON.stringify(referenceAliases), JSON.stringify(referenceCloudCenterIds),
       ]);
       if (result.rowCount) {
@@ -431,6 +431,14 @@ class EvidenceRepository {
           AND e.candidate_eligible = true
           AND e.status IN ('pending_review', 'active')
           AND (e.effective_to IS NULL OR e.effective_to >= CURRENT_DATE)
+          AND NOT EXISTS (
+            WITH RECURSIVE category_path AS (
+              SELECT id, parent_id, is_virtual FROM evidence_categories WHERE id = e.category_id
+              UNION ALL
+              SELECT parent.id, parent.parent_id, parent.is_virtual
+              FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
+            ) SELECT 1 FROM category_path WHERE is_virtual
+          )
           ${fileSearch}
         UNION ALL
         SELECT p.id, s.name || ' · ' || cc.name || ' · 文件夹包',
@@ -450,7 +458,15 @@ class EvidenceRepository {
                c.name, NULL, 'application/x-directory', 'active', 'folder'::text, NULL, c.id, c.name
         FROM evidence_categories c
         LEFT JOIN cloud_centers cc ON cc.id = c.reference_cloud_center_id
-        WHERE c.project_id = $1 AND c.is_active = true AND c.is_referenceable = true
+        WHERE c.project_id = $1 AND c.is_active = true AND c.is_referenceable = true AND c.is_virtual = false
+          AND NOT EXISTS (
+            WITH RECURSIVE category_path AS (
+              SELECT id, parent_id, is_virtual FROM evidence_categories WHERE id = c.id
+              UNION ALL
+              SELECT parent.id, parent.parent_id, parent.is_virtual
+              FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
+            ) SELECT 1 FROM category_path WHERE is_virtual
+          )
           AND (c.reference_visibility = 'public' OR c.reference_cloud_center_id IS NOT NULL)
           ${search ? 'AND (c.name ILIKE $2 OR c.code ILIKE $2)' : ''}
       ) target

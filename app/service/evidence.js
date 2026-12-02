@@ -94,14 +94,16 @@ class EvidenceService extends Service {
 
 
   normalizeCategory(payload = {}) {
-    const name = String(payload.name || '').trim().slice(0, 200);
+    const isVirtual = payload.isVirtual === true || payload.isVirtual === 'true' || payload.isVirtual === 'on';
+    const name = String(payload.name || '').trim().slice(0, 200)
+      || (isVirtual ? `虚拟容器-${Date.now().toString(36)}` : '');
     const description = String(payload.description || '').trim().slice(0, 1000) || null;
     const code = String(payload.code || '').trim().toUpperCase();
     const sortOrder = Number.parseInt(payload.sortOrder, 10);
     const isActive = payload.isActive === true || payload.isActive === 'true' || payload.isActive === 'on';
     const isPeriodic = payload.isPeriodic === true || payload.isPeriodic === 'true' || payload.isPeriodic === 'on';
     const contentPeriodicity = normalizeFolderPeriodicity(payload.contentPeriodicity);
-    const isReferenceable = payload.isReferenceable === true || payload.isReferenceable === 'true' || payload.isReferenceable === 'on';
+    const isReferenceable = !isVirtual && (payload.isReferenceable === true || payload.isReferenceable === 'true' || payload.isReferenceable === 'on');
     const referenceVisibility = String(payload.referenceVisibility || 'public').trim() || 'public';
     const rawCenterIds = payload.referenceCloudCenterIds ?? payload.referenceCloudCenterId ?? [];
     const referenceCloudCenterIds = (Array.isArray(rawCenterIds) ? rawCenterIds : [ rawCenterIds ])
@@ -112,6 +114,7 @@ class EvidenceService extends Service {
       .split(/[\r\n,，;；]+/).map(item => item.trim()).filter(Boolean).slice(0, 20);
     const parentId = String(payload.parentId || '').trim() || null;
     if (!name) this.ctx.throw(400, '请填写分类名称');
+    if (isVirtual && !parentId) this.ctx.throw(400, '虚拟容器必须放在一个已有文件夹中');
     if (code && !/^[A-Z0-9-]{1,40}$/.test(code)) this.ctx.throw(400, '分类编码只能使用字母、数字和短横线');
     if (!['public', 'branch'].includes(referenceVisibility)) this.ctx.throw(400, '无效的证据引用范围');
     if (isReferenceable && referenceVisibility === 'branch' && !referenceCloudCenterIds.length) this.ctx.throw(400, '分支特有目录必须选择分支机构');
@@ -125,6 +128,7 @@ class EvidenceService extends Service {
       isActive,
       isPeriodic,
       contentPeriodicity,
+      isVirtual,
       isReferenceable,
       referenceVisibility,
       referenceCloudCenterId,
@@ -143,11 +147,19 @@ class EvidenceService extends Service {
       parent = await this.repository.findCategory(projectId, category.parentId);
       if (!parent) this.ctx.throw(400, '父分类不存在或不属于当前项目');
       if (!parent.is_active) this.ctx.throw(400, '父分类已停用，不能新增子分类');
+      if (category.isVirtual && category.isReferenceable) this.ctx.throw(400, '虚拟文件夹不能作为引用目标');
+      if (category.isReferenceable) {
+        const parentNode = existing.find(item => item.id === category.parentId);
+        const ancestorIds = String(parentNode?.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean);
+        if (ancestorIds.some(id => existing.find(item => item.id === id)?.is_virtual)) {
+          this.ctx.throw(409, '虚拟文件夹及其子树不能设置为可引用');
+        }
+      }
       if (category.isReferenceable && parent.is_referenceable) {
         this.ctx.throw(409, '可引用文件夹内部的子目录只作为成员，不能再次单独标记为可引用');
       }
       const parentPeriodicity = inheritedFolderPeriodicity(existing, category.parentId);
-      if (parentPeriodicity !== 'none') {
+      if (parentPeriodicity !== 'none' && !category.isVirtual) {
         try {
           validatePeriodName(category.name, parentPeriodicity, '文件夹');
         } catch (error) {
@@ -172,6 +184,7 @@ class EvidenceService extends Service {
         sortOrder,
         isPeriodic: parent ? parent.is_periodic : category.isPeriodic,
         contentPeriodicity: category.contentPeriodicity,
+        isVirtual: category.isVirtual,
         isReferenceable: category.isReferenceable,
         referenceVisibility: category.isReferenceable ? category.referenceVisibility : 'public',
         referenceCloudCenterId: category.isReferenceable ? category.referenceCloudCenterId : null,
@@ -191,17 +204,28 @@ class EvidenceService extends Service {
     const category = this.normalizeCategory(payload);
     const existing = await this.repository.findCategory(projectId, categoryId);
     if (!existing) this.ctx.throw(404, '证据分类不存在');
+    if (category.isVirtual && category.isReferenceable) this.ctx.throw(400, '虚拟文件夹不能作为引用目标');
     if (category.isReferenceable) {
       const categories = await this.repository.listCategories(projectId);
       const categoryNode = categories.find(item => item.id === categoryId);
       const pathIds = String(categoryNode?.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean);
       const ancestors = pathIds.slice(0, -1).map(id => categories.find(item => item.id === id)).filter(Boolean);
+      if (category.isVirtual || ancestors.some(item => item.is_virtual)) {
+        this.ctx.throw(409, '虚拟文件夹及其子树不能设置为可引用');
+      }
       if (ancestors.some(item => item.is_referenceable)) {
         this.ctx.throw(409, '可引用文件夹内部的子目录只作为成员，不能再次单独标记为可引用');
       }
       const descendantIds = new Set(categoryDescendantIds(categories, categoryId));
       if (categories.some(item => descendantIds.has(item.id) && item.id !== categoryId && item.is_referenceable)) {
         this.ctx.throw(409, '该目录下已有可引用文件夹，请先解除子目录的引用标记');
+      }
+    }
+    if (category.isVirtual) {
+      const categories = await this.repository.listCategories(projectId);
+      const descendantIds = new Set(categoryDescendantIds(categories, categoryId));
+      if (categories.some(item => descendantIds.has(item.id) && item.id !== categoryId && item.is_referenceable)) {
+        this.ctx.throw(409, '该目录包含可引用文件夹，不能直接改为虚拟容器');
       }
     }
     if (category.contentPeriodicity !== 'none') {
@@ -228,7 +252,7 @@ class EvidenceService extends Service {
       return await this.repository.updateCategory({
         projectId,
         categoryId,
-        name: category.name,
+        name: category.isVirtual ? existing.name : category.name,
         description: category.description,
         sortOrder: category.sortOrder ?? existing.sort_order,
         isActive: payload.isActive === undefined ? existing.is_active : category.isActive,
@@ -236,6 +260,7 @@ class EvidenceService extends Service {
           ? existing.is_periodic
           : payload.isPeriodic === undefined ? existing.is_periodic : category.isPeriodic,
         contentPeriodicity: category.contentPeriodicity,
+        isVirtual: category.isVirtual,
         isReferenceable: category.isReferenceable,
         referenceVisibility: category.isReferenceable ? category.referenceVisibility : 'public',
         referenceCloudCenterId: category.isReferenceable ? category.referenceCloudCenterId : null,
