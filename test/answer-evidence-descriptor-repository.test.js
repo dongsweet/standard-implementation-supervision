@@ -33,6 +33,7 @@ test('reparses legacy descriptor rows and repairs them in place', async () => {
     value: '6008《事件处理计划》',
   });
   assert.equal(count, 1);
+  assert.ok(queries.some(query => /SET ordinal = ordinal \+ 100000/.test(query.statement)));
   const update = queries.find(query => query.statement.startsWith('UPDATE answer_evidence_descriptors SET value'));
   assert.ok(update);
   assert.equal(update.values[0], 'descriptor-1');

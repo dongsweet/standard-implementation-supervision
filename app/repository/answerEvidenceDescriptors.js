@@ -18,6 +18,12 @@ class AnswerEvidenceDescriptorRepository {
       FROM answer_evidence_descriptors
       WHERE answer_id = $1
       ORDER BY ordinal, id`, [ answerId ]);
+    if (existing.rows.length) {
+      await client.query(`
+        UPDATE answer_evidence_descriptors
+        SET ordinal = ordinal + 100000
+        WHERE answer_id = $1`, [ answerId ]);
+    }
     const existingRows = existing.rows.map(row => ({
       ...row,
       reparsed: parseDescriptorValue(row.value),
