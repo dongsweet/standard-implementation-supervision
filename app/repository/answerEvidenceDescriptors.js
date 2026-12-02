@@ -86,7 +86,7 @@ class AnswerEvidenceDescriptorRepository {
       await client.query(`
         INSERT INTO evidence_aliases (alias, evidence_id, alias_kind)
         VALUES ($1, $2, 'name')
-        ON CONFLICT (alias) DO UPDATE SET evidence_id = EXCLUDED.evidence_id`, [ alias, evidenceId ]);
+        ON CONFLICT (alias, evidence_id) DO NOTHING`, [ alias, evidenceId ]);
     }
     return aliases.length;
   }

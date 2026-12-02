@@ -42,6 +42,25 @@ test('reparses legacy descriptor rows and repairs them in place', async () => {
   assert.equal(queries.filter(query => query.statement.startsWith('INSERT INTO answer_evidence_descriptors')).length, 0);
 });
 
+test('keeps same-named evidence aliases as separate candidates', async () => {
+  const queries = [];
+  const client = {
+    async query(sql, values = []) {
+      const statement = String(sql).replace(/\s+/g, ' ').trim();
+      queries.push({ statement, values });
+      return { rowCount: 1, rows: [] };
+    },
+  };
+  const repository = new AnswerEvidenceDescriptorRepository({});
+  await repository.refreshAliases(client, 'evidence-1', {
+    name: '同名证据',
+    originalFilename: '同名证据.pdf',
+  });
+  const insert = queries.find(query => query.statement.startsWith('INSERT INTO evidence_aliases'));
+  assert.match(insert.statement, /ON CONFLICT \(alias, evidence_id\) DO NOTHING/);
+  assert.doesNotMatch(insert.statement, /DO UPDATE/);
+});
+
 test('removes migrated legacy descriptor evidence inside the caller transaction', async () => {
   const queries = [];
   const client = {

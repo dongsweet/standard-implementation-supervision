@@ -507,7 +507,7 @@ class EvidenceRepository {
         await client.query(`
           INSERT INTO evidence_aliases (alias, evidence_id, alias_kind)
           VALUES ($1, $2, 'name')
-          ON CONFLICT (alias) DO UPDATE SET evidence_id = EXCLUDED.evidence_id`, [ alias, evidence.id ]);
+          ON CONFLICT (alias, evidence_id) DO NOTHING`, [ alias, evidence.id ]);
       }
       await this.recordAudit(client, actorId, 'upload', evidence.id, {
         blobId: blobResult.rows[0].id,
