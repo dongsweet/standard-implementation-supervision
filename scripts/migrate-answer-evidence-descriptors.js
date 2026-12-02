@@ -87,8 +87,14 @@ async function main() {
             AND e.status = 'active'
             AND (
               a.alias = d.normalized_value
-              OR a.alias LIKE '%' || d.normalized_value || '%'
-              OR d.normalized_value LIKE '%' || a.alias || '%'
+              OR (d.evidence_code IS NOT NULL AND a.alias LIKE d.evidence_code || '%')
+              OR (
+                length(d.normalized_title) >= 6
+                AND (
+                  a.alias LIKE '%' || d.normalized_title || '%'
+                  OR d.normalized_title LIKE '%' || a.alias || '%'
+                )
+              )
             )
         )`, [ projectId ]);
     report.descriptorsWithCandidates = candidateResult.rows[0].descriptor_count;
@@ -106,8 +112,14 @@ async function main() {
               AND e.status = 'active'
               AND (
                 a.alias = d.normalized_value
-                OR a.alias LIKE '%' || d.normalized_value || '%'
-                OR d.normalized_value LIKE '%' || a.alias || '%'
+                OR (d.evidence_code IS NOT NULL AND a.alias LIKE d.evidence_code || '%')
+                OR (
+                  length(d.normalized_title) >= 6
+                  AND (
+                    a.alias LIKE '%' || d.normalized_title || '%'
+                    OR d.normalized_title LIKE '%' || a.alias || '%'
+                  )
+                )
               )
           )
         RETURNING id`, [ projectId ]);

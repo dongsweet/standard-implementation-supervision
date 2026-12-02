@@ -104,7 +104,8 @@ class AnswerEvidenceDescriptorRepository {
              max(
                CASE
                  WHEN a.alias = $2 THEN 100
-                 WHEN a.alias LIKE '%' || $2 || '%' OR $2 LIKE '%' || a.alias || '%' THEN 60
+                 WHEN $3 IS NOT NULL AND a.alias LIKE $3 || '%' THEN 80
+                 WHEN a.alias LIKE '%' || $4 || '%' OR $4 LIKE '%' || a.alias || '%' THEN 60
                  ELSE 0
                END
              )::integer AS score
@@ -115,12 +116,21 @@ class AnswerEvidenceDescriptorRepository {
         AND a.alias IS NOT NULL
         AND (
           a.alias = $2
-          OR a.alias LIKE '%' || $2 || '%'
-          OR $2 LIKE '%' || a.alias || '%'
+          OR ($3 IS NOT NULL AND a.alias LIKE $3 || '%')
+          OR (
+            length($4) >= 6
+            AND (a.alias LIKE '%' || $4 || '%' OR $4 LIKE '%' || a.alias || '%')
+          )
         )
       GROUP BY e.id, v.id
       ORDER BY score DESC, e.topic, e.name
-      LIMIT $3`, [ projectId, descriptor.normalized_value, limit ]);
+      LIMIT $5`, [
+      projectId,
+      descriptor.normalized_value,
+      descriptor.evidence_code,
+      descriptor.normalized_title,
+      limit,
+    ]);
     return candidates.rows;
   }
 
