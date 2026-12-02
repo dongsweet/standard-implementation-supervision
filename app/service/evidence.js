@@ -205,10 +205,16 @@ class EvidenceService extends Service {
       }
     }
     if (category.contentPeriodicity !== 'none') {
-      const members = await this.repository.listDirectFolderMembers(projectId, categoryId);
+      const categories = await this.repository.listCategories(projectId);
+      const members = await this.repository.listSubtreeFolderMembers(projectId, categoryId);
       for (const member of members) {
+        const periodicity = member.member_kind === 'folder'
+          ? inheritedFolderPeriodicity(categories, member.parent_category_id)
+          : inheritedFolderPeriodicity(categories, member.category_id);
         try {
-          validatePeriodName(member.member_name, category.contentPeriodicity, member.member_kind === 'file' ? '文件' : '文件夹');
+          if (periodicity !== 'none') {
+            validatePeriodName(member.member_name, periodicity, member.member_kind === 'file' ? '文件' : '文件夹');
+          }
         } catch (error) {
           this.ctx.throw(409, `现有${member.member_kind === 'file' ? '文件' : '文件夹'}“${member.member_name}”不符合新周期，无法保存`);
         }

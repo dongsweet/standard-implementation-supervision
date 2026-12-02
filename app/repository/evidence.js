@@ -245,16 +245,23 @@ class EvidenceRepository {
     return result.rows[0] || null;
   }
 
-  async listDirectFolderMembers(projectId, categoryId) {
+  async listSubtreeFolderMembers(projectId, categoryId) {
     const result = await this.pool.query(`
-      SELECT child.name AS member_name, 'folder'::text AS member_kind
-      FROM evidence_categories child
-      WHERE child.project_id = $1 AND child.parent_id = $2
+      WITH RECURSIVE subtree AS (
+        SELECT id, parent_id, name FROM evidence_categories WHERE project_id = $1 AND id = $2
+        UNION ALL
+        SELECT child.id, child.parent_id, child.name
+        FROM evidence_categories child JOIN subtree parent ON child.parent_id = parent.id
+        WHERE child.project_id = $1
+      )
+      SELECT child.name AS member_name, 'folder'::text AS member_kind, child.parent_id AS parent_category_id, NULL::uuid AS category_id
+      FROM subtree child WHERE child.id <> $2
       UNION ALL
-      SELECT v.original_filename AS member_name, 'file'::text AS member_kind
+      SELECT v.original_filename AS member_name, 'file'::text AS member_kind, NULL::uuid AS parent_category_id, e.category_id
       FROM evidence_materials e
       JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
-      WHERE e.project_id = $1 AND e.category_id = $2 AND e.evidence_kind = 'file'
+      WHERE e.project_id = $1 AND e.evidence_kind = 'file'
+        AND e.category_id IN (SELECT id FROM subtree)
       ORDER BY member_name`, [ projectId, categoryId ]);
     return result.rows;
   }
