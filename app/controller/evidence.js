@@ -15,17 +15,48 @@ class EvidenceController extends Controller {
       await this.ctx.render('projects/overview-empty', { title: '证据材料', csrf: this.ctx.csrf });
       return;
     }
-    const result = await this.ctx.service.evidence.list(project.id, this.ctx.query);
+    const categories = await this.ctx.service.evidence.categories(project.id);
+    const categoryId = String(this.ctx.query.categoryId || '');
+    const selectedCategory = categories.find(category => category.id === categoryId) || null;
+    const requestedPeriod = String(this.ctx.query.period || '');
+    const periodMatch = requestedPeriod.match(/^(20\d{2})/);
+    const year = selectedCategory
+      ? String(this.ctx.query.year || periodMatch?.[1] || '')
+      : '';
+    const period = selectedCategory
+      && (requestedPeriod === 'baseline' || /^20\d{2}(?:-(?:0[1-9]|1[0-2]|Q[1-4]))?$/.test(requestedPeriod))
+      ? requestedPeriod
+      : '';
+    const search = String(this.ctx.query.search || '');
+    const status = String(this.ctx.query.status || '');
+    const listMode = String(this.ctx.query.view || '') === 'list'
+      || Boolean(search || status || period);
+    let browseMode = 'categories';
+    if (selectedCategory) browseMode = period || listMode ? 'records' : year ? 'periods' : 'years';
+    if (!selectedCategory && listMode) browseMode = 'records';
+    const result = listMode || browseMode === 'records'
+      ? await this.ctx.service.evidence.list(project.id, {
+        ...this.ctx.query,
+        categoryId: selectedCategory?.id || '',
+        year,
+        period,
+      })
+      : { rows: [], total: 0, page: 1, pageSize: 20, pageCount: 1 };
+    const folders = selectedCategory && browseMode !== 'records'
+      ? await this.ctx.service.evidence.folders(project.id, selectedCategory.id, year)
+      : [];
     await this.ctx.render('evidence/index', {
       title: `证据材料 · ${project.name}`,
       project,
       ...result,
-      filters: {
-        search: String(this.ctx.query.search || ''),
-        status: String(this.ctx.query.status || ''),
-        categoryId: String(this.ctx.query.categoryId || ''),
-      },
-      categories: await this.ctx.service.evidence.categories(project.id),
+      filters: { search, status, categoryId: selectedCategory?.id || '', year, period },
+      categories,
+      selectedCategory,
+      selectedYear: year,
+      selectedPeriod: period,
+      folders,
+      browseMode,
+      listMode,
       canContribute: this.ctx.service.evidence.canContribute(project.id),
       canReview: this.ctx.service.evidence.canReview(project.id),
       inboxMode: false,
@@ -39,8 +70,12 @@ class EvidenceController extends Controller {
       await this.ctx.render('projects/overview-empty', { title: '证据待审核', csrf: this.ctx.csrf });
       return;
     }
+    const categories = await this.ctx.service.evidence.categories(project.id);
+    const categoryId = String(this.ctx.query.categoryId || '');
+    const selectedCategory = categories.find(category => category.id === categoryId) || null;
     const result = await this.ctx.service.evidence.list(project.id, {
       ...this.ctx.query,
+      categoryId: selectedCategory?.id || '',
       status: 'pending_review',
     });
     await this.ctx.render('evidence/index', {
@@ -50,9 +85,17 @@ class EvidenceController extends Controller {
       filters: {
         search: String(this.ctx.query.search || ''),
         status: 'pending_review',
-        categoryId: String(this.ctx.query.categoryId || ''),
+        categoryId: selectedCategory?.id || '',
+        year: '',
+        period: '',
       },
-      categories: await this.ctx.service.evidence.categories(project.id),
+      categories,
+      selectedCategory,
+      selectedYear: '',
+      selectedPeriod: '',
+      folders: [],
+      browseMode: 'records',
+      listMode: true,
       canContribute: this.ctx.service.evidence.canContribute(project.id),
       canReview: this.ctx.service.evidence.canReview(project.id),
       inboxMode: true,

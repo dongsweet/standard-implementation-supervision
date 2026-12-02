@@ -13,39 +13,130 @@ const formatBytes = value => {
   if (!size) return '-';
   if (size < 1024) return size + ' B';
   if (size < 1024 * 1024) return (size / 1024).toFixed(1) + ' KB';
-  return (size / 1024 / 1024).toFixed(1) + ' MB';
+  if (size < 1024 * 1024 * 1024) return (size / 1024 / 1024).toFixed(1) + ' MB';
+  return (size / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+};
+const periodLabel = value => {
+  if (!value || value === 'baseline') return '无明确周期';
+  if (/^20\d{2}$/.test(value)) return value + ' 年';
+  if (/^20\d{2}-Q([1-4])$/.test(value)) return value.slice(0, 4) + ' 年第 ' + value.slice(-1) + ' 季度';
+  if (/^20\d{2}-\d{2}$/.test(value)) return value.slice(0, 4) + ' 年 ' + Number(value.slice(-2)) + ' 月';
+  return value;
 };
 const returnTo = inboxMode ? '/evidence/inbox' : '/evidence';
 const filterUrl = overrides => {
   const params = new URLSearchParams();
-  const values = { search: filters.search, categoryId: filters.categoryId, ...overrides };
+  const values = {
+    view: listMode ? 'list' : '',
+    search: filters.search,
+    status: filters.status,
+    categoryId: filters.categoryId,
+    year: filters.year,
+    period: filters.period,
+    ...overrides,
+  };
   Object.entries(values).forEach(([key, value]) => {
     if (value !== '' && value !== null && value !== undefined) params.set(key, value);
   });
   return (inboxMode ? '/evidence/inbox' : '/evidence') + (params.toString() ? '?' + params.toString() : '');
 };
+const returnUrl = inboxMode ? '/evidence/inbox' : filterUrl({});
+const categoryUrl = categoryId => '/evidence?categoryId=' + encodeURIComponent(categoryId);
+const yearUrl = year => '/evidence?categoryId=' + encodeURIComponent(filters.categoryId)
+  + '&year=' + encodeURIComponent(year);
+const folderUrl = folder => folder.folder_key === 'baseline'
+  ? '/evidence?categoryId=' + encodeURIComponent(filters.categoryId) + '&period=baseline'
+  : selectedYear
+    ? '/evidence?categoryId=' + encodeURIComponent(filters.categoryId)
+      + '&year=' + encodeURIComponent(selectedYear)
+      + '&period=' + encodeURIComponent(folder.folder_key)
+    : yearUrl(folder.folder_key);
+%>
+<style>
+  .evidence-folder-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(16rem,1fr)); gap:.75rem; }
+  .evidence-folder-card { color:inherit; text-decoration:none; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); transition:border-color .15s,box-shadow .15s; }
+  .evidence-folder-card:hover { border-color:var(--bs-primary); box-shadow:0 .25rem .75rem rgba(13,110,253,.1); color:inherit; }
+  .evidence-folder-icon { position:relative; width:2rem; height:1.45rem; flex:0 0 auto; border-radius:.2rem .3rem .3rem .3rem; background:#f4b942; box-shadow:inset 0 -2px rgba(0,0,0,.08); }
+  .evidence-folder-icon::before { content:""; position:absolute; left:0; top:-.32rem; width:1rem; height:.55rem; border-radius:.2rem .2rem 0 0; background:#f4b942; }
+  .evidence-folder-meta { font-size:.78rem; color:var(--bs-secondary-color); }
+  .evidence-breadcrumb .breadcrumb { margin-bottom:0; }
+  .evidence-period-badge { font-size:.72rem; }
+</style>
+<%
+  const categoryTotal = categories.reduce((sum, category) => sum + Number(category.total || 0), 0);
+  const folderTotal = folders.reduce((sum, folder) => sum + Number(folder.total || 0), 0);
+  const displayTotal = inboxMode || browseMode === 'records' ? total : browseMode === 'categories' ? categoryTotal : folderTotal;
 %>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <div>
-    <span class="text-secondary"><%= inboxMode ? '集中处理新上传、范围和有效期异常的证据材料。' : '统一保存文件证据，应答和检查记录只建立引用。' %></span>
-    <span class="badge text-bg-secondary ms-1"><%= total %> 项</span>
+    <span class="text-secondary"><%= inboxMode ? '集中处理新上传、范围和有效期异常的证据材料。' : '按项目证据目录浏览；检查对象作为证据关联标签，不另建对象文件夹。' %></span>
+    <span class="badge text-bg-secondary ms-1"><%= displayTotal %> 项</span>
   </div>
-  <div class="ms-auto d-flex gap-2">
+  <div class="ms-auto d-flex flex-wrap gap-2">
+    <% if (!inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库目录</a><a class="btn btn-sm btn-outline-secondary" href="/evidence?view=list">列表查看</a><% } %>
     <% if (!inboxMode && canReview) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceCategoryModal">分类管理</button><a class="btn btn-sm btn-outline-secondary" href="/evidence/inbox">待审核</a><% } %>
     <% if (inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
     <% if (canContribute) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceUploadModal">上传证据</button><% } %>
   </div>
 </div>
 
+<% if (!inboxMode) { %>
+<nav class="evidence-breadcrumb mb-3" aria-label="证据目录">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="/evidence">证据库</a></li>
+    <% if (selectedCategory) { %><li class="breadcrumb-item"><a href="<%= categoryUrl(selectedCategory.id) %>"><%= selectedCategory.code %> · <%= selectedCategory.name %></a></li><% } %>
+    <% if (selectedCategory && selectedYear) { %><li class="breadcrumb-item"><a href="<%= yearUrl(selectedYear) %>"><%= selectedYear %> 年</a></li><% } %>
+    <% if (selectedCategory && selectedPeriod) { %><li class="breadcrumb-item active" aria-current="page"><%= periodLabel(selectedPeriod) %></li><% } %>
+  </ol>
+</nav>
+<% } %>
+
 <div class="card mb-3"><div class="card-body"><form method="get" action="<%= returnTo %>" class="row g-2 align-items-end">
   <div class="col-lg-5"><label class="form-label small mb-1">查找</label><input class="form-control form-control-sm" name="search" value="<%= filters.search %>" placeholder="名称、编号、分类、主题或原始文件名"></div>
   <div class="col-lg-3"><label class="form-label small mb-1">分类</label><select class="form-select form-select-sm" name="categoryId"><option value="">全部分类</option><% categories.filter(category => category.is_active || filters.categoryId === category.id).forEach(category => { %><option value="<%= category.id %>" <%= filters.categoryId === category.id ? 'selected' : '' %>><%= category.code %> · <%= category.name %>（<%= category.total %>）<%= category.is_active ? '' : '（已停用）' %></option><% }) %></select></div>
   <% if (!inboxMode) { %><div class="col-lg-2"><label class="form-label small mb-1">状态</label><select class="form-select form-select-sm" name="status"><option value="">全部状态</option><% Object.entries(statusLabels).forEach(([value, label]) => { %><option value="<%= value %>" <%= filters.status === value ? 'selected' : '' %>><%= label %></option><% }) %></select></div><% } %>
+  <% if (!inboxMode && selectedCategory) { %><input type="hidden" name="year" value="<%= filters.year %>"><input type="hidden" name="period" value="<%= filters.period %>"><input type="hidden" name="view" value="<%= listMode ? 'list' : '' %>"><% } %>
   <div class="col-lg-2 d-flex gap-2"><button class="btn btn-sm btn-primary" type="submit">筛选</button><a class="btn btn-sm btn-outline-secondary" href="<%= returnTo %>">重置</a></div>
 </form></div></div>
 
+<% if (browseMode === 'categories') { %>
+  <div class="evidence-folder-grid mb-3">
+    <% categories.forEach(category => { %>
+      <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>">
+        <div class="p-3 d-flex align-items-start gap-3">
+          <span class="evidence-folder-icon" aria-hidden="true"></span>
+          <div class="min-w-0 flex-grow-1">
+            <div class="fw-semibold text-truncate"><%= category.code %> · <%= category.name %></div>
+            <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
+            <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %></div>
+          </div>
+          <span class="text-secondary" aria-hidden="true">›</span>
+        </div>
+      </a>
+    <% }) %>
+  </div>
+<% } else if (browseMode === 'years' || browseMode === 'periods') { %>
+  <div class="evidence-folder-grid mb-3">
+    <% folders.forEach(folder => { %>
+      <a class="evidence-folder-card" href="<%= folderUrl(folder) %>">
+        <div class="p-3 d-flex align-items-start gap-3">
+          <span class="evidence-folder-icon" aria-hidden="true"></span>
+          <div class="min-w-0 flex-grow-1">
+            <div class="fw-semibold"><%= periodLabel(folder.folder_key) %></div>
+            <div class="evidence-folder-meta mt-1"><%= folder.total %> 项<% if (folder.pending_count) { %> · 待审核 <%= folder.pending_count %><% } %></div>
+            <div class="evidence-folder-meta"><%= formatBytes(folder.size_bytes) %></div>
+          </div>
+          <span class="text-secondary" aria-hidden="true">›</span>
+        </div>
+      </a>
+    <% }) %>
+    <% if (!folders.length) { %><div class="text-secondary p-4">当前目录下没有证据。</div><% } %>
+  </div>
+<% } %>
+
+<% if (browseMode === 'records') { %>
 <div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0 evidence-table">
-  <thead><tr><th>证据名称</th><th>分类与主题</th><th>状态</th><th>文件</th><th>引用</th><th>更新</th><th>操作</th></tr></thead>
+  <thead><tr><th>证据名称</th><th>分类与周期</th><th>状态</th><th>文件</th><th>引用</th><th>更新</th><th>操作</th></tr></thead>
   <tbody>
   <% rows.forEach(row => {
     const isFile = row.evidence_kind === 'file' && row.current_version_id;
@@ -58,7 +149,7 @@ const filterUrl = overrides => {
         <% if (row.description) { %><div class="small text-secondary mt-1 evidence-description"><%= row.description %></div><% } %>
         <div class="small mt-1"><span class="badge text-bg-light"><%= row.evidence_kind === 'file' ? '文件证据' : '历史名称' %></span><% if (row.cloud_center_name) { %><span class="badge text-bg-light ms-1"><%= row.cloud_center_name %></span><% } %></div>
       </td>
-      <td><% if (row.category_name) { %><span class="badge text-bg-light border"><%= row.category_code %> · <%= row.category_name %></span><% } else { %><span class="text-secondary"><%= row.category || '未分类' %></span><% } %><% if (row.topic) { %><div class="small text-secondary mt-1"><%= row.topic %></div><% } %></td>
+      <td><% if (row.category_name) { %><span class="badge text-bg-light border"><%= row.category_code %> · <%= row.category_name %></span><% } else { %><span class="text-secondary"><%= row.category || '未分类' %></span><% } %><div class="small text-secondary mt-1"><%= periodLabel(row.evidence_period) %></div><% if (row.topic) { %><div class="small text-secondary"><%= row.topic %></div><% } %></td>
       <td><span class="badge <%= statusClasses[row.status] || 'text-bg-secondary' %>"><%= statusLabels[row.status] || row.status %></span><% if (row.effective_to) { %><div class="small text-secondary mt-1">有效至 <%= row.effective_to %></div><% } %><% if (row.status === 'active' && row.approved_by_name) { %><div class="small text-secondary"><%= row.approved_by_name %> 审核</div><% } %></td>
       <td><% if (isFile) { %><div class="small evidence-filename"><%= row.original_filename %></div><div class="small text-secondary"><%= formatBytes(row.size_bytes) %> · v<%= row.version_no %></div><% } else { %><span class="text-secondary small">历史导入的名称记录，尚无附件</span><% } %></td>
       <td><span class="small">应答 <%= row.answer_ref_count %> · 检查 <%= row.result_ref_count %></span><% if (row.version_count > 1) { %><div class="small text-secondary"><%= row.version_count %> 个版本</div><% } %></td>
@@ -68,18 +159,19 @@ const filterUrl = overrides => {
           <% if (canDownload) { %><a class="btn btn-sm btn-outline-primary" href="/evidence/<%= row.id %>/download">下载</a><% } %>
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceMetadata<%= row.id.replace(/-/g, '') %>">维护信息</button><% } %>
           <% if (canReview && row.status === 'pending_review') { %>
-            <form method="post" action="/evidence/<%= row.id %>/review"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnTo %>"><input type="hidden" name="status" value="active"><button class="btn btn-sm btn-success" type="submit">通过</button></form>
-            <form method="post" action="/evidence/<%= row.id %>/review" data-confirm="确认驳回这项证据？"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnTo %>"><input type="hidden" name="status" value="rejected"><button class="btn btn-sm btn-outline-danger" type="submit">驳回</button></form>
+            <form method="post" action="/evidence/<%= row.id %>/review"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>"><input type="hidden" name="status" value="active"><button class="btn btn-sm btn-success" type="submit">通过</button></form>
+            <form method="post" action="/evidence/<%= row.id %>/review" data-confirm="确认驳回这项证据？"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>"><input type="hidden" name="status" value="rejected"><button class="btn btn-sm btn-outline-danger" type="submit">驳回</button></form>
           <% } %>
         </div>
       </td>
     </tr>
   <% }) %>
-  <% if (!rows.length) { %><tr><td colspan="7" class="text-center text-secondary py-5"><%= inboxMode ? '当前没有待审核证据。' : '当前项目暂无证据材料。' %></td></tr><% } %>
+  <% if (!rows.length) { %><tr><td colspan="7" class="text-center text-secondary py-5"><%= inboxMode ? '当前没有待审核证据。' : '当前目录下没有证据材料。' %></td></tr><% } %>
   </tbody>
 </table></div>
 <% if (pageCount > 1) { %><div class="card-footer d-flex align-items-center"><span class="small text-secondary">第 <%= page %> / <%= pageCount %> 页</span><nav class="ms-auto"><ul class="pagination pagination-sm mb-0"><li class="page-item <%= page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page - 1 }) %>">上一页</a></li><li class="page-item <%= page >= pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page + 1 }) %>">下一页</a></li></ul></nav></div><% } %>
 </div>
+<% } %>
 
 <% if (canContribute) { %>
 <div class="modal fade" id="evidenceUploadModal" tabindex="-1" aria-labelledby="evidenceUploadTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
@@ -92,6 +184,7 @@ const filterUrl = overrides => {
       <div class="col-md-4"><label class="form-label" for="evidenceCode">证据编号</label><input class="form-control" id="evidenceCode" name="code" maxlength="100"></div>
       <div class="col-md-6"><label class="form-label" for="evidenceCategory">分类</label><select class="form-select" id="evidenceCategory" name="categoryId" required><option value="">请选择分类</option><% categories.filter(category => category.is_active).forEach(category => { %><option value="<%= category.id %>"><%= category.code %> · <%= category.name %></option><% }) %></select></div>
       <div class="col-md-6"><label class="form-label" for="evidenceTopic">业务主题</label><input class="form-control" id="evidenceTopic" name="topic" maxlength="500"></div>
+      <div class="col-md-6"><label class="form-label" for="evidencePeriod">证据周期</label><input class="form-control" id="evidencePeriod" name="period" maxlength="20" placeholder="baseline、2026、2026-06 或 2026-Q2" value="<%= filters.period || (filters.year ? filters.year : 'baseline') %>"><div class="form-text">baseline 表示无明确周期；周期的年、月、季度会根据此字段形成目录。</div></div>
       <div class="col-12"><label class="form-label" for="evidenceDescription">说明</label><textarea class="form-control" id="evidenceDescription" name="description" rows="3" maxlength="2000"></textarea></div>
       <div class="col-md-6"><label class="form-label" for="evidenceEffectiveFrom">生效日期</label><input class="form-control" id="evidenceEffectiveFrom" name="effectiveFrom" type="date"></div>
       <div class="col-md-6"><label class="form-label" for="evidenceEffectiveTo">失效日期</label><input class="form-control" id="evidenceEffectiveTo" name="effectiveTo" type="date"></div>
@@ -127,11 +220,12 @@ const filterUrl = overrides => {
 
 <% if (canReview) { rows.filter(row => row.evidence_kind === 'file').forEach(row => { %>
 <div class="modal fade" id="evidenceMetadata<%= row.id.replace(/-/g, '') %>" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
-  <form method="post" action="/evidence/<%= row.id %>/metadata"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnTo %>">
+  <form method="post" action="/evidence/<%= row.id %>/metadata"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>">
     <div class="modal-header"><h2 class="modal-title fs-5">维护证据信息</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
     <div class="modal-body"><div class="row g-3">
       <div class="col-md-6"><label class="form-label">分类</label><select class="form-select" name="categoryId" required><option value="">请选择分类</option><% categories.filter(category => category.is_active || category.id === row.category_id).forEach(category => { %><option value="<%= category.id %>" <%= row.category_id === category.id ? 'selected' : '' %>><%= category.code %> · <%= category.name %><%= category.is_active ? '' : '（已停用）' %></option><% }) %></select></div>
       <div class="col-md-6"><label class="form-label">业务主题</label><input class="form-control" name="topic" maxlength="500" value="<%= row.topic || '' %>"></div>
+      <div class="col-md-6"><label class="form-label">证据周期</label><input class="form-control" name="period" maxlength="20" value="<%= row.evidence_period || 'baseline' %>" placeholder="baseline、2026、2026-06 或 2026-Q2"></div>
       <div class="col-12"><label class="form-label">说明</label><textarea class="form-control" name="description" rows="3" maxlength="2000"><%= row.description || '' %></textarea></div>
       <div class="col-md-4"><label class="form-label">敏感级别</label><select class="form-select" name="confidentiality"><% Object.entries(confidentialityLabels).forEach(([value, label]) => { %><option value="<%= value %>" <%= row.confidentiality === value ? 'selected' : '' %>><%= label %></option><% }) %></select></div>
       <div class="col-md-4"><label class="form-label">生效日期</label><input class="form-control" name="effectiveFrom" type="date" value="<%= row.effective_from || '' %>"></div>

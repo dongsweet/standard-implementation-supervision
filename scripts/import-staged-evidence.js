@@ -119,9 +119,10 @@ async function main() {
           const evidence = await client.query(`
             INSERT INTO evidence_materials
               (project_id, code, name, evidence_kind, category_id, category, topic,
-               description, confidentiality, status, content_hash, storage_key, created_by, updated_at)
-            VALUES ($1, $2, $3, 'file', $4, $5, $6, $7, 'internal',
-                    'pending_review', $8, $9, $10, now())
+               evidence_period, description, confidentiality, status, content_hash,
+               storage_key, created_by, updated_at)
+            VALUES ($1, $2, $3, 'file', $4, $5, $6, $7, $8, 'internal',
+                    'pending_review', $9, $10, $11, now())
             RETURNING id`, [
             projectId,
             code,
@@ -129,6 +130,7 @@ async function main() {
             categoryByName.get(row.category),
             row.category,
             row.center || null,
+            row.period || 'baseline',
             `来源：${row.source}`.slice(0, 2000),
             row.sha256,
             storageKey,
@@ -152,6 +154,7 @@ async function main() {
             JSON.stringify({
               stageId: row.stageId,
               category: row.category,
+              period: row.period || 'baseline',
               sourceFiles: row.sourceFiles,
               handling: row.handling,
               sha256: row.sha256,

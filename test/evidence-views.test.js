@@ -7,6 +7,21 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '../app/view');
 
+test('browses project evidence in category, year, and period folders', () => {
+  const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
+  const controller = fs.readFileSync(path.join(__dirname, '../app/controller/evidence.js'), 'utf8');
+  assert.match(view, /browseMode === 'categories'/);
+  assert.match(view, /name="year" value="<%= filters\.year %>"/);
+  assert.match(view, /name="period" value="<%= filters\.period %>"/);
+  assert.match(view, /browseMode === 'years' \|\| browseMode === 'periods'/);
+  assert.match(view, /evidence-folder-card/);
+  assert.match(view, /evidence-breadcrumb/);
+  assert.match(view, /无明确周期/);
+  assert.match(view, /按项目证据目录浏览/);
+  assert.match(controller, /browseMode = 'categories'/);
+  assert.match(controller, /browseMode = period \|\| listMode \? 'records' : year \? 'periods' : 'years'/);
+});
+
 test('exposes the evidence library without the construction placeholder', () => {
   const layout = fs.readFileSync(path.join(root, 'layout.ejs'), 'utf8');
   const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');

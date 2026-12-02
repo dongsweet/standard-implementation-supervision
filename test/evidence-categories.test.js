@@ -47,6 +47,48 @@ test('lists every project category including categories with zero evidence', asy
   assert.equal(rows[0].total, 0);
 });
 
+test('lists evidence folder totals by category and time period', async () => {
+  const calls = [];
+  const repository = new EvidenceRepository({
+    async query(sql, values = []) {
+      const statement = String(sql).replace(/\s+/g, ' ').trim();
+      calls.push({ statement, values });
+      return {
+        rows: [
+          { folder_key: '2026', folder_label: '2026', total: 10, pending_count: 10, active_count: 0 },
+          { folder_key: 'baseline', folder_label: 'baseline', total: 2, pending_count: 2, active_count: 0 },
+        ],
+      };
+    },
+  });
+  const folders = await repository.listFolders({
+    projectId: 'project-1', categoryId: 'category-1',
+  });
+  assert.equal(folders.length, 2);
+  assert.match(calls[0].statement, /e\.project_id = \$1/);
+  assert.match(calls[0].statement, /e\.category_id = \$2/);
+  assert.match(calls[0].statement, /folder_key = 'baseline' THEN 1 ELSE 0/);
+  assert.deepEqual(calls[0].values, [ 'project-1', 'category-1' ]);
+});
+
+test('filters evidence by category, year, and exact evidence period', async () => {
+  const calls = [];
+  const repository = new EvidenceRepository({
+    async query(sql, values = []) {
+      const statement = String(sql).replace(/\s+/g, ' ').trim();
+      calls.push({ statement, values });
+      if (statement.startsWith('SELECT count(*)')) return { rows: [ { total: 0 } ] };
+      return { rows: [] };
+    },
+  });
+  await repository.list({
+    projectId: 'project-1', categoryId: 'category-1', year: '2026', period: '2026-06',
+  });
+  assert.match(calls[0].statement, /e\.evidence_period LIKE \$3/);
+  assert.match(calls[0].statement, /e\.evidence_period = \$4/);
+  assert.deepEqual(calls[0].values, [ 'project-1', 'category-1', '2026', '2026-06' ]);
+});
+
 test('filters evidence by project category id instead of free-text category', async () => {
   const calls = [];
   const repository = new EvidenceRepository({

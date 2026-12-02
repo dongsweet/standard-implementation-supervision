@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const Service = require('egg').Service;
 const EvidenceRepository = require('../repository/evidence');
 const { validateEvidenceFile } = require('../lib/evidenceFile');
+const { normalizeEvidencePeriod } = require('../lib/evidencePeriods');
 const {
   canReadProject,
   canWriteProject,
@@ -55,6 +56,8 @@ class EvidenceService extends Service {
       search: String(query.search || '').trim().slice(0, 200),
       status: String(query.status || '').trim(),
       categoryId: String(query.categoryId || '').trim(),
+      year: String(query.year || '').trim(),
+      period: String(query.period || '').trim(),
       page: Number.parseInt(query.page, 10) || 1,
       pageSize: Math.min(Math.max(Number.parseInt(query.pageSize, 10) || 20, 1), 100),
     });
@@ -64,6 +67,14 @@ class EvidenceService extends Service {
     this.requireRead(projectId);
     return this.repository.listCategories(projectId);
   }
+
+  async folders(projectId, categoryId, year = '') {
+    this.requireRead(projectId);
+    if (!categoryId) return [];
+    return this.repository.listFolders({ projectId, categoryId, year });
+  }
+
+
 
   normalizeCategory(payload = {}) {
     const name = String(payload.name || '').trim().slice(0, 200);
@@ -190,6 +201,12 @@ class EvidenceService extends Service {
     const name = value(payload.name) || fallbackName;
     const categoryId = value(payload.categoryId) || null;
     const topic = value(payload.topic) || null;
+    let evidencePeriod;
+    try {
+      evidencePeriod = normalizeEvidencePeriod(payload.period);
+    } catch (error) {
+      this.ctx.throw(400, error.message);
+    }
     const description = value(payload.description) || null;
     const code = value(payload.code) || null;
     const confidentiality = value(payload.confidentiality) || 'internal';
@@ -209,6 +226,7 @@ class EvidenceService extends Service {
       code,
       categoryId,
       topic,
+      evidencePeriod,
       description,
       confidentiality,
       effectiveFrom,
