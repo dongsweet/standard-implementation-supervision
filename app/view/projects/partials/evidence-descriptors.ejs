@@ -5,16 +5,41 @@
       <div class="evidence-descriptor-item">
         <div class="d-flex flex-wrap align-items-center gap-1">
           <span class="evidence-descriptor-value"><%= descriptor.value %></span>
-          <% if (linked) { %><span class="badge text-bg-success">已关联</span><% } else if (suggestions.length) { %><span class="badge text-bg-warning">有候选</span><% } else { %><span class="badge text-bg-secondary">未关联</span><% } %>
+          <% if (linked) { %><span class="badge text-bg-success">已关联</span><% } else if (suggestions.length || descriptor.state === 'suggested') { %><span class="badge text-bg-warning">待确认</span><% } else { %><span class="badge text-bg-secondary">未关联</span><% } %>
         </div>
         <% if (linked) { %>
           <div class="small mt-1"><a href="/evidence/<%= descriptor.evidence_id %>/download"><%= descriptor.evidence_name %></a><span class="text-secondary"> · <%= descriptor.topic || '未标注范围' %></span><% if (descriptor.evidence_status === 'pending_review') { %><span class="badge text-bg-warning ms-1">证据待审核</span><% } %></div>
           <% if (item.answer_editable) { %><form method="post" action="/evidence-descriptors/<%= descriptor.id %>/unlink" data-confirm="确认解除这条证据描述的关联？"><input type="hidden" name="_csrf" value="<%= evidenceLinkCsrf || csrf %>"><input type="hidden" name="returnTo" value="<%= evidenceLinkReturnTo %>"><button class="btn btn-link btn-sm text-danger p-0 mt-1" type="submit">解除关联</button></form><% } %>
         <% } else { %>
-          <% if (suggestions.length) { %><div class="small text-secondary mt-1">匹配候选：</div><% suggestions.forEach(candidate => { %><form class="d-flex align-items-center gap-2 mt-1" method="post" action="/evidence-descriptors/<%= descriptor.id %>/link"><input type="hidden" name="_csrf" value="<%= evidenceLinkCsrf || csrf %>"><input type="hidden" name="returnTo" value="<%= evidenceLinkReturnTo %>"><input type="hidden" name="evidenceId" value="<%= candidate.id %>"><span class="small flex-grow-1"><%= candidate.name %><span class="text-secondary"> · <%= candidate.topic || '未标注范围' %></span></span><button class="btn btn-sm btn-outline-primary" type="submit">关联</button></form><% }) %><% } %>
+          <% if (suggestions.length) { %><div class="small text-secondary mt-1">匹配候选：</div><% suggestions.forEach(candidate => { %><form class="d-flex align-items-center gap-2 mt-1" method="post" action="/evidence-descriptors/<%= descriptor.id %>/link"><input type="hidden" name="_csrf" value="<%= evidenceLinkCsrf || csrf %>"><input type="hidden" name="returnTo" value="<%= evidenceLinkReturnTo %>"><input type="hidden" name="evidenceId" value="<%= candidate.id %>"><span class="small flex-grow-1"><%= candidate.name %><span class="text-secondary"> · <%= candidate.topic || '未标注范围' %></span></span><button class="btn btn-sm btn-outline-primary" type="submit">关联</button></form><% }) %><% } else if (descriptor.state === 'suggested') { %><button type="button" class="btn btn-link btn-sm p-0 mt-1 evidence-show-suggestions" data-descriptor-id="<%= descriptor.id %>">查看候选</button><div class="evidence-suggestion-results small mt-1" data-descriptor-results></div><% } %>
           <% if (item.answer_editable) { %><button class="btn btn-link btn-sm p-0 mt-1" type="button" data-bs-toggle="modal" data-bs-target="#descriptorLinkModal" data-descriptor-id="<%= descriptor.id %>" data-descriptor-value="<%= descriptor.value %>">手动选择文件</button><% } %>
         <% } %>
       </div>
     <% }) %>
   </div>
 <% } else { %><span class="text-secondary">-</span><% } %>
+<script>
+(() => {
+  if (window.__evidenceSuggestionBinding) return;
+  window.__evidenceSuggestionBinding = true;
+  document.addEventListener('click', async event => {
+    const button = event.target.closest('.evidence-show-suggestions');
+    if (!button) return;
+      const container = button.parentElement.querySelector('[data-descriptor-results]');
+      button.disabled = true;
+      button.textContent = '查询中…';
+      try {
+        const response = await fetch('/api/evidence-descriptors/' + encodeURIComponent(button.dataset.descriptorId) + '/suggestions', { headers: { accept: 'application/json' } });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.message || '候选查询失败');
+        const rows = Array.isArray(body.data?.suggestions) ? body.data.suggestions : [];
+        container.textContent = rows.length ? rows.map(row => `${row.name}${row.topic ? ` · ${row.topic}` : ''}`).join('；') : '没有高置信候选，请手动选择文件。';
+        button.remove();
+      } catch (error) {
+        button.disabled = false;
+        button.textContent = '查看候选';
+        container.textContent = error.message || '候选查询失败';
+      }
+  });
+})();
+</script>

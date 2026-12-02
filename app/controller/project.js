@@ -63,10 +63,9 @@ class ProjectController extends Controller {
       return;
     }
     requireProject(this.ctx, currentProject.id);
-    const [ detail, editableChapterIds, evidenceOptions ] = await Promise.all([
+    const [ detail, editableChapterIds ] = await Promise.all([
       this.ctx.service.project.getProjectStandardAnswers(currentProject.id, this.ctx.params.standardVersionId, this.ctx.query),
       this.ctx.service.project.listUserResponsibleChapterIds(currentProject.id, this.ctx.session.userId),
-      this.ctx.service.evidence.options(currentProject.id),
     ]);
     const canEditAllAnswers = canWriteProject(this.ctx.state.roles || [], currentProject.id);
     const editableChapterIdsSet = new Set(editableChapterIds.map(String));
@@ -94,7 +93,7 @@ class ProjectController extends Controller {
       canImport: canEditAllAnswers,
       canEditAllAnswers,
       editableChapterIds,
-      evidenceOptions,
+      evidenceOptions: [],
       evidenceLinkReturnTo: this.ctx.url,
       evidenceLinkCsrf: this.ctx.csrf,
       answerEditorProjectId: currentProject.id,

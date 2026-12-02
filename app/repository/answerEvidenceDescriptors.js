@@ -153,38 +153,7 @@ class AnswerEvidenceDescriptorRepository {
              l.evidence_id, l.evidence_version_id,
              e.name AS evidence_name, e.evidence_kind, e.topic, e.status AS evidence_status,
              v.original_filename,
-             (
-               SELECT jsonb_agg(jsonb_build_object(
-                 'id', candidate.id,
-                 'name', candidate.name,
-                 'topic', candidate.topic,
-                 'status', candidate.status,
-                 'original_filename', candidate.original_filename
-               ) ORDER BY candidate.name)
-               FROM (
-                 SELECT DISTINCT e2.id, e2.name, e2.topic, e2.status, v2.original_filename
-                 FROM evidence_aliases a2
-                 JOIN evidence_materials e2 ON e2.id = a2.evidence_id
-                 JOIN evidence_versions v2 ON v2.evidence_id = e2.id AND v2.is_current = true
-                 WHERE e2.project_id = $1
-                   AND e2.evidence_kind = 'file'
-                   AND e2.status IN ('pending_review', 'active')
-                   AND (
-                     a2.alias = d.normalized_value
-                     OR (d.evidence_code IS NOT NULL AND length(d.evidence_code) >= 4 AND a2.alias LIKE d.evidence_code || '%')
-                     OR (
-                       length(d.normalized_title) >= 8
-                       AND length(a2.alias) >= 6
-                       AND (
-                         a2.alias LIKE '%' || d.normalized_title || '%'
-                         OR d.normalized_title LIKE '%' || a2.alias || '%'
-                       )
-                     )
-                   )
-                 ORDER BY e2.topic, e2.name
-                 LIMIT 8
-               ) candidate
-             ) AS suggestions
+             NULL::jsonb AS suggestions
       FROM answer_evidence_descriptors d
       LEFT JOIN descriptor_evidence_links l ON l.descriptor_id = d.id
       LEFT JOIN evidence_materials e ON e.id = l.evidence_id

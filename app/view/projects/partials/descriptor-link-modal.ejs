@@ -16,11 +16,11 @@
               <option value="<%= evidence.id %>"><%= evidence.name %> · <%= evidence.topic || '未标注范围' %> · <%= evidence.original_filename %></option>
             <% }) %>
           </select>
-          <div class="form-text" id="descriptorEvidenceStatus">可搜索当前项目的文件证据。</div>
+          <div class="form-text" id="descriptorEvidenceStatus">请输入关键词后搜索当前项目的文件证据。</div>
         </div>
         <div class="modal-footer">
           <a class="btn btn-outline-secondary" href="/evidence">打开证据库</a>
-          <button class="btn btn-primary" type="submit" <%= (typeof evidenceOptions === 'undefined' ? [] : evidenceOptions).length ? '' : 'disabled' %>>确认关联</button>
+          <button class="btn btn-primary" id="descriptorEvidenceSubmit" type="submit" disabled>确认关联</button>
         </div>
       </form>
     </div>
@@ -38,6 +38,7 @@
       document.getElementById('descriptorEvidenceSearch').value = '';
       const select = document.getElementById('descriptorEvidenceSelect');
       select.value = '';
+      document.getElementById('descriptorEvidenceSubmit').disabled = true;
     });
     let searchTimer = null;
     document.getElementById('descriptorEvidenceSearch')?.addEventListener('input', event => {
@@ -62,6 +63,7 @@
             ));
           });
           status.textContent = rows.length ? `找到 ${rows.length} 项，可继续缩小关键词。` : '没有匹配项，请调整关键词。';
+          document.getElementById('descriptorEvidenceSubmit').disabled = !rows.length;
         } catch (error) {
           status.textContent = error.message || '搜索失败';
         }

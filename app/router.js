@@ -26,6 +26,8 @@ router.post('/evidence/categories/:categoryId', controller.evidence.updateCatego
   router.post('/api/answers/:answerId/evidence/link', controller.evidence.linkAnswer);
   router.post('/api/answers/:answerId/evidence/:evidenceId/unlink', controller.evidence.unlinkAnswer);
   router.get('/api/evidence-descriptors/:descriptorId/suggestions', controller.answerEvidenceDescriptors.suggestions);
+  router.post('/api/chapter-answers/:standardVersionId/evidence-match', controller.evidenceMatch.createChapter);
+  router.get('/api/evidence-match-jobs/:jobId', controller.evidenceMatch.status);
   router.post('/evidence-descriptors/:descriptorId/link', controller.answerEvidenceDescriptors.link);
   router.post('/evidence-descriptors/:descriptorId/unlink', controller.answerEvidenceDescriptors.unlink);
   router.get('/dedupe', controller.dedupe.index);
