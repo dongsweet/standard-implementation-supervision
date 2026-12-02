@@ -231,7 +231,7 @@ class ProjectWorkbookImportRepository {
     return result.rows;
   }
 
-  async listProjectStandardItems(projectId, branchId = null, standardVersionId = null) {
+  async listProjectStandardItems(projectId, branchId = null, standardVersionId = null, includeAnswers = true) {
     const result = await this.pool.query(`
       SELECT psi.standard_item_id, psi.item_code_snapshot, psi.standard_number_snapshot,
              psi.explanation_snapshot, psi.content_snapshot,
@@ -245,7 +245,8 @@ class ProjectWorkbookImportRepository {
              psa.answer_notes AS current_answer_notes
       FROM project_standard_items psi
       LEFT JOIN project_standard_answers psa
-        ON psa.project_id = psi.project_id
+        ON $4::boolean
+        AND psa.project_id = psi.project_id
         AND psa.standard_item_id = psi.standard_item_id
         AND (
           ($2::uuid IS NULL AND psa.cloud_center_id IS NULL)
@@ -259,7 +260,7 @@ class ProjectWorkbookImportRepository {
             WHERE target_item.id = psi.standard_item_id
               AND target_item.standard_version_id = $3::uuid
           )
-        )`, [ projectId, branchId, standardVersionId ]);
+        )`, [ projectId, branchId, standardVersionId, includeAnswers ]);
     return result.rows;
   }
 
@@ -324,6 +325,7 @@ class ProjectWorkbookImportRepository {
         projectId,
         targetBranchId,
         branchImport ? job.payload.standardVersionId : null,
+        !branchSheetImport,
       ),
       branchSheetImport
         ? this.listProjectBranchAnswerStates(projectId, job.payload.standardVersionId)
@@ -388,7 +390,19 @@ class ProjectWorkbookImportRepository {
       const state = branchSheetImport
         ? branchStateByKey.get([ unique[0].standard_item_id, row.branchId ].join('|'))
         : null;
-      const currentItem = state ? { ...unique[0], ...state } : unique[0];
+      const emptyBranchState = branchSheetImport ? {
+        current_clause_assignment: null,
+        current_assignment_details: [],
+        current_compliance_description: null,
+        current_actual_evidence: null,
+        current_applicability: null,
+        current_status: null,
+        current_is_key: null,
+        current_answer_notes: null,
+      } : {};
+      const currentItem = state
+        ? { ...unique[0], ...state }
+        : { ...unique[0], ...emptyBranchState };
       const match = normalizeAnswerRow(
         { ...row, standardItemId: unique[0].standard_item_id, itemCodeSnapshot: unique[0].item_code_snapshot },
         currentSource || currentItem

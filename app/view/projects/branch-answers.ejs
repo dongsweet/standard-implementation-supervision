@@ -50,7 +50,7 @@ const canEditItemAnswer = item => item.answer_editable === true;
     <div>
       <div class="small text-secondary mb-1"><%= selectedVersion.standard_code %> · <%= selectedVersion.standard_name %> · <%= selectedVersion.version %>　/　<%= branch.name %>（<%= branch.code %>）</div>
       <h2 class="h4 mb-1">分支应答</h2>
-      <div class="text-secondary">当前项目：<strong><%= currentProject.name %></strong>　维护本分支安全措施运行情况、实际证据和符合性标记。</div>
+      <div class="text-secondary">当前项目：<strong><%= currentProject.name %></strong>　仅维护本分支机构实际落实情况、运行证据和符合性；公司制度与统一规范在章节应答中维护。</div>
     </div>
     <div class="ms-auto d-flex flex-wrap gap-2">
       <a class="btn btn-sm btn-outline-secondary" href="<%= detailPath %>/import-template">下载分支导入模板</a>

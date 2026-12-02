@@ -121,6 +121,8 @@ test('branch workbook templates expose only branch-supported columns', () => {
   const path = require('node:path');
   const template = fs.readFileSync(path.join(__dirname, '../app/lib/projectAnswerTemplate.js'), 'utf8');
   const controller = fs.readFileSync(path.join(__dirname, '../app/controller/projectBranchAnswer.js'), 'utf8');
+  const review = fs.readFileSync(path.join(__dirname, '../app/view/projects/data-import-review.ejs'), 'utf8');
+  const detailView = fs.readFileSync(path.join(__dirname, '../app/view/projects/branch-answers.ejs'), 'utf8');
   const branchHeaders = template.match(/const BRANCH_SUMMARY_HEADERS = \[([\s\S]*?)\];/)?.[1] || '';
   assert.match(branchHeaders, /标准化编号/);
   assert.match(branchHeaders, /条款号/);
@@ -133,6 +135,11 @@ test('branch workbook templates expose only branch-supported columns', () => {
   assert.match(template, /branchFormat: true/);
   assert.match(controller, /buildBranchAnswerWorkbook\(\{\s*branches: \[ branch \]/);
   assert.doesNotMatch(controller, /buildProjectAnswerWorkbook/);
+  assert.match(template, /全局章节应答用于公司制度、统一规范和总体方案/);
+  assert.match(template, /只读取和更新各分支机构自己的应答，不读取、不覆盖全局章节应答/);
+  assert.match(review, /分支当前值/);
+  assert.match(review, /不读取公司制度或全局章节应答/);
+  assert.match(detailView, /公司制度与统一规范在章节应答中维护/);
 });
 
 test('branch answer overview selects a standard and branch before opening details', () => {

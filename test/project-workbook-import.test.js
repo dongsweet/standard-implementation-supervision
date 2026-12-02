@@ -533,10 +533,14 @@ test('previews multi-branch rows against each target branch independently', asyn
     { id: 'branch-fz', code: 'FZ', name: '抚州' },
     { id: 'branch-xj', code: 'XJ', name: '新疆' },
   ];
-  repository.listProjectStandardItems = async () => [ {
-    standard_item_id: 'item-07002', item_code_snapshot: '7.1.1 a)',
-    standard_number_snapshot: 'STD-07002', explanation_snapshot: null, content_snapshot: '条款正文。',
-  } ];
+  let includeAnswers = null;
+  repository.listProjectStandardItems = async (projectId, branchId, versionId, include) => {
+    includeAnswers = include;
+    return [ {
+      standard_item_id: 'item-07002', item_code_snapshot: '7.1.1 a)',
+      standard_number_snapshot: 'STD-07002', explanation_snapshot: null, content_snapshot: '条款正文。',
+    } ];
+  };
   repository.listProjectBranchAnswerStates = async () => [
     {
       standard_item_id: 'item-07002', cloud_center_id: 'branch-fz',
@@ -548,6 +552,7 @@ test('previews multi-branch rows against each target branch independently', asyn
     },
   ];
   const review = await repository.getReview('project-1', 'job-1');
+  assert.equal(includeAnswers, false);
   assert.equal(review.branchSheetImport, true);
   assert.equal(review.summary.importScope, 'branches');
   assert.equal(review.summary.branchCount, 2);
@@ -555,6 +560,44 @@ test('previews multi-branch rows against each target branch independently', asyn
   assert.deepEqual(review.previewRows.map(row => row.branchName), [ '抚州', '新疆' ]);
   assert.deepEqual(review.previewRows.map(row => row.importFields[0].before), [ '抚州旧措施', '新疆旧措施' ]);
   assert.deepEqual(review.previewRows.map(row => row.importFields[1].changed), [ false, false ]);
+});
+
+test('does not show global answer values when the target branch answer is empty', async () => {
+  const repository = new ProjectWorkbookImportRepository({ query: async () => ({ rows: [] }) });
+  repository.getJob = async () => ({ payload: {
+    importMode: 'answer', importScope: 'branches', standardVersionId: 'version-1',
+    branchSheets: [
+      { sheetName: '抚州', branchName: '抚州', branchCode: 'FZ', branchId: 'branch-fz', filledRowCount: 1 },
+    ],
+    rows: [ {
+      sourceKind: 'answer', sourceSheet: '抚州', sourceRow: 3,
+      standardNumber: 'STD-07002', branchName: '抚州', branchCode: 'FZ', branchId: 'branch-fz',
+      complianceDescription: '分支新措施', actualEvidence: '分支新证据',
+      applicability: 'applicable', answerStatus: 'satisfied', answerNotes: '分支备注',
+    } ],
+  } });
+  repository.listProjectCloudCenters = async () => [
+    { id: 'branch-fz', code: 'FZ', name: '抚州' },
+  ];
+  repository.listProjectStandardItems = async () => [ {
+    standard_item_id: 'item-07002', item_code_snapshot: '7.1.1 a)',
+    standard_number_snapshot: 'STD-07002', explanation_snapshot: null, content_snapshot: '条款正文。',
+    // Defensive mock: even if a global value leaks from the standard query,
+    // multi-branch preview must not use it as the branch's current value.
+    current_compliance_description: '不应显示的全局描述',
+    current_actual_evidence: '不应显示的全局证据',
+    current_applicability: 'not_applicable',
+    current_status: 'not_satisfied',
+    current_answer_notes: '不应显示的全局备注',
+  } ];
+  repository.listProjectBranchAnswerStates = async () => [];
+  const review = await repository.getReview('project-1', 'job-1');
+  const fields = Object.fromEntries(review.previewRows[0].importFields.map(field => [ field.key, field ]));
+  assert.equal(fields.compliance_description.before, '');
+  assert.equal(fields.actual_evidence.before, '');
+  assert.equal(fields.applicability.before, '未标记');
+  assert.equal(fields.status.before, '未标记');
+  assert.equal(fields.answer_notes.before, '');
 });
 
 test('does not import an assignment value when the matched standard item has no assignment placeholder', async () => {
