@@ -47,6 +47,7 @@ test('database category query computes subtree and direct totals', async () => {
   await repository.listCategories('project-1');
   assert.match(statement, /WITH RECURSIVE category_tree/);
   assert.match(statement, /path_ids \|\| child\.id/);
+  assert.match(statement, /ARRAY\[name\]::text\[\] AS path_names/);
   assert.match(statement, /ARRAY\[sort_order\] AS path_order/);
   assert.match(statement, /ORDER BY tree\.path_order/);
   assert.match(statement, /JOIN category_tree descendant ON descendant\.path_ids @> ARRAY\[ancestor\.id\]/);

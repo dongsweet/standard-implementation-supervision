@@ -113,7 +113,7 @@ class EvidenceRepository {
     const result = await this.pool.query(`
       WITH RECURSIVE category_tree AS (
         SELECT id, parent_id, id AS root_id, ARRAY[id] AS path_ids,
-               ARRAY[name] AS path_names, ARRAY[sort_order] AS path_order
+               ARRAY[name]::text[] AS path_names, ARRAY[sort_order] AS path_order
         FROM evidence_categories
         WHERE project_id = $1 AND parent_id IS NULL
         UNION ALL
