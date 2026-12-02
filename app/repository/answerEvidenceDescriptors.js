@@ -247,7 +247,11 @@ class AnswerEvidenceDescriptorRepository {
              pkg.id AS package_id, cc.name AS package_branch_name,
              fc.name AS folder_name, fc.code AS folder_code,
              fc.reference_visibility AS folder_visibility,
-             fcc.name AS folder_branch_name,
+             COALESCE((
+               SELECT string_agg(branch.name, '、' ORDER BY branch.name)
+               FROM jsonb_array_elements_text(fc.reference_cloud_center_ids) center_id
+               JOIN cloud_centers branch ON branch.id = center_id.value::uuid
+             ), fcc.name) AS folder_branch_name,
              NULL::jsonb AS suggestions
       FROM answer_evidence_descriptors d
       LEFT JOIN descriptor_evidence_links l ON l.descriptor_id = d.id
@@ -342,21 +346,23 @@ class AnswerEvidenceDescriptorRepository {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const folder = await client.query(`
-        SELECT id FROM evidence_categories
-        WHERE id = $1 AND project_id = $2 AND is_active = true AND is_referenceable = true
-        FOR UPDATE`, [ folderCategoryId, projectId ]);
-      if (!folder.rowCount) {
-        const error = new Error('证据文件夹不存在或不可作为最终证据');
-        error.code = 'FOLDER_NOT_AVAILABLE';
-        throw error;
-      }
       const descriptor = await client.query(`
-        SELECT id FROM answer_evidence_descriptors
+        SELECT id, cloud_center_id FROM answer_evidence_descriptors
         WHERE id = $1 AND project_id = $2 AND is_active = true FOR UPDATE`, [ descriptorId, projectId ]);
       if (!descriptor.rowCount) {
         const error = new Error('证据描述不存在');
         error.code = 'DESCRIPTOR_NOT_FOUND';
+        throw error;
+      }
+      const folder = await client.query(`
+        SELECT id FROM evidence_categories
+        WHERE id = $1 AND project_id = $2 AND is_active = true AND is_referenceable = true
+          AND (reference_visibility = 'public'
+            OR reference_cloud_center_ids @> jsonb_build_array($3::text))
+        FOR UPDATE`, [ folderCategoryId, projectId, descriptor.rows[0].cloud_center_id ]);
+      if (!folder.rowCount) {
+        const error = new Error('证据文件夹不存在或不可作为最终证据');
+        error.code = 'FOLDER_NOT_AVAILABLE';
         throw error;
       }
       await client.query(`
