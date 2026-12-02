@@ -19,8 +19,8 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /folders\.forEach/);
   assert.match(view, /evidence-folder-card/);
   assert.match(view, /evidence-table/);
-  assert.match(view, /\.evidence-table td:last-child \{ width:12\.5rem; min-width:12\.5rem; \}/);
-  assert.match(view, /\.evidence-actions \{ flex-direction:row; flex-wrap:wrap;/);
+  assert.match(view, /\.evidence-table td:last-child \{ width:16rem; min-width:16rem; \}/);
+  assert.match(view, /\.evidence-actions \{ flex-direction:row; flex-wrap:nowrap;/);
   assert.match(view, /<div class="d-flex evidence-actions">/);
   assert.doesNotMatch(view, /d-flex flex-column gap-1 evidence-actions/);
   assert.doesNotMatch(view, /<% if \(inboxMode \|\| selectedCategory\) \{ %>/);
