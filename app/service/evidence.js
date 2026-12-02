@@ -115,7 +115,7 @@ class EvidenceService extends Service {
     if (code && !/^[A-Z0-9-]{1,40}$/.test(code)) this.ctx.throw(400, '分类编码只能使用字母、数字和短横线');
     if (!['public', 'branch'].includes(referenceVisibility)) this.ctx.throw(400, '无效的证据引用范围');
     if (isReferenceable && referenceVisibility === 'branch' && !referenceCloudCenterIds.length) this.ctx.throw(400, '分支特有目录必须选择分支机构');
-    if (referenceVisibility === 'public' && referenceCloudCenterIds.length) this.ctx.throw(400, '公共目录不能绑定分支机构');
+    if (isReferenceable && referenceVisibility === 'public' && referenceCloudCenterIds.length) this.ctx.throw(400, '公共目录不能绑定分支机构');
     return {
       parentId,
       name,
