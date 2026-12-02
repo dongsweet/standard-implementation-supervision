@@ -184,7 +184,7 @@ class AnswerEvidenceDescriptorRepository {
                THEN '【特有·' || COALESCE(cc.name, '分支') || '】'
                ELSE '【公共】' END) || c.name AS name,
              c.name AS folder_name, c.code, c.reference_visibility,
-             c.reference_cloud_center_id, cc.name AS branch_name,
+             c.reference_cloud_center_id, c.reference_cloud_center_ids, cc.name AS branch_name,
              (
                CASE
                  WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(c.reference_aliases) alias_value
@@ -195,12 +195,12 @@ class AnswerEvidenceDescriptorRepository {
                  ELSE 0
                END
                + CASE WHEN c.reference_visibility = 'public' THEN 15
-                      WHEN c.reference_cloud_center_id = $4 THEN 30 ELSE 0 END
+                      WHEN c.reference_cloud_center_ids @> jsonb_build_array($4::text) THEN 30 ELSE 0 END
              )::integer AS score
       FROM evidence_categories c
       LEFT JOIN cloud_centers cc ON cc.id = c.reference_cloud_center_id
       WHERE c.project_id = $1 AND c.is_active = true AND c.is_referenceable = true
-        AND (c.reference_visibility = 'public' OR c.reference_cloud_center_id = $4)
+        AND (c.reference_visibility = 'public' OR c.reference_cloud_center_ids @> jsonb_build_array($4::text))
         AND (
           (c.code IS NOT NULL AND lower(c.code) = lower($2))
           OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(c.reference_aliases) alias_value

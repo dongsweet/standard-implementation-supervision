@@ -16,6 +16,7 @@ const {
   canWriteProject,
   hasRole,
 } = require('../lib/authorization');
+const { normalizeFolderPeriodicity, validatePeriodName } = require('../lib/evidenceFolderPeriodicity');
 
 const FILE_STATUSES = new Set([ 'pending_review', 'active', 'rejected' ]);
 const CONFIDENTIALITY = new Set([ 'public', 'internal', 'confidential' ]);
@@ -91,9 +92,13 @@ class EvidenceService extends Service {
     const sortOrder = Number.parseInt(payload.sortOrder, 10);
     const isActive = payload.isActive === true || payload.isActive === 'true' || payload.isActive === 'on';
     const isPeriodic = payload.isPeriodic === true || payload.isPeriodic === 'true' || payload.isPeriodic === 'on';
+    const contentPeriodicity = normalizeFolderPeriodicity(payload.contentPeriodicity);
     const isReferenceable = payload.isReferenceable === true || payload.isReferenceable === 'true' || payload.isReferenceable === 'on';
     const referenceVisibility = String(payload.referenceVisibility || 'public').trim() || 'public';
-    const referenceCloudCenterId = String(payload.referenceCloudCenterId || '').trim() || null;
+    const rawCenterIds = payload.referenceCloudCenterIds ?? payload.referenceCloudCenterId ?? [];
+    const referenceCloudCenterIds = (Array.isArray(rawCenterIds) ? rawCenterIds : [ rawCenterIds ])
+      .map(value => String(value || '').trim()).filter(Boolean);
+    const referenceCloudCenterId = referenceCloudCenterIds[0] || null;
     const referencePackageVersionId = String(payload.referencePackageVersionId || '').trim() || null;
     const referenceAliases = String(payload.referenceAliases || '')
       .split(/[\r\n,，;；]+/).map(item => item.trim()).filter(Boolean).slice(0, 20);
@@ -101,8 +106,8 @@ class EvidenceService extends Service {
     if (!name) this.ctx.throw(400, '请填写分类名称');
     if (code && !/^[A-Z0-9-]{1,40}$/.test(code)) this.ctx.throw(400, '分类编码只能使用字母、数字和短横线');
     if (!['public', 'branch'].includes(referenceVisibility)) this.ctx.throw(400, '无效的证据引用范围');
-    if (isReferenceable && referenceVisibility === 'branch' && !referenceCloudCenterId) this.ctx.throw(400, '分支特有目录必须选择分支机构');
-    if (referenceVisibility === 'public' && referenceCloudCenterId) this.ctx.throw(400, '公共目录不能绑定分支机构');
+    if (isReferenceable && referenceVisibility === 'branch' && !referenceCloudCenterIds.length) this.ctx.throw(400, '分支特有目录必须选择分支机构');
+    if (referenceVisibility === 'public' && referenceCloudCenterIds.length) this.ctx.throw(400, '公共目录不能绑定分支机构');
     return {
       parentId,
       name,
@@ -111,9 +116,11 @@ class EvidenceService extends Service {
       sortOrder: Number.isFinite(sortOrder) ? sortOrder : null,
       isActive,
       isPeriodic,
+      contentPeriodicity,
       isReferenceable,
       referenceVisibility,
       referenceCloudCenterId,
+      referenceCloudCenterIds,
       referencePackageVersionId,
       referenceAliases,
     };
@@ -130,10 +137,17 @@ class EvidenceService extends Service {
       if (category.isReferenceable && parent.is_referenceable) {
         this.ctx.throw(409, '可引用文件夹内部的子目录只作为成员，不能再次单独标记为可引用');
       }
+      if (parent.content_periodicity && parent.content_periodicity !== 'none') {
+        try {
+          validatePeriodName(category.name, parent.content_periodicity, '文件夹');
+        } catch (error) {
+          this.ctx.throw(400, error.message);
+        }
+      }
     }
     const existing = await this.repository.listCategories(projectId);
     if (category.isReferenceable && category.referenceVisibility === 'branch'
-      && !await this.repository.cloudCenterBelongsToProject(projectId, category.referenceCloudCenterId)) {
+      && !(await Promise.all(category.referenceCloudCenterIds.map(id => this.repository.cloudCenterBelongsToProject(projectId, id)))).every(Boolean)) {
       this.ctx.throw(400, '分支机构不属于当前项目');
     }
     const siblings = existing.filter(item => (item.parent_id || null) === category.parentId);
@@ -148,9 +162,11 @@ class EvidenceService extends Service {
         description: category.description,
         sortOrder,
         isPeriodic: parent ? parent.is_periodic : category.isPeriodic,
+        contentPeriodicity: category.contentPeriodicity,
         isReferenceable: category.isReferenceable,
         referenceVisibility: category.isReferenceable ? category.referenceVisibility : 'public',
         referenceCloudCenterId: category.isReferenceable ? category.referenceCloudCenterId : null,
+        referenceCloudCenterIds: category.isReferenceable ? category.referenceCloudCenterIds : [],
         referencePackageVersionId: category.referencePackageVersionId,
         referenceAliases: category.referenceAliases,
         actorId,
@@ -180,7 +196,7 @@ class EvidenceService extends Service {
       }
     }
     if (category.isReferenceable && category.referenceVisibility === 'branch'
-      && !await this.repository.cloudCenterBelongsToProject(projectId, category.referenceCloudCenterId)) {
+      && !(await Promise.all(category.referenceCloudCenterIds.map(id => this.repository.cloudCenterBelongsToProject(projectId, id)))).every(Boolean)) {
       this.ctx.throw(400, '分支机构不属于当前项目');
     }
     try {
@@ -194,9 +210,11 @@ class EvidenceService extends Service {
         isPeriodic: existing.parent_id
           ? existing.is_periodic
           : payload.isPeriodic === undefined ? existing.is_periodic : category.isPeriodic,
+        contentPeriodicity: category.contentPeriodicity,
         isReferenceable: category.isReferenceable,
         referenceVisibility: category.isReferenceable ? category.referenceVisibility : 'public',
         referenceCloudCenterId: category.isReferenceable ? category.referenceCloudCenterId : null,
+        referenceCloudCenterIds: category.isReferenceable ? category.referenceCloudCenterIds : [],
         referencePackageVersionId: category.referencePackageVersionId,
         referenceAliases: category.referenceAliases,
         actorId: this.ctx.session.userId,
@@ -263,6 +281,19 @@ class EvidenceService extends Service {
     } catch (error) {
       this.ctx.throw(400, error.message);
     }
+    const metadata = this.normalizeMetadata(payload, fileInfo.originalFilename);
+    if (!await this.repository.cloudCenterBelongsToProject(projectId, metadata.cloudCenterId)) {
+      this.ctx.throw(400, '分支机构不属于当前项目');
+    }
+    const category = await this.requireCategory(projectId, metadata.categoryId);
+    if (!category.is_periodic) metadata.evidencePeriod = 'baseline';
+    if (category.content_periodicity !== 'none') {
+      try {
+        validatePeriodName(fileInfo.originalFilename, category.content_periodicity, '文件');
+      } catch (error) {
+        this.ctx.throw(400, error.message);
+      }
+    }
     const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
     const storageKey = `evidence-blobs/sha256/${sha256.slice(0, 2)}/${sha256}`;
     let blob = await this.repository.findBlobBySha(sha256);
@@ -278,12 +309,6 @@ class EvidenceService extends Service {
         storage_key: storageKey,
       };
     }
-    const metadata = this.normalizeMetadata(payload, fileInfo.originalFilename);
-    if (!await this.repository.cloudCenterBelongsToProject(projectId, metadata.cloudCenterId)) {
-      this.ctx.throw(400, '分支机构不属于当前项目');
-    }
-    const category = await this.requireCategory(projectId, metadata.categoryId);
-    if (!category.is_periodic) metadata.evidencePeriod = 'baseline';
     try {
       return await this.repository.createFileEvidence({
         projectId,

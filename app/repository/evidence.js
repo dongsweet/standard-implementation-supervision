@@ -163,8 +163,9 @@ class EvidenceRepository {
         GROUP BY ancestor.id
       )
       SELECT c.id, c.parent_id, c.code, c.name, c.description, c.sort_order,
-             c.is_active, c.is_periodic, c.is_referenceable, c.reference_visibility,
-             c.reference_cloud_center_id, c.reference_package_version_id, c.reference_aliases,
+             c.is_active, c.is_periodic, c.content_periodicity, c.is_referenceable, c.reference_visibility,
+             c.reference_cloud_center_id, c.reference_cloud_center_ids,
+             c.reference_package_version_id, c.reference_aliases,
              tree.root_id, tree.path_ids, tree.path_names,
              COALESCE(st.total, 0)::integer AS total,
              COALESCE(st.active_count, 0)::integer AS active_count,
@@ -236,8 +237,9 @@ class EvidenceRepository {
     if (!categoryId) return null;
     const result = await this.pool.query(`
       SELECT id, project_id, parent_id, code, name, description, sort_order,
-             is_active, is_periodic, is_referenceable, reference_visibility,
-             reference_cloud_center_id, reference_package_version_id, reference_aliases
+             is_active, is_periodic, content_periodicity, is_referenceable, reference_visibility,
+             reference_cloud_center_id, reference_cloud_center_ids,
+             reference_package_version_id, reference_aliases
       FROM evidence_categories
       WHERE id = $1 AND project_id = $2`, [ categoryId, projectId ]);
     return result.rows[0] || null;
@@ -245,27 +247,28 @@ class EvidenceRepository {
 
   async createCategory({ projectId, parentId = null, name, code, description, sortOrder, isPeriodic = false,
     isReferenceable = false, referenceVisibility = 'public', referenceCloudCenterId = null,
-    referencePackageVersionId = null, referenceAliases = [], actorId }) {
+    contentPeriodicity = 'none',
+    referencePackageVersionId = null, referenceAliases = [], referenceCloudCenterIds = [], actorId }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       if (parentId) {
         const parent = await client.query(`
-          SELECT id, is_periodic FROM evidence_categories
+          SELECT id, is_periodic, content_periodicity FROM evidence_categories
           WHERE id = $1 AND project_id = $2`, [ parentId, projectId ]);
         if (!parent.rowCount) throw new Error('父分类不属于当前项目');
         isPeriodic = parent.rows[0].is_periodic;
       }
       const result = await client.query(`
         INSERT INTO evidence_categories
-          (project_id, parent_id, code, name, description, sort_order, is_periodic,
+           (project_id, parent_id, code, name, description, sort_order, is_periodic, content_periodicity,
            is_referenceable, reference_visibility, reference_cloud_center_id,
-           reference_package_version_id, reference_aliases, created_by, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now())
+           reference_package_version_id, reference_aliases, reference_cloud_center_ids, created_by, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now())
         RETURNING *`, [
-        projectId, parentId, code, name, description, sortOrder, isPeriodic,
+        projectId, parentId, code, name, description, sortOrder, isPeriodic, contentPeriodicity,
         isReferenceable, referenceVisibility, referenceCloudCenterId, referencePackageVersionId,
-        JSON.stringify(referenceAliases),
+        JSON.stringify(referenceAliases), JSON.stringify(referenceCloudCenterIds),
         actorId || null,
       ]);
       await this.recordAudit(client, actorId, 'create_category', result.rows[0].id, {
@@ -283,8 +286,9 @@ class EvidenceRepository {
 
   async updateCategory({
     projectId, categoryId, name, description, sortOrder, isActive,
-    isPeriodic, isReferenceable = false, referenceVisibility = 'public',
-    referenceCloudCenterId = null, referencePackageVersionId = null, referenceAliases = [], actorId,
+    isPeriodic, contentPeriodicity = 'none', isReferenceable = false, referenceVisibility = 'public',
+    referenceCloudCenterId = null, referencePackageVersionId = null, referenceAliases = [],
+    referenceCloudCenterIds = [], actorId,
   }) {
     const client = await this.pool.connect();
     try {
@@ -292,14 +296,15 @@ class EvidenceRepository {
       const result = await client.query(`
         UPDATE evidence_categories
         SET name = $3, description = $4, sort_order = $5, is_active = $6,
-            is_periodic = $7, is_referenceable = $8, reference_visibility = $9,
-            reference_cloud_center_id = $10, reference_package_version_id = $11, reference_aliases = $12::jsonb,
+            is_periodic = $7, content_periodicity = $8, is_referenceable = $9, reference_visibility = $10,
+            reference_cloud_center_id = $11, reference_package_version_id = $12,
+            reference_aliases = $13::jsonb, reference_cloud_center_ids = $14::jsonb,
             updated_at = now()
         WHERE id = $1 AND project_id = $2
         RETURNING *`, [
-        categoryId, projectId, name, description, sortOrder, isActive, isPeriodic,
+        categoryId, projectId, name, description, sortOrder, isActive, isPeriodic, contentPeriodicity,
         isReferenceable, referenceVisibility, referenceCloudCenterId, referencePackageVersionId,
-        JSON.stringify(referenceAliases),
+        JSON.stringify(referenceAliases), JSON.stringify(referenceCloudCenterIds),
       ]);
       if (result.rowCount) {
         await client.query(`

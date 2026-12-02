@@ -104,7 +104,7 @@ class EvidenceMatchRepository {
         FROM answer_evidence_descriptors d
         JOIN evidence_categories c ON c.project_id = d.project_id
           AND c.is_active = true AND c.is_referenceable = true
-          AND (c.reference_visibility = 'public' OR c.reference_cloud_center_id = d.cloud_center_id)
+          AND (c.reference_visibility = 'public' OR c.reference_cloud_center_ids @> jsonb_build_array(d.cloud_center_id::text))
         WHERE d.project_id = $1 AND d.id = ANY($2::uuid[])
           AND (
             (c.code IS NOT NULL AND lower(c.code) IN (lower(d.normalized_value), lower(COALESCE(d.evidence_code, ''))))
