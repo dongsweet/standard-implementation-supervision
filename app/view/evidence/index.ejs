@@ -74,6 +74,8 @@ const categoryUsable = category => {
   .evidence-table th:last-child, .evidence-table td:last-child { width:16rem; min-width:16rem; }
   .evidence-actions { flex-direction:row; flex-wrap:nowrap; gap:.35rem !important; align-items:center; }
   .evidence-actions .btn { flex:0 0 auto; white-space:nowrap; }
+  .evidence-source-list { display:grid; gap:.2rem; margin:0; padding:0; list-style:none; }
+  .evidence-source-path { line-height:1.35; overflow-wrap:anywhere; }
   @media (max-width:1199.98px) {
     .evidence-table { min-width:78rem; }
     .evidence-table th:last-child, .evidence-table td:last-child { width:15rem; min-width:15rem; }
@@ -214,17 +216,19 @@ const categoryUsable = category => {
   <% rows.forEach(row => {
     const isFile = row.evidence_kind === 'file' && row.current_version_id;
     const canDownload = isFile && (row.status === 'active' || canReview);
+    const originalSources = Array.isArray(row.import_source_paths) ? row.import_source_paths.filter(Boolean) : [];
+    const displayDescription = row.description && !String(row.description).startsWith('来源：') ? row.description : '';
   %>
     <tr>
       <td>
         <strong><%= row.name %></strong>
         <% if (row.code) { %><div class="small text-secondary"><%= row.code %></div><% } %>
-        <% if (row.description) { %><div class="small text-secondary mt-1 evidence-description"><%= row.description %></div><% } %>
+        <% if (displayDescription) { %><div class="small text-secondary mt-1 evidence-description"><%= displayDescription %></div><% } %>
         <div class="small mt-1"><span class="badge text-bg-light"><%= row.evidence_kind === 'file' ? '文件证据' : '历史名称' %></span><% if (row.cloud_center_name) { %><span class="badge text-bg-light ms-1"><%= row.cloud_center_name %></span><% } %></div>
       </td>
       <td><% if (row.category_name) { %><span class="badge text-bg-light border"><%= row.category_code %> · <%= row.category_name %></span><% } else { %><span class="text-secondary"><%= row.category || '未分类' %></span><% } %><div class="small text-secondary mt-1"><%= periodLabel(row.evidence_period) %></div><% if (row.topic) { %><div class="small text-secondary"><%= row.topic %></div><% } %></td>
       <td><span class="badge <%= statusClasses[row.status] || 'text-bg-secondary' %>"><%= statusLabels[row.status] || row.status %></span><% if (row.effective_to) { %><div class="small text-secondary mt-1">有效至 <%= row.effective_to %></div><% } %><% if (row.status === 'active' && row.approved_by_name) { %><div class="small text-secondary"><%= row.approved_by_name %> 审核</div><% } %></td>
-      <td><% if (isFile) { %><div class="small evidence-filename"><%= row.original_filename %></div><div class="small text-secondary"><%= formatBytes(row.size_bytes) %> · v<%= row.version_no %></div><% } else { %><span class="text-secondary small">历史导入的名称记录，尚无附件</span><% } %></td>
+      <td><% if (isFile) { %><div class="small text-secondary mb-1">原始来源<% if (originalSources.length > 1) { %> · <%= originalSources.length %> 处<% } %></div><% if (originalSources.length) { %><ol class="small evidence-source-list"><% originalSources.forEach(source => { %><li class="evidence-source-path"><%= source %></li><% }) %></ol><% } else { %><div class="small text-warning">原始来源待补充</div><% } %><div class="small text-secondary mt-1"><%= formatBytes(row.size_bytes) %> · v<%= row.version_no %></div><% } else { %><span class="text-secondary small">历史导入的名称记录，尚无附件</span><% } %></td>
       <td><span class="small">应答 <%= row.answer_ref_count %> · 检查 <%= row.result_ref_count %></span><% if (row.version_count > 1) { %><div class="small text-secondary"><%= row.version_count %> 个版本</div><% } %></td>
       <td class="small"><%= new Date(row.updated_at).toLocaleString('zh-CN') %><div class="text-secondary"><%= row.created_by_name || '系统' %></div></td>
       <td>

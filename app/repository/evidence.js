@@ -77,6 +77,7 @@ class EvidenceRepository {
       SELECT e.id, e.project_id, e.cloud_center_id, e.category_id, e.code, e.name, e.evidence_kind,
              ec.name AS category_name, ec.code AS category_code,
              e.category, e.topic, e.evidence_period, e.description, e.confidentiality,
+             e.import_source_paths, e.import_staged_path,
              e.effective_from, e.effective_to, e.status, e.created_by,
              e.approved_by, e.approved_at, e.created_at, e.updated_at,
              v.id AS current_version_id, v.version_no, v.original_filename, v.uploaded_at,

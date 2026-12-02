@@ -131,9 +131,9 @@ async function main() {
             INSERT INTO evidence_materials
               (project_id, code, name, evidence_kind, category_id, category, topic,
                evidence_period, description, confidentiality, status, content_hash,
-               storage_key, created_by, updated_at)
+               storage_key, import_source_paths, import_staged_path, created_by, updated_at)
             VALUES ($1, $2, $3, 'file', $4, $5, $6, $7, $8, 'internal',
-                    'pending_review', $9, $10, $11, now())
+                    'pending_review', $9, $10, $11, $12::jsonb, $13, $14, now())
             RETURNING id`, [
             projectId,
             code,
@@ -145,6 +145,8 @@ async function main() {
             `来源：${row.source}`.slice(0, 2000),
             row.sha256,
             storageKey,
+            JSON.stringify([ String(row.source || '').trim() ].filter(Boolean)),
+            String(row.stagedPath || '').slice(0, 4000) || null,
             actorId,
           ]);
           const version = await client.query(`

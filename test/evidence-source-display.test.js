@@ -1,0 +1,47 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+
+const {
+  buildDuplicateSourceIndex,
+  originalSourcesFor,
+} = require('../app/lib/evidenceSources');
+
+test('evidence records store all original sources separately from staged paths', () => {
+  const migration = fs.readFileSync(path.join(root, 'db/migrations/045_evidence_import_source.js'), 'utf8');
+  const repository = fs.readFileSync(path.join(root, 'app/repository/evidence.js'), 'utf8');
+  const importer = fs.readFileSync(path.join(root, 'scripts/import-staged-evidence.js'), 'utf8');
+  assert.match(migration, /import_source_paths/);
+  assert.match(migration, /type: 'jsonb'/);
+  assert.match(migration, /import_staged_path/);
+  assert.match(repository, /e\.import_source_paths, e\.import_staged_path/);
+  assert.match(importer, /JSON\.stringify\(\[ String\(row\.source/);
+  assert.match(importer, /String\(row\.stagedPath \|\| ''\)\.slice\(0, 4000\) \|\| null/);
+});
+
+test('keeps every duplicate physical source for a canonical report package', () => {
+  const duplicateIndex = buildDuplicateSourceIndex([
+    { canonicalSource: 'chapter\\canonical', duplicateSource: 'chapter\\copy-b' },
+    { canonicalSource: 'chapter\\canonical', duplicateSource: 'chapter\\copy-a' },
+  ]);
+  assert.deepEqual(originalSourcesFor('chapter\\canonical', duplicateIndex), [
+    'chapter\\canonical',
+    'chapter\\copy-a',
+    'chapter\\copy-b',
+  ]);
+});
+
+test('evidence list shows every original source instead of the staged folder path', () => {
+  const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
+  assert.match(view, /原始来源/);
+  assert.match(view, /row\.import_source_paths/);
+  assert.match(view, /originalSources\.forEach/);
+  assert.match(view, /<%= originalSources\.length %> 处/);
+  assert.doesNotMatch(view, /row\.import_staged_path/);
+  assert.doesNotMatch(view, /row\.original_filename/);
+});
