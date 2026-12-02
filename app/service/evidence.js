@@ -127,6 +127,9 @@ class EvidenceService extends Service {
       parent = await this.repository.findCategory(projectId, category.parentId);
       if (!parent) this.ctx.throw(400, '父分类不存在或不属于当前项目');
       if (!parent.is_active) this.ctx.throw(400, '父分类已停用，不能新增子分类');
+      if (category.isReferenceable && parent.is_referenceable) {
+        this.ctx.throw(409, '可引用文件夹内部的子目录只作为成员，不能再次单独标记为可引用');
+      }
     }
     const existing = await this.repository.listCategories(projectId);
     if (category.isReferenceable && category.referenceVisibility === 'branch'
@@ -149,6 +152,7 @@ class EvidenceService extends Service {
         referenceVisibility: category.isReferenceable ? category.referenceVisibility : 'public',
         referenceCloudCenterId: category.isReferenceable ? category.referenceCloudCenterId : null,
         referencePackageVersionId: category.referencePackageVersionId,
+        referenceAliases: category.referenceAliases,
         actorId,
       });
     } catch (error) {
@@ -162,6 +166,19 @@ class EvidenceService extends Service {
     const category = this.normalizeCategory(payload);
     const existing = await this.repository.findCategory(projectId, categoryId);
     if (!existing) this.ctx.throw(404, '证据分类不存在');
+    if (category.isReferenceable) {
+      const categories = await this.repository.listCategories(projectId);
+      const categoryNode = categories.find(item => item.id === categoryId);
+      const pathIds = String(categoryNode?.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean);
+      const ancestors = pathIds.slice(0, -1).map(id => categories.find(item => item.id === id)).filter(Boolean);
+      if (ancestors.some(item => item.is_referenceable)) {
+        this.ctx.throw(409, '可引用文件夹内部的子目录只作为成员，不能再次单独标记为可引用');
+      }
+      const descendantIds = new Set(categoryDescendantIds(categories, categoryId));
+      if (categories.some(item => descendantIds.has(item.id) && item.id !== categoryId && item.is_referenceable)) {
+        this.ctx.throw(409, '该目录下已有可引用文件夹，请先解除子目录的引用标记');
+      }
+    }
     if (category.isReferenceable && category.referenceVisibility === 'branch'
       && !await this.repository.cloudCenterBelongsToProject(projectId, category.referenceCloudCenterId)) {
       this.ctx.throw(400, '分支机构不属于当前项目');
@@ -181,6 +198,7 @@ class EvidenceService extends Service {
         referenceVisibility: category.isReferenceable ? category.referenceVisibility : 'public',
         referenceCloudCenterId: category.isReferenceable ? category.referenceCloudCenterId : null,
         referencePackageVersionId: category.referencePackageVersionId,
+        referenceAliases: category.referenceAliases,
         actorId: this.ctx.session.userId,
       });
     } catch (error) {
