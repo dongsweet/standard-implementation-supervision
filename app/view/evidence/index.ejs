@@ -57,21 +57,11 @@ const categoryOptionLabel = category => {
   const path = (category.path_names || [ category.name ]).join(' / ');
   return path + (category.is_active ? '' : '（已停用）');
 };
-const categoryDescendants = parentId => categories.filter(category =>
-  (category.path_ids || []).includes(parentId) && category.id !== parentId
-);
-const categoryPathText = category => (category.path_names || [ category.name ]).join(' / ');
 const categoryUsable = category => {
   if (!category.is_active) return false;
   const ancestry = (category.path_ids || [ category.id ]).slice(0, -1);
   return ancestry.every(id => categories.find(item => item.id === id)?.is_active);
 };
-const categoryMoveTargets = category => categories.filter(candidate =>
-  candidate.parent_id
-  && candidate.id !== category.id
-  && (candidate.root_id || candidate.id) === (category.root_id || category.id)
-  && !(candidate.path_ids || []).includes(category.id)
-);
 %>
 <style>
   .evidence-folder-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(16rem,1fr)); gap:.75rem; }
@@ -103,7 +93,7 @@ const categoryMoveTargets = category => categories.filter(candidate =>
   </div>
   <div class="ms-auto d-flex flex-wrap gap-2">
     <% if (!inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库目录</a><a class="btn btn-sm btn-outline-secondary" href="/evidence?view=list">列表查看</a><% } %>
-    <% if (!inboxMode && canReview) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceCategoryModal">分类管理</button><a class="btn btn-sm btn-outline-secondary" href="/evidence/inbox">待审核</a><% } %>
+    <% if (!inboxMode && canReview) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence/inbox">待审核</a><% } %>
     <% if (inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
     <% if (canContribute) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceUploadModal">上传证据</button><% } %>
   </div>
@@ -118,11 +108,52 @@ const categoryMoveTargets = category => categories.filter(candidate =>
     <% if (selectedCategory && selectedPeriod) { %><li class="breadcrumb-item active" aria-current="page"><%= periodLabel(selectedPeriod) %></li><% } %>
   </ol>
 </nav>
+
+<% if (canReview) { %>
+<div class="card mb-3">
+  <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+    <div class="small text-secondary">当前目录</div>
+    <strong><%= selectedCategory ? selectedCategoryLabel : '证据库' %></strong>
+    <div class="ms-auto d-flex gap-2">
+      <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel"><%= selectedCategory ? '新建子分类' : '新建一级分类' %></button>
+      <% if (selectedCategory) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderEditPanel" aria-expanded="false" aria-controls="evidenceFolderEditPanel">编辑当前目录</button><% } %>
+    </div>
+  </div>
+  <div class="collapse" id="evidenceFolderCreatePanel">
+    <div class="border-top p-3">
+      <form method="post" action="/evidence/categories" class="row g-2 align-items-end">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <input type="hidden" name="parentId" value="<%= selectedCategory?.id || '' %>">
+        <input type="hidden" name="returnTo" value="<%= returnUrl %>">
+        <div class="col-md-4"><label class="form-label small mb-1" for="evidenceFolderName">目录名称</label><input class="form-control form-control-sm" id="evidenceFolderName" name="name" maxlength="200" placeholder="例如：运维制度、研发制度" required></div>
+        <div class="col-md-5"><label class="form-label small mb-1" for="evidenceFolderDescription">说明</label><input class="form-control form-control-sm" id="evidenceFolderDescription" name="description" maxlength="1000"></div>
+        <% if (!selectedCategory) { %><div class="col-md-2"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="newRootCategoryPeriodic" name="isPeriodic" value="on"><label class="form-check-label small" for="newRootCategoryPeriodic">按周期归档</label></div></div><% } %>
+        <div class="<%= selectedCategory ? 'col-md-3' : 'col-md-1' %>"><button class="btn btn-sm btn-primary w-100" type="submit">创建目录</button></div>
+      </form>
+    </div>
+  </div>
+  <% if (selectedCategory) { %>
+  <div class="collapse" id="evidenceFolderEditPanel">
+    <div class="border-top p-3">
+      <form method="post" action="/evidence/categories/<%= selectedCategory.id %>" class="row g-2 align-items-end">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <input type="hidden" name="returnTo" value="<%= returnUrl %>">
+        <div class="col-md-4"><label class="form-label small mb-1" for="editEvidenceFolderName">目录名称</label><input class="form-control form-control-sm" id="editEvidenceFolderName" name="name" maxlength="200" value="<%= selectedCategory.name %>" required></div>
+        <div class="col-md-4"><label class="form-label small mb-1" for="editEvidenceFolderDescription">说明</label><input class="form-control form-control-sm" id="editEvidenceFolderDescription" name="description" maxlength="1000" value="<%= selectedCategory.description || '' %>"></div>
+        <% if (!selectedCategory.parent_id) { %><div class="col-md-2"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editEvidenceFolderPeriodic" name="isPeriodic" value="on" <%= selectedCategory.is_periodic ? 'checked' : '' %>><label class="form-check-label small" for="editEvidenceFolderPeriodic">按周期归档</label></div></div><% } %>
+        <div class="col-md-1"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editEvidenceFolderActive" name="isActive" value="on" <%= selectedCategory.is_active ? 'checked' : '' %>><label class="form-check-label small" for="editEvidenceFolderActive">启用</label></div></div>
+        <div class="col-md-1"><button class="btn btn-sm btn-primary w-100" type="submit">保存</button></div>
+      </form>
+    </div>
+  </div>
+  <% } %>
+</div>
+<% } %>
 <% } %>
 
 <div class="card mb-3"><div class="card-body"><form method="get" action="<%= returnTo %>" class="row g-2 align-items-end">
   <div class="col-lg-5"><label class="form-label small mb-1">查找</label><input class="form-control form-control-sm" name="search" value="<%= filters.search %>" placeholder="名称、编号、分类、主题或原始文件名"></div>
-  <div class="col-lg-3"><label class="form-label small mb-1">分类</label><select class="form-select form-select-sm" name="categoryId"><option value="">全部分类</option><% categoryOptions.filter(category => category.is_active || filters.categoryId === category.id).forEach(category => { %><option value="<%= category.id %>" <%= filters.categoryId === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %>（<%= category.total %>）</option><% }) %></select></div>
+  <div class="col-lg-3"><label class="form-label small mb-1">目录</label><select class="form-select form-select-sm" name="categoryId"><option value="">全部目录</option><% categoryOptions.filter(category => category.is_active || filters.categoryId === category.id).forEach(category => { %><option value="<%= category.id %>" <%= filters.categoryId === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %>（<%= category.total %>）</option><% }) %></select></div>
   <% if (!inboxMode) { %><div class="col-lg-2"><label class="form-label small mb-1">状态</label><select class="form-select form-select-sm" name="status"><option value="">全部状态</option><% Object.entries(statusLabels).forEach(([value, label]) => { %><option value="<%= value %>" <%= filters.status === value ? 'selected' : '' %>><%= label %></option><% }) %></select></div><% } %>
   <% if (!inboxMode && selectedCategory) { %><input type="hidden" name="year" value="<%= filters.year %>"><input type="hidden" name="period" value="<%= filters.period %>"><input type="hidden" name="scope" value="<%= filters.scope === 'direct' ? 'direct' : '' %>"><input type="hidden" name="view" value="<%= listMode ? 'list' : '' %>"><% } %>
   <div class="col-lg-2 d-flex gap-2"><button class="btn btn-sm btn-primary" type="submit">筛选</button><a class="btn btn-sm btn-outline-secondary" href="<%= returnTo %>">重置</a></div>
@@ -137,7 +168,7 @@ const categoryMoveTargets = category => categories.filter(candidate =>
           <div class="min-w-0 flex-grow-1">
             <div class="fw-semibold text-truncate"><%= category.code %> · <%= category.name %></div>
             <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
-            <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.child_count) { %> · <%= category.child_count %> 个子分类<% } %></div>
+            <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.is_periodic) { %> · 周期目录<% } else { %> · 直接浏览<% } %><% if (category.child_count) { %> · <%= category.child_count %> 个子分类<% } %></div>
           </div>
           <span class="text-secondary" aria-hidden="true">›</span>
         </div>
@@ -149,7 +180,6 @@ const categoryMoveTargets = category => categories.filter(candidate =>
     <h2 class="h6 mb-0"><%= selectedCategoryLabel %></h2>
     <span class="badge text-bg-secondary"><%= selectedCategory.total %> 项</span>
     <a class="btn btn-sm btn-outline-secondary ms-auto" href="<%= filterUrl({ scope: 'direct', view: 'list' }) %>">直属证据（<%= selectedCategory.direct_total %>）</a>
-    <% if (canReview) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceCategoryModal">新增子分类</button><% } %>
   </div>
   <div class="evidence-folder-grid mb-3">
     <% childCategories.forEach(category => { %>
@@ -159,7 +189,7 @@ const categoryMoveTargets = category => categories.filter(candidate =>
           <div class="min-w-0 flex-grow-1">
             <div class="fw-semibold text-truncate"><%= category.name %></div>
             <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
-            <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.child_count) { %> · <%= category.child_count %> 个子分类<% } %></div>
+            <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.is_periodic) { %> · 周期目录<% } else { %> · 直接浏览<% } %><% if (category.child_count) { %> · <%= category.child_count %> 个子分类<% } %></div>
           </div>
           <span class="text-secondary" aria-hidden="true">›</span>
         </div>
@@ -243,36 +273,6 @@ const categoryMoveTargets = category => categories.filter(candidate =>
     </div></div>
     <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">上传并提交审核</button></div>
   </form>
-</div></div></div>
-<% } %>
-
-<% if (!inboxMode && canReview) { %>
-<div class="modal fade" id="evidenceCategoryModal" tabindex="-1" aria-labelledby="evidenceCategoryTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
-  <div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceCategoryTitle">证据分类管理</h2><div class="small text-secondary">一级分类固定为证据性质，可在其下维护项目自己的子分类。停用分类不会出现在新上传和归类选项中。</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
-  <div class="modal-body">
-    <div class="card mb-3"><div class="card-body"><form method="post" action="/evidence/categories" class="row g-2 align-items-end">
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <div class="col-md-4"><label class="form-label small mb-1">上级分类</label><select class="form-select form-select-sm" name="parentId"><option value="">无（新增一级分类）</option><% categoryOptions.filter(category => categoryUsable(category)).forEach(category => { %><option value="<%= category.id %>" <%= selectedCategory?.id === category.id ? 'selected' : '' %>><%= categoryPathText(category) %></option><% }) %></select></div>
-      <div class="col-md-4"><label class="form-label small mb-1">分类名称</label><input class="form-control form-control-sm" name="name" maxlength="200" placeholder="如 运维制度、研发制度" required></div>
-      <div class="col-md-2"><label class="form-label small mb-1">编码（可选）</label><input class="form-control form-control-sm" name="code" maxlength="40" placeholder="如 12"></div>
-      <div class="col-md-2"><button class="btn btn-sm btn-primary w-100" type="submit">新增</button></div>
-      <div class="col-md-9"><input class="form-control form-control-sm" name="description" maxlength="1000" placeholder="分类说明（可选）"></div>
-      <div class="col-md-3"><div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" role="switch" id="newCategoryPeriodic" name="isPeriodic" value="on"><label class="form-check-label small" for="newCategoryPeriodic">一级分类按周期归档</label></div></div>
-    </form></div></div>
-    <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>分类路径</th><th>说明</th><th>归档方式</th><th>证据数</th><th>状态</th><th>操作</th></tr></thead><tbody>
-      <% categories.forEach(category => { %><tr>
-        <td><strong style="padding-left:<%= Math.max(0, (category.path_names || []).length - 1) * 18 %>px"><%= (category.path_names || []).length > 1 ? '↳ ' : '' %><%= category.code %> · <%= category.name %></strong><div class="small text-secondary"><%= categoryPathText(category) %></div></td>
-        <td class="small text-secondary"><%= category.description || '-' %></td>
-        <td><span class="badge <%= category.is_periodic ? 'text-bg-primary' : 'text-bg-light border' %>"><%= category.is_periodic ? '周期目录' : '直接浏览' %></span></td>
-        <td><%= category.total %><% if (Number(category.direct_total) !== Number(category.total)) { %><div class="small text-secondary">直属 <%= category.direct_total %></div><% } %></td>
-        <td><span class="badge <%= category.is_active ? 'text-bg-success' : 'text-bg-secondary' %>"><%= category.is_active ? '启用' : '停用' %></span></td>
-        <td><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceCategoryEdit<%= category.id.replace(/-/g, '') %>">编辑</button></td>
-      </tr><tr class="collapse" id="evidenceCategoryEdit<%= category.id.replace(/-/g, '') %>"><td colspan="6">
-        <form method="post" action="/evidence/categories/<%= category.id %>" class="row g-2 align-items-end mb-2"><input type="hidden" name="_csrf" value="<%= csrf %>"><div class="col-md-4"><label class="form-label small mb-1">名称</label><input class="form-control form-control-sm" name="name" maxlength="200" value="<%= category.name %>" required></div><div class="col-md-3"><label class="form-label small mb-1">说明</label><input class="form-control form-control-sm" name="description" maxlength="1000" value="<%= category.description || '' %>"></div><% if (!category.parent_id) { %><div class="col-md-2"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="categoryPeriodic<%= category.id.replace(/-/g, '') %>" name="isPeriodic" value="on" <%= category.is_periodic ? 'checked' : '' %>><label class="form-check-label small" for="categoryPeriodic<%= category.id.replace(/-/g, '') %>">周期目录</label></div></div><% } %><div class="col-md-2"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="categoryActive<%= category.id.replace(/-/g, '') %>" name="isActive" value="on" <%= category.is_active ? 'checked' : '' %>><label class="form-check-label small" for="categoryActive<%= category.id.replace(/-/g, '') %>">启用</label></div></div><div class="col-md-1"><button class="btn btn-sm btn-primary w-100" type="submit">保存</button></div></form>
-        <% if (category.parent_id) { %><form method="post" action="/evidence/categories/<%= category.id %>/move" class="row g-2 align-items-end"><input type="hidden" name="_csrf" value="<%= csrf %>"><div class="col-md-7"><label class="form-label small mb-1">移动到</label><select class="form-select form-select-sm" name="parentId"><option value="">提升为一级分类</option><% categoryMoveTargets(category).forEach(target => { %><option value="<%= target.id %>" <%= category.parent_id === target.id ? 'selected' : '' %>><%= categoryPathText(target) %></option><% }) %></select></div><div class="col-md-3"><button class="btn btn-sm btn-outline-secondary w-100" type="submit">调整层级</button></div><div class="col-md-2"><button class="btn btn-sm btn-primary w-100" type="button" data-bs-toggle="modal" data-bs-target="#evidenceCategoryModal" onclick="setTimeout(() => document.querySelector('#evidenceCategoryModal [name=parentId]').value='<%= category.id %>', 0)">新增子分类</button></div></form><% } %>
-      </td></tr><% }) %>
-    </tbody></table></div>
-  </div>
 </div></div></div>
 <% } %>
 

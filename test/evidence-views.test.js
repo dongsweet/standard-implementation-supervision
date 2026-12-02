@@ -24,9 +24,10 @@ test('browses project evidence in category, year, and period folders', () => {
   assert.match(controller, /browseMode = 'categories'/);
   assert.match(controller, /else if \(childCategories\.length\) browseMode = 'subcategories'/);
   assert.match(controller, /else if \(!categoryIsPeriodic\) browseMode = 'records'/);
-  assert.match(view, /一级分类按周期归档/);
+  assert.match(view, /按周期归档/);
   assert.match(view, /周期目录/);
   assert.match(view, /直接浏览/);
+  assert.doesNotMatch(view, /id="evidenceCategoryModal"/);
 });
 
 test('exposes the evidence library without the construction placeholder', () => {

@@ -187,20 +187,20 @@ test('project creation seeds all default evidence categories', () => {
   assert.match(repository, /DEFAULT_EVIDENCE_CATEGORIES/);
 });
 
-test('evidence UI supports project category tree creation and maintenance', () => {
+test('creates and edits project folders directly in the current directory', () => {
   const view = fs.readFileSync(path.join(__dirname, '../app/view/evidence/index.ejs'), 'utf8');
   const router = fs.readFileSync(path.join(__dirname, '../app/router.js'), 'utf8');
   assert.match(view, /name="categoryId"/);
-  assert.match(view, /id="evidenceCategoryModal"/);
-  assert.match(view, /证据分类管理/);
-  assert.match(view, /name="parentId"/);
-  assert.match(view, /新增子分类/);
-  assert.match(view, /分类路径/);
+  assert.doesNotMatch(view, /id="evidenceCategoryModal"/);
+  assert.doesNotMatch(view, /证据分类管理/);
+  assert.doesNotMatch(view, /<label class="form-label small mb-1">上级分类<\/label>/);
+  assert.match(view, /id="evidenceFolderCreatePanel"/);
+  assert.match(view, /id="evidenceFolderEditPanel"/);
+  assert.match(view, /新建子分类/);
+  assert.match(view, /编辑当前目录/);
+  assert.match(view, /<input type="hidden" name="parentId" value="<%= selectedCategory\?\.id \|\| '' %>">/);
   assert.match(view, /action="\/evidence\/categories"/);
-  assert.match(view, /action="\/evidence\/categories\/<%= category\.id %>"/);
-  assert.match(view, /action="\/evidence\/categories\/<%= category\.id %>\/move"/);
-  assert.match(view, /停用分类不会出现在新上传和归类选项中/);
+  assert.match(view, /action="\/evidence\/categories\/<%= selectedCategory\.id %>"/);
   assert.match(router, /router\.post\('\/evidence\/categories'/);
-  assert.match(router, /router\.post\('\/evidence\/categories\/:categoryId\/move'/);
   assert.match(router, /router\.post\('\/evidence\/categories\/:categoryId'/);
 });

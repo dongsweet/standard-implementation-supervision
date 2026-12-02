@@ -173,23 +173,49 @@ class EvidenceController extends Controller {
   async createCategory() {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');
-    await this.ctx.service.evidence.createCategory(
-      project.id,
-      this.ctx.request.body || {},
-      this.ctx.session.userId
-    );
-    this.ctx.redirect(appendNotice('/evidence', '证据分类已创建'));
+    const body = this.ctx.request.body || {};
+    try {
+      await this.ctx.service.evidence.createCategory(
+        project.id,
+        body,
+        this.ctx.session.userId
+      );
+      this.ctx.redirect(appendNotice(safeReturnTo(body.returnTo), '目录已创建'));
+    } catch (error) {
+      if (error.status === 400 || error.status === 409) {
+        this.ctx.redirect(appendNotice(
+          safeReturnTo(body.returnTo),
+          '目录创建失败：' + error.message,
+          { kind: 'modal' }
+        ));
+        return;
+      }
+      throw error;
+    }
   }
 
   async updateCategory() {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');
-    await this.ctx.service.evidence.updateCategory(
-      project.id,
-      this.ctx.params.categoryId,
-      this.ctx.request.body || {}
-    );
-    this.ctx.redirect(appendNotice('/evidence', '证据分类已更新'));
+    const body = this.ctx.request.body || {};
+    try {
+      await this.ctx.service.evidence.updateCategory(
+        project.id,
+        this.ctx.params.categoryId,
+        body
+      );
+      this.ctx.redirect(appendNotice(safeReturnTo(body.returnTo), '目录已更新'));
+    } catch (error) {
+      if (error.status === 400 || error.status === 409) {
+        this.ctx.redirect(appendNotice(
+          safeReturnTo(body.returnTo),
+          '目录更新失败：' + error.message,
+          { kind: 'modal' }
+        ));
+        return;
+      }
+      throw error;
+    }
   }
 
   async moveCategory() {
