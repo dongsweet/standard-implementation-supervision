@@ -39,15 +39,14 @@ class EvidenceController extends Controller {
       ? String(selectedCategory.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean)
       : [];
     const categoryPath = selectedPath.map(id => categories.find(category => category.id === id)).filter(Boolean);
-    const result = selectedCategory
-      ? await this.ctx.service.evidence.list(project.id, {
-        ...this.ctx.query,
-        categoryId: selectedCategory.id,
-        categoryScope,
-        year,
-        period,
-      })
-      : { rows: [], total: 0, page: 1, pageSize: 20, pageCount: 1 };
+    const result = await this.ctx.service.evidence.list(project.id, {
+      ...this.ctx.query,
+      categoryId: selectedCategory?.id || '',
+      categoryScope,
+      rootOnly: !selectedCategory,
+      year,
+      period,
+    });
     const folders = selectedCategory && categoryIsPeriodic && !period
       ? await this.ctx.service.evidence.folders(
         project.id,

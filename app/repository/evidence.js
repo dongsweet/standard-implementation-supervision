@@ -9,7 +9,7 @@ class EvidenceRepository {
 
   async list({
     projectId, search = '', status = '', categoryId = '', categoryScope = 'subtree',
-    period = '', year = '', page = 1, pageSize = 20,
+    rootOnly = false, period = '', year = '', page = 1, pageSize = 20,
   }) {
     const predicates = [ 'e.project_id = $1' ];
     const values = [ projectId ];
@@ -17,7 +17,9 @@ class EvidenceRepository {
       values.push(status);
       predicates.push(`e.status = $${values.length}`);
     }
-    if (categoryId) {
+    if (rootOnly) {
+      predicates.push('e.category_id IS NULL');
+    } else if (categoryId) {
       values.push(categoryId);
       const categoryParameter = values.length;
       if (categoryScope === 'direct') {

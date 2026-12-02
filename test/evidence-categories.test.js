@@ -77,6 +77,22 @@ test('lists evidence folder totals by category and time period', async () => {
   assert.deepEqual(calls[0].values, [ 'project-1', 'category-1' ]);
 });
 
+test('library root lists only evidence directly under the root, not categorized evidence', async () => {
+  const calls = [];
+  const repository = new EvidenceRepository({
+    async query(sql, values = []) {
+      const statement = String(sql).replace(/\s+/g, ' ').trim();
+      calls.push({ statement, values });
+      if (statement.startsWith('SELECT count(*)')) return { rows: [ { total: 4284 } ] };
+      return { rows: [] };
+    },
+  });
+  const result = await repository.list({ projectId: 'project-1', rootOnly: true });
+  assert.match(calls[0].statement, /e\.category_id IS NULL/);
+  assert.doesNotMatch(calls[0].statement, /WITH RECURSIVE scoped AS/);
+  assert.equal(result.total, 4284);
+});
+
 test('category listing defaults to the whole subtree and supports direct-only scope', async () => {
   const statements = [];
   const repository = new EvidenceRepository({

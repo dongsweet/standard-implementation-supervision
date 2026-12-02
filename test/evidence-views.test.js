@@ -13,12 +13,13 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /证据目录/);
   assert.match(view, /categoryPath\.forEach/);
   assert.match(view, /当前：<%= selectedCategory \? selectedCategoryLabel : '证据库' %>/);
-  assert.match(view, /选择11个分类目录|个目录/);
+  assert.match(view, /个目录/);
   assert.match(view, /证据分类目录/);
   assert.match(view, /childCategories\.forEach/);
   assert.match(view, /folders\.forEach/);
   assert.match(view, /evidence-folder-card/);
-  assert.match(view, /<% if \(inboxMode \|\| selectedCategory\) \{ %>[\s\S]*evidence-table/);
+  assert.match(view, /evidence-table/);
+  assert.doesNotMatch(view, /<% if \(inboxMode \|\| selectedCategory\) \{ %>/);
   assert.match(view, /id="evidenceFolderCreatePanel"/);
   assert.match(view, /id="evidenceFolderEditPanel"/);
   assert.doesNotMatch(view, /列表查看/);
@@ -26,8 +27,8 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.doesNotMatch(view, /browseMode === 'subcategories'/);
   assert.doesNotMatch(view, /browseMode === 'years' \|\| browseMode === 'periods'/);
   assert.doesNotMatch(view, /id="evidenceCategoryModal"/);
-  assert.match(controller, /const result = selectedCategory\s*\? await this\.ctx\.service\.evidence\.list/);
-  assert.match(controller, /: \{ rows: \[\], total: 0, page: 1, pageSize: 20, pageCount: 1 \}/);
+  assert.match(controller, /const result = await this\.ctx\.service\.evidence\.list/);
+  assert.match(controller, /rootOnly: !selectedCategory/);
   assert.match(controller, /categoryIsPeriodic && !period/);
 });
 
