@@ -136,8 +136,9 @@ class EvidenceRepository {
       LEFT JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
       LEFT JOIN evidence_blobs b ON b.id = v.blob_id
       WHERE ${predicates.join(' AND ')}
-      GROUP BY folder_key, folder_label
-      ORDER BY CASE WHEN folder_key = 'baseline' THEN 1 ELSE 0 END, folder_key DESC`, values);
+      GROUP BY ${keyExpression}
+      ORDER BY CASE WHEN (${keyExpression}) = 'baseline' THEN 1 ELSE 0 END,
+               (${keyExpression}) DESC`, values);
     return result.rows;
   }
 

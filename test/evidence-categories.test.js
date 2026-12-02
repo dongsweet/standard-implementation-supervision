@@ -67,7 +67,9 @@ test('lists evidence folder totals by category and time period', async () => {
   assert.equal(folders.length, 2);
   assert.match(calls[0].statement, /e\.project_id = \$1/);
   assert.match(calls[0].statement, /e\.category_id = \$2/);
-  assert.match(calls[0].statement, /folder_key = 'baseline' THEN 1 ELSE 0/);
+  assert.match(calls[0].statement, /GROUP BY CASE WHEN COALESCE\(e\.evidence_period, 'baseline'\)/);
+  assert.match(calls[0].statement, /ORDER BY CASE WHEN \(CASE WHEN COALESCE\(e\.evidence_period, 'baseline'\)/);
+  assert.doesNotMatch(calls[0].statement, /GROUP BY folder_key/);
   assert.deepEqual(calls[0].values, [ 'project-1', 'category-1' ]);
 });
 
