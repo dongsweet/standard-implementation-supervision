@@ -68,6 +68,20 @@ test('registers evidence pages and answer-link APIs before generic application p
   const router = fs.readFileSync(path.join(__dirname, '../app/router.js'), 'utf8');
   assert.match(router, /router\.get\('\/evidence', controller\.evidence\.index\)/);
   assert.match(router, /router\.get\('\/evidence\/inbox', controller\.evidence\.inbox\)/);
+  assert.match(router, /router\.get\('\/evidence\/duplicates', controller\.evidenceDuplicate\.index\)/);
   assert.match(router, /router\.post\('\/api\/answers\/:answerId\/evidence\/link'/);
   assert.match(router, /router\.get\('\/evidence\/:evidenceId\/download'/);
+});
+
+test('shows original evidence sources in candidate review and keeps duplicate governance review-only', () => {
+  const answerView = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
+  const duplicateView = fs.readFileSync(path.join(root, 'evidence/duplicates.ejs'), 'utf8');
+  const duplicateController = fs.readFileSync(path.join(__dirname, '../app/controller/evidenceDuplicate.js'), 'utf8');
+  assert.match(answerView, /candidate\.import_source_paths/);
+  assert.match(answerView, /原始来源：/);
+  assert.match(duplicateView, /SHA-256/);
+  assert.match(duplicateView, /原始来源/);
+  assert.match(duplicateView, /不自动改动数据/);
+  assert.doesNotMatch(duplicateView, /method="post"/);
+  assert.match(duplicateController, /requireProject\(this\.ctx, project\.id\)/);
 });

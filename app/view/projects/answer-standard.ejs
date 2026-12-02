@@ -174,11 +174,23 @@ const assignmentDisplayValue = detail => {
                 returnInput.type = 'hidden'; returnInput.name = 'returnTo'; returnInput.value = '<%= evidenceLinkReturnTo %>';
                 const idInput = document.createElement('input');
                 idInput.type = 'hidden'; idInput.name = 'evidenceId'; idInput.value = candidate.id;
-                const name = document.createElement('span');
-                name.className = 'small flex-grow-1'; name.textContent = [ candidate.name, candidate.topic ].filter(Boolean).join(' · ');
+                const details = document.createElement('div');
+                details.className = 'small flex-grow-1';
+                const name = document.createElement('div');
+                name.textContent = [ candidate.name, candidate.topic ].filter(Boolean).join(' · ');
+                details.append(name);
+                const sourcePaths = Array.isArray(candidate.import_source_paths)
+                  ? candidate.import_source_paths.filter(Boolean)
+                  : [];
+                if (sourcePaths.length) {
+                  const source = document.createElement('div');
+                  source.className = 'text-secondary text-break';
+                  source.textContent = `原始来源：${sourcePaths.slice(0, 2).join('；')}${sourcePaths.length > 2 ? ` 等 ${sourcePaths.length} 处` : ''}`;
+                  details.append(source);
+                }
                 const selectButton = document.createElement('button');
                 selectButton.type = 'submit'; selectButton.className = 'btn btn-sm btn-outline-primary'; selectButton.textContent = '关联';
-                form.append(csrfInput, returnInput, idInput, name, selectButton);
+                form.append(csrfInput, returnInput, idInput, details, selectButton);
                 candidates.append(form);
               });
             }

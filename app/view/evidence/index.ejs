@@ -98,6 +98,7 @@ const categoryUsable = category => {
           <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建一级分类</button>
         <% } %>
         <a class="btn btn-sm btn-outline-secondary" href="/evidence/inbox">待审核</a>
+        <a class="btn btn-sm btn-outline-secondary" href="/evidence/duplicates">重复治理</a>
       <% } %>
       <% if (inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
       <% if (canContribute) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceUploadModal">上传证据</button><% } %>

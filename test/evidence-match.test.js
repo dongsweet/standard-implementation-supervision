@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const Repository = require('../app/repository/evidenceMatch');
+const { normalizeDuplicateName, groupDuplicateFiles } = require('../app/lib/evidenceDuplicate');
 
 test('creates a chapter evidence match job only when descriptors exist', async () => {
   const calls = [];
@@ -30,4 +31,22 @@ test('chapter answer view exposes an explicit evidence match action and lazy evi
   assert.match(view, /api\/evidence-match-jobs/);
   assert.match(modal, /请输入关键词后搜索/);
   assert.match(descriptors, /查看候选/);
+});
+
+test('normalizes numbered and copy-suffixed evidence names into one duplicate group key', () => {
+  assert.equal(
+    normalizeDuplicateName('1601-曙光云计算集团股份有限公司-云平台规划和建设管理规范 (4).docx'),
+    normalizeDuplicateName('005曙光云计算集团股份有限公司-云平台规划和建设管理规范.docx'),
+  );
+});
+
+test('keeps same-name evidence versions as review candidates instead of merging them', () => {
+  const groups = groupDuplicateFiles([
+    { id: 'a', name: '制度A', sha256: 'a'.repeat(64) },
+    { id: 'b', name: '制度A (2)', sha256: 'b'.repeat(64) },
+    { id: 'c', name: '制度B', sha256: 'c'.repeat(64) },
+  ]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].sameContent, false);
+  assert.deepEqual(groups[0].items.map(item => item.id), [ 'a', 'b' ]);
 });

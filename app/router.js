@@ -15,6 +15,7 @@ module.exports = app => {
   router.post('/api/joint-reviews/:reviewId/human', controller.jointReview.saveHumanDecision);
   router.get('/evidence', controller.evidence.index);
   router.get('/evidence/inbox', controller.evidence.inbox);
+  router.get('/evidence/duplicates', controller.evidenceDuplicate.index);
   router.post('/evidence', controller.evidence.upload);
   router.post('/evidence/categories', controller.evidence.createCategory);
   router.post('/evidence/categories/:categoryId/move', controller.evidence.moveCategory);

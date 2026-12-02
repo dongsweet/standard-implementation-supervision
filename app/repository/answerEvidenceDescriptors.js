@@ -93,13 +93,26 @@ class AnswerEvidenceDescriptorRepository {
 
   async suggestions(projectId, descriptorId, limit = 8) {
     const result = await this.pool.query(`
-      SELECT d.id, d.value, d.normalized_value, d.normalized_title, d.evidence_code, d.evidence_title
+      SELECT d.id, d.value, d.normalized_value, d.normalized_title, d.evidence_code, d.evidence_title,
+             psi.chapter_code_snapshot AS source_chapter_code,
+             sc.name AS source_chapter_name
       FROM answer_evidence_descriptors d
+      LEFT JOIN project_standard_answers pa ON pa.id = d.answer_id
+      LEFT JOIN project_standard_items psi ON psi.project_id = pa.project_id
+        AND psi.standard_item_id = pa.standard_item_id
+      LEFT JOIN standard_items si ON si.id = psi.standard_item_id
+      LEFT JOIN standard_chapters sc ON sc.id = si.chapter_id
       WHERE d.id = $1 AND d.project_id = $2 AND d.is_active = true`, [ descriptorId, projectId ]);
     const descriptor = result.rows[0];
     if (!descriptor) return [];
+    const sourceChapterCode = descriptor.source_chapter_code || null;
+    const sourceChapterName = descriptor.source_chapter_name || null;
+    const sourceChapterPattern = sourceChapterCode
+      ? `(^|[^[:alnum:]])${String(sourceChapterCode).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^[:alnum:]]|$)`
+      : null;
     const candidates = await this.pool.query(`
       SELECT e.id, e.name, e.category, e.topic, e.evidence_period, e.status,
+             e.import_source_paths,
              v.id AS version_id, v.original_filename,
              max(
                CASE
@@ -108,6 +121,15 @@ class AnswerEvidenceDescriptorRepository {
                  WHEN a.alias LIKE '%' || $4 || '%' OR $4 LIKE '%' || a.alias || '%' THEN 60
                  ELSE 0
                END
+               + CASE WHEN $5 IS NOT NULL AND EXISTS (
+                   SELECT 1
+                   FROM jsonb_array_elements_text(COALESCE(e.import_source_paths, '[]'::jsonb)) source_path
+                   WHERE source_path ~* $5
+                 ) THEN 35 ELSE 0 END
+               + CASE WHEN $6 IS NOT NULL AND EXISTS (
+                   SELECT 1 FROM jsonb_array_elements_text(COALESCE(e.import_source_paths, '[]'::jsonb)) source_path
+                   WHERE source_path ILIKE '%' || $6 || '%'
+                 ) THEN 20 ELSE 0 END
              )::integer AS score
       FROM evidence_materials e
       JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
@@ -124,13 +146,15 @@ class AnswerEvidenceDescriptorRepository {
             AND (a.alias LIKE '%' || $4 || '%' OR $4 LIKE '%' || a.alias || '%')
           )
         )
-      GROUP BY e.id, v.id
+      GROUP BY e.id, v.id, e.import_source_paths
       ORDER BY score DESC, e.topic, e.name
-      LIMIT $5`, [
+      LIMIT $7`, [
       projectId,
       descriptor.normalized_value,
       descriptor.evidence_code,
       descriptor.normalized_title,
+      sourceChapterPattern,
+      sourceChapterName,
       limit,
     ]);
     return candidates.rows;

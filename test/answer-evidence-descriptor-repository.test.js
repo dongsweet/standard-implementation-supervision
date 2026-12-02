@@ -120,3 +120,24 @@ test('resynchronizes a changed answer with stable descriptor identity for unchan
   assert.ok(deactivate);
   assert.deepEqual(deactivate.values[0], [ 'descriptor-b' ]);
 });
+
+test('uses a bounded chapter pattern when ranking evidence sources', async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, values = []) {
+      const statement = String(sql).replace(/\s+/g, ' ').trim();
+      calls.push({ statement, values });
+      if (statement.includes('FROM answer_evidence_descriptors')) {
+        return { rowCount: 1, rows: [ {
+          id: 'descriptor-1', source_chapter_code: '6', source_chapter_name: '系统开发与供应链安全',
+        } ] };
+      }
+      return { rowCount: 0, rows: [] };
+    },
+  };
+  const repository = new AnswerEvidenceDescriptorRepository(pool);
+  await repository.suggestions('project-1', 'descriptor-1');
+  const candidateQuery = calls[1];
+  assert.match(candidateQuery.statement, /source_path ~\* \$5/);
+  assert.equal(candidateQuery.values[4], '(^|[^[:alnum:]])6([^[:alnum:]]|$)');
+});
