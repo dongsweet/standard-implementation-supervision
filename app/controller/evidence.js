@@ -20,10 +20,11 @@ class EvidenceController extends Controller {
     const selectedCategory = categories.find(category => category.id === categoryId) || null;
     const requestedPeriod = String(this.ctx.query.period || '');
     const periodMatch = requestedPeriod.match(/^(20\d{2})/);
-    const year = selectedCategory
+    const categoryIsPeriodic = selectedCategory?.is_periodic === true;
+    const year = selectedCategory && categoryIsPeriodic
       ? String(this.ctx.query.year || periodMatch?.[1] || '')
       : '';
-    const period = selectedCategory
+    const period = selectedCategory && categoryIsPeriodic
       && (requestedPeriod === 'baseline' || /^20\d{2}(?:-(?:0[1-9]|1[0-2]|Q[1-4]))?$/.test(requestedPeriod))
       ? requestedPeriod
       : '';
@@ -32,8 +33,11 @@ class EvidenceController extends Controller {
     const listMode = String(this.ctx.query.view || '') === 'list'
       || Boolean(search || status || period);
     let browseMode = 'categories';
-    if (selectedCategory) browseMode = period || listMode ? 'records' : year ? 'periods' : 'years';
-    if (!selectedCategory && listMode) browseMode = 'records';
+    if (selectedCategory) {
+      browseMode = !categoryIsPeriodic
+        ? 'records'
+        : period || listMode ? 'records' : year ? 'periods' : 'years';
+    } else if (listMode) browseMode = 'records';
     const result = listMode || browseMode === 'records'
       ? await this.ctx.service.evidence.list(project.id, {
         ...this.ctx.query,

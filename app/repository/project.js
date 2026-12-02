@@ -86,10 +86,11 @@ class ProjectRepository {
     for (const category of DEFAULT_EVIDENCE_CATEGORIES) {
       await client.query(`
         INSERT INTO evidence_categories
-          (project_id, code, name, description, sort_order)
-        VALUES ($1, $2, $3, $4, $5)
+          (project_id, code, name, description, sort_order, is_periodic)
+        VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (project_id, code) DO NOTHING`, [
-        projectId, category.code, category.name, category.description, category.sortOrder,
+        projectId, category.code, category.name, category.description,
+        category.sortOrder, category.isPeriodic,
       ]);
     }
   }

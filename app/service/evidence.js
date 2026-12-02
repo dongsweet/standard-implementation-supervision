@@ -82,6 +82,7 @@ class EvidenceService extends Service {
     const code = String(payload.code || '').trim().toUpperCase();
     const sortOrder = Number.parseInt(payload.sortOrder, 10);
     const isActive = payload.isActive === true || payload.isActive === 'true' || payload.isActive === 'on';
+    const isPeriodic = payload.isPeriodic === true || payload.isPeriodic === 'true' || payload.isPeriodic === 'on';
     if (!name) this.ctx.throw(400, '请填写分类名称');
     if (code && !/^[A-Z0-9-]{1,40}$/.test(code)) this.ctx.throw(400, '分类编码只能使用字母、数字和短横线');
     return {
@@ -90,6 +91,7 @@ class EvidenceService extends Service {
       code,
       sortOrder: Number.isFinite(sortOrder) ? sortOrder : null,
       isActive,
+      isPeriodic,
     };
   }
 
@@ -106,6 +108,7 @@ class EvidenceService extends Service {
         code,
         description: category.description,
         sortOrder,
+        isPeriodic: category.isPeriodic,
         actorId,
       });
     } catch (error) {
@@ -127,6 +130,7 @@ class EvidenceService extends Service {
         description: category.description,
         sortOrder: category.sortOrder ?? existing.sort_order,
         isActive: payload.isActive === undefined ? existing.is_active : category.isActive,
+        isPeriodic: payload.isPeriodic === undefined ? existing.is_periodic : category.isPeriodic,
         actorId: this.ctx.session.userId,
       });
     } catch (error) {

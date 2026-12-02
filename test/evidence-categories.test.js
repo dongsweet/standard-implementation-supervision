@@ -25,6 +25,10 @@ test('defines the agreed eleven project evidence categories in stable order', ()
   assert.deepEqual(DEFAULT_EVIDENCE_CATEGORIES.map(category => category.code), [
     '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11',
   ]);
+  assert.deepEqual(
+    DEFAULT_EVIDENCE_CATEGORIES.filter(category => category.isPeriodic).map(category => category.code),
+    [ '03', '04', '05', '06', '08' ]
+  );
 });
 
 test('lists every project category including categories with zero evidence', async () => {

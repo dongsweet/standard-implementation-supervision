@@ -93,7 +93,7 @@ class EvidenceRepository {
 
   async listCategories(projectId) {
     const result = await this.pool.query(`
-      SELECT c.id, c.code, c.name, c.description, c.sort_order, c.is_active,
+      SELECT c.id, c.code, c.name, c.description, c.sort_order, c.is_active, c.is_periodic,
              count(e.id)::integer AS total,
              count(e.id) FILTER (WHERE e.status = 'active')::integer AS active_count,
              count(e.id) FILTER (WHERE e.status = 'pending_review')::integer AS pending_count,
@@ -145,21 +145,21 @@ class EvidenceRepository {
   async findCategory(projectId, categoryId) {
     if (!categoryId) return null;
     const result = await this.pool.query(`
-      SELECT id, project_id, code, name, description, sort_order, is_active
+      SELECT id, project_id, code, name, description, sort_order, is_active, is_periodic
       FROM evidence_categories
       WHERE id = $1 AND project_id = $2`, [ categoryId, projectId ]);
     return result.rows[0] || null;
   }
 
-  async createCategory({ projectId, name, code, description, sortOrder, actorId }) {
+  async createCategory({ projectId, name, code, description, sortOrder, isPeriodic = false, actorId }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       const result = await client.query(`
         INSERT INTO evidence_categories
-          (project_id, code, name, description, sort_order, created_by, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, now())
-        RETURNING *`, [ projectId, code, name, description, sortOrder, actorId || null ]);
+          (project_id, code, name, description, sort_order, is_periodic, created_by, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+        RETURNING *`, [ projectId, code, name, description, sortOrder, isPeriodic, actorId || null ]);
       await this.recordAudit(client, actorId, 'create_category', result.rows[0].id, {
         projectId, code, name,
       });
@@ -173,18 +173,21 @@ class EvidenceRepository {
     }
   }
 
-  async updateCategory({ projectId, categoryId, name, description, sortOrder, isActive, actorId }) {
+  async updateCategory({ projectId, categoryId, name, description, sortOrder, isActive, isPeriodic, actorId }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       const result = await client.query(`
         UPDATE evidence_categories
-        SET name = $3, description = $4, sort_order = $5, is_active = $6, updated_at = now()
+        SET name = $3, description = $4, sort_order = $5, is_active = $6,
+            is_periodic = $7, updated_at = now()
         WHERE id = $1 AND project_id = $2
-        RETURNING *`, [ categoryId, projectId, name, description, sortOrder, isActive ]);
+        RETURNING *`, [
+        categoryId, projectId, name, description, sortOrder, isActive, isPeriodic,
+      ]);
       if (result.rowCount) {
         await this.recordAudit(client, actorId, 'update_category', categoryId, {
-          projectId, name, isActive,
+          projectId, name, isActive, isPeriodic,
         });
       }
       await client.query('COMMIT');

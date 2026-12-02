@@ -19,7 +19,10 @@ test('browses project evidence in category, year, and period folders', () => {
   assert.match(view, /无明确周期/);
   assert.match(view, /按项目证据目录浏览/);
   assert.match(controller, /browseMode = 'categories'/);
-  assert.match(controller, /browseMode = period \|\| listMode \? 'records' : year \? 'periods' : 'years'/);
+  assert.match(controller, /!categoryIsPeriodic\s*\? 'records'/);
+  assert.match(view, /按年份\/月份归档/);
+  assert.match(view, /周期目录/);
+  assert.match(view, /直接浏览/);
 });
 
 test('exposes the evidence library without the construction placeholder', () => {
