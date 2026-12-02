@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const { formatAnswerAssignments, normalizeKey, splitEvidence } = require('../lib/projectWorkbookImport');
 const { normalizeDetails, parseSubmittedAssignmentText } = require('../lib/answerAssignment');
 const { normalizeDefinition } = require('../lib/dedupe');
@@ -85,6 +86,31 @@ const STATUS_LABELS = {
   not_satisfied: '不符合',
 };
 const KEY_LABELS = { true: '是', false: '否' };
+
+function answerFingerprintState(item) {
+  return {
+    complianceDescription: item.current_compliance_description ?? null,
+    actualEvidence: item.current_actual_evidence ?? null,
+    applicability: item.current_applicability ?? null,
+    status: item.current_status ?? null,
+    answerNotes: item.current_answer_notes ?? null,
+  };
+}
+
+function branchAnswerFingerprint(entries) {
+  const canonical = entries
+    .map(entry => ({
+      branchId: String(entry.branchId || ''),
+      standardItemId: String(entry.standardItemId || ''),
+      ...answerFingerprintState(entry),
+    }))
+    .sort((left, right) => {
+      const leftKey = `${left.branchId}|${left.standardItemId}`;
+      const rightKey = `${right.branchId}|${right.standardItemId}`;
+      return leftKey.localeCompare(rightKey);
+    });
+  return crypto.createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
+}
 
 function currentAssignmentText(item) {
   return formatAnswerAssignments(
@@ -407,6 +433,8 @@ class ProjectWorkbookImportRepository {
         { ...row, standardItemId: unique[0].standard_item_id, itemCodeSnapshot: unique[0].item_code_snapshot },
         currentSource || currentItem
       );
+      match.branchId = branchSheetImport ? String(row.branchId || '') : targetBranchId || '';
+      match.previewAnswerState = answerFingerprintState(currentItem);
       match.importFields = buildImportChanges(match, currentItem, { branchImport });
       match.importChanges = match.importFields.filter(field => field.changed);
       matches.push(match);
@@ -437,7 +465,7 @@ class ProjectWorkbookImportRepository {
     const pageCount = Math.max(1, Math.ceil(filteredPreviewRows.length / pageSize));
     const page = Math.min(Math.max(Number(previewPage) || 1, 1), pageCount);
     const start = (page - 1) * pageSize;
-    return {
+    const reviewResult = {
       job,
       cloudCenters,
       cloudGroups: job.payload.cloudCenterNames || [],
@@ -486,6 +514,30 @@ class ProjectWorkbookImportRepository {
         last: Math.min(start + pageSize, filteredPreviewRows.length),
       },
     };
+    if (branchImport && job.status === 'ready') {
+      const previewState = {
+        hash: branchAnswerFingerprint(matches.map(match => ({
+          branchId: match.branchId,
+          standardItemId: match.standardItemId,
+          ...match.previewAnswerState,
+        }))),
+        matchedCount: matches.length,
+        previewedAt: new Date().toISOString(),
+      };
+      const stored = await this.pool.query(`
+        UPDATE project_data_import_jobs
+        SET cloud_mapping = jsonb_set(
+          COALESCE(cloud_mapping, '{}'::jsonb),
+          '{preview}',
+          $3::jsonb,
+          true
+        )
+        WHERE project_id = $1 AND id = $2 AND status = 'ready'
+        RETURNING cloud_mapping`,
+      [ projectId, jobId, JSON.stringify(previewState) ]);
+      reviewResult.job.cloud_mapping = stored.rows[0]?.cloud_mapping || { preview: previewState };
+    }
+    return reviewResult;
   }
 
   async apply({ projectId, jobId, cloudCenterIds, acknowledgeUnmatched, acknowledgeContentDifferences, acknowledgeAssignmentReview, actorId }) {
@@ -605,10 +657,12 @@ class ProjectWorkbookImportRepository {
           continue;
         }
         const currentSource = sourceById.get(candidates[0].standard_item_id);
-        matches.push(normalizeAnswerRow(
+        const match = normalizeAnswerRow(
           { ...row, standardItemId: candidates[0].standard_item_id },
           currentSource || candidates[0]
-        ));
+        );
+        match.branchId = branchSheetImport ? String(row.branchId || '') : targetBranchId || '';
+        matches.push(match);
         if (row.sourceKind !== 'answer' && row.content && normalizedContent(row.content) !== normalizedContent(standardContentForComparison(candidates[0]))) contentDifferences.push(row);
       }
       if (unmatched.length && !acknowledgeUnmatched) {
@@ -632,6 +686,45 @@ class ProjectWorkbookImportRepository {
         const error = new Error('项目基线中没有匹配的条款，无法导入');
         error.code = 'PROJECT_IMPORT_NO_MATCH';
         throw error;
+      }
+      if (branchImport) {
+        const preview = job.cloud_mapping?.preview;
+        if (!preview?.hash) {
+          const error = new Error('未找到分支预览校验记录，请先预览并确认后重新导入');
+          error.code = 'PROJECT_IMPORT_PREVIEW_STALE';
+          throw error;
+        }
+        const branchIds = [ ...new Set(matches.map(match => String(match.branchId || '')).filter(Boolean)) ];
+        const currentStates = branchIds.length
+          ? await client.query(`
+              SELECT standard_item_id, cloud_center_id AS branch_id,
+                     compliance_description AS current_compliance_description,
+                     actual_evidence AS current_actual_evidence,
+                     applicability AS current_applicability,
+                     status AS current_status,
+                     answer_notes AS current_answer_notes
+              FROM project_standard_answers
+              WHERE project_id = $1
+                AND cloud_center_id = ANY($2::uuid[])`,
+          [ projectId, branchIds ])
+          : { rows: [] };
+        const currentStateByKey = new Map(currentStates.rows.map(state => [
+          [ state.standard_item_id, state.branch_id ].join('|'),
+          state,
+        ]));
+        const currentFingerprint = branchAnswerFingerprint(matches.map(match => {
+          const current = currentStateByKey.get([ match.standardItemId, match.branchId ].join('|')) || {};
+          return {
+            branchId: match.branchId,
+            standardItemId: match.standardItemId,
+            ...answerFingerprintState(current),
+          };
+        }));
+        if (currentFingerprint !== preview.hash) {
+          const error = new Error('预览后分支机构应答已被修改，已停止导入。请重新上传或重新预览后再确认');
+          error.code = 'PROJECT_IMPORT_PREVIEW_STALE';
+          throw error;
+        }
       }
 
       let answerCount = 0;
@@ -695,9 +788,14 @@ class ProjectWorkbookImportRepository {
           await addEvidence(globalAnswer.rows[0].id, row.actualEvidence || row.pendingEvidence, { scope: row.actualEvidence ? 'actual' : 'pending' });
         }
         if (branchImport) {
-          const hasBranchData = Boolean(row.complianceDescription || row.actualEvidence
-            || row.applicability != null || row.answerStatus != null || row.answerNotes);
-          if (hasBranchData) {
+          const providedBranchFields = [
+            row.complianceDescription,
+            row.actualEvidence,
+            row.applicability,
+            row.answerStatus,
+            row.answerNotes,
+          ].filter(value => value !== null && value !== undefined && value !== '').length;
+          if (providedBranchFields > 0) {
             const branchId = branchSheetImport ? String(row.branchId || '') : targetBranchId;
             const cloudAnswer = await client.query(`
               INSERT INTO project_standard_answers
@@ -876,4 +974,10 @@ class ProjectWorkbookImportRepository {
   }
 }
 
-module.exports = { ProjectWorkbookImportRepository, parseCheckedAt, resultStatus, resolveCenterId };
+module.exports = {
+  ProjectWorkbookImportRepository,
+  branchAnswerFingerprint,
+  parseCheckedAt,
+  resultStatus,
+  resolveCenterId,
+};

@@ -36,7 +36,9 @@ test('renders field-level import comparisons with partial highlighting', () => {
   assert.match(overviewView, /按单元格导入/);
   assert.match(manageView, /其他应答列只有填写的单元格会更新/);
   assert.match(view, /导入内容预览/);
-  assert.match(view, /<th>当前值<\/th><th>导入后<\/th><th>结果<\/th>/);
+  assert.match(view, /isBranchImport \? '分支当前值' : '当前值'/);
+  assert.match(view, /isBranchImport \? '导入后分支值' : '导入后'/);
+  assert.match(view, /<th>结果<\/th>/);
   assert.match(view, /renderImportDiff\(change\.beforeSegments\)/);
   assert.match(view, /renderImportDiff\(change\.afterSegments\)/);
   assert.match(view, /\.import-diff-fragment \{ color:#b42318/);

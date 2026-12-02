@@ -6,12 +6,16 @@ const {
   parseProjectRows,
   parseAnswerWorkbookRows,
   parseBranchAnswerWorkbookRows,
+  mapBranchSheetsToProjects,
   parseApplicability,
   parseAnswerStatus,
   parseStatus,
   splitEvidence,
 } = require('../app/lib/projectWorkbookImport');
-const { ProjectWorkbookImportRepository } = require('../app/repository/projectWorkbookImport');
+const {
+  ProjectWorkbookImportRepository,
+  branchAnswerFingerprint,
+} = require('../app/repository/projectWorkbookImport');
 const { parseSubmittedAssignmentText } = require('../app/lib/answerAssignment');
 let ExcelJS;
 let buildProjectAnswerWorkbook;
@@ -192,6 +196,27 @@ test('parses multi-branch sheets and ignores sheets with no filled rows', () => 
   } ]);
   assert.equal(parenthesizedTitle.rows[0].branchName, '新疆政务云（曙光云）');
   assert.equal(parenthesizedTitle.rows[0].branchCode, 'BRANCH-XJ');
+});
+
+test('rejects duplicate standard number rows within one branch sheet', () => {
+  assert.throws(() => parseBranchAnswerWorkbookRows([ {
+    name: '抚州',
+    rows: [
+      [ '分支机构：抚州（BRANCH-FZ） · 标准甲' ],
+      [ '标准化编号', '条款号', '安全措施运行情况描述', '实际证据', '适用性标记', '符合性标记', '备注' ],
+      [ 'STD-07002', '7.1.1 a)', '第一行措施', '', '适用', '符合', '' ],
+      [ 'std 07002', '7.1.1 a)', '第二行措施', '', '适用', '符合', '' ],
+    ],
+  } ]), /标准化编号.*重复/);
+});
+
+test('blocks two branch sheets that resolve to the same project branch', () => {
+  assert.throws(() => mapBranchSheetsToProjects([
+    { sheetName: '抚州A', branchName: '抚州', branchCode: 'BRANCH-FZ' },
+    { sheetName: '抚州B', branchName: '抚州别名', branchCode: 'BRANCH-FZ' },
+  ], [
+    { id: 'branch-fz', name: '曙光抚州市政务云', code: 'BRANCH-FZ' },
+  ]), /指向同一个项目分支机构/);
 });
 
 test('parses the branch answer template description column', () => {
@@ -715,17 +740,26 @@ test('writes only the selected branch answer and its evidence during branch impo
       assignmentDetails: [], cloudCenters: {}, supervision: [],
     } ],
   };
+  const previewHash = branchAnswerFingerprint([ {
+    branchId: 'branch-1', standardItemId: 'item-07002',
+    current_compliance_description: null, current_actual_evidence: null,
+    current_applicability: null, current_status: null, current_answer_notes: null,
+  } ]);
   const client = {
     async query(sql, values) {
       const statement = sql.replace(/\s+/g, ' ').trim();
       calls.push({ statement, values });
       if ([ 'BEGIN', 'COMMIT', 'ROLLBACK' ].includes(statement)) return { rowCount: 0, rows: [] };
       if (statement.includes('FROM project_data_import_jobs') && statement.includes('FOR UPDATE')) {
-        return { rowCount: 1, rows: [ { id: 'job-1', status: 'ready', original_filename: 'branch.xlsx', payload } ] };
+        return { rowCount: 1, rows: [ {
+          id: 'job-1', status: 'ready', original_filename: 'branch.xlsx', payload,
+          cloud_mapping: { preview: { hash: previewHash } },
+        } ] };
       }
       if (statement.includes('FROM project_cloud_centers')) {
         return { rowCount: 1, rows: [ { id: 'branch-1', code: 'BRANCH-1', name: '抚州' } ] };
       }
+      if (statement.includes('FROM project_standard_answers')) return { rowCount: 0, rows: [] };
       if (statement.includes('WITH project_items AS')) return { rowCount: 1, rows: [ {
         standard_item_id: 'item-07002', source_item_id: 'item-07002',
         item_code_snapshot: '7.1.1 a)', standard_number_snapshot: '31168-2023-07002',
@@ -769,6 +803,71 @@ test('writes only the selected branch answer and its evidence during branch impo
   assert.equal(result.executionCount, 0);
 });
 
+test('aborts branch import when the branch answer changed after preview', async () => {
+  const calls = [];
+  const payload = {
+    importMode: 'answer', importScope: 'branch', targetBranchId: 'branch-1',
+    standardVersionId: 'version-1',
+    rows: [ {
+      sourceKind: 'answer', standardNumber: 'STD-07002', clauseNumber: '7.1.1 a)',
+      complianceDescription: '导入措施', actualEvidence: '导入证据',
+      applicability: 'applicable', answerStatus: 'satisfied', answerNotes: '',
+      assignmentDetails: [], cloudCenters: {}, supervision: [],
+    } ],
+  };
+  const previewHash = branchAnswerFingerprint([ {
+    branchId: 'branch-1', standardItemId: 'item-07002',
+    current_compliance_description: '预览时措施', current_actual_evidence: null,
+    current_applicability: 'applicable', current_status: 'partially_satisfied', current_answer_notes: null,
+  } ]);
+  const client = {
+    async query(sql, values) {
+      const statement = sql.replace(/\s+/g, ' ').trim();
+      calls.push({ statement, values });
+      if ([ 'BEGIN', 'ROLLBACK' ].includes(statement)) return { rowCount: 0, rows: [] };
+      if (statement.includes('FROM project_data_import_jobs') && statement.includes('FOR UPDATE')) {
+        return { rowCount: 1, rows: [ {
+          id: 'job-1', status: 'ready', original_filename: 'branch.xlsx', payload,
+          cloud_mapping: { preview: { hash: previewHash } },
+        } ] };
+      }
+      if (statement.includes('FROM project_cloud_centers')) {
+        return { rowCount: 1, rows: [ { id: 'branch-1', code: 'BRANCH-1', name: '抚州' } ] };
+      }
+      if (statement.includes('WITH project_items AS')) return { rowCount: 1, rows: [ {
+        standard_item_id: 'item-07002', source_item_id: 'item-07002',
+        item_code_snapshot: '7.1.1 a)', standard_number_snapshot: 'STD-07002',
+        explanation_snapshot: null, content_snapshot: '条款正文。',
+        item_code: '7.1.1 a)', standard_number: 'STD-07002',
+        explanation: null, content: '条款正文。', snapshot_missing: false, chapter_code: '7',
+      } ] };
+      if (statement.includes('FROM project_standard_answers')) {
+        return { rowCount: 1, rows: [ {
+          standard_item_id: 'item-07002', branch_id: 'branch-1',
+          current_compliance_description: '预览后被其他人修改',
+          current_actual_evidence: null,
+          current_applicability: 'applicable',
+          current_status: 'satisfied',
+          current_answer_notes: null,
+        } ] };
+      }
+      throw new Error(`Unexpected query: ${statement}`);
+    },
+    release() {},
+  };
+  const repository = new ProjectWorkbookImportRepository({ connect: async () => client });
+  await assert.rejects(
+    repository.apply({
+      projectId: 'project-1', jobId: 'job-1', cloudCenterIds: [],
+      acknowledgeUnmatched: false, acknowledgeContentDifferences: false,
+      acknowledgeAssignmentReview: false, actorId: 'user-1',
+    }),
+    error => error.code === 'PROJECT_IMPORT_PREVIEW_STALE' && /已被修改/.test(error.message),
+  );
+  assert.ok(calls.some(call => call.statement === 'ROLLBACK'));
+  assert.equal(calls.some(call => call.statement.startsWith('INSERT INTO project_standard_answers')), false);
+});
+
 test('writes each multi-branch sheet to its own branch and keeps same-name evidence isolated', async () => {
   const calls = [];
   const payload = {
@@ -787,13 +886,28 @@ test('writes each multi-branch sheet to its own branch and keeps same-name evide
       assignmentDetails: [], cloudCenters: {}, supervision: [],
     } ],
   };
+  const previewHash = branchAnswerFingerprint([
+    {
+      branchId: 'branch-fz', standardItemId: 'item-07002',
+      current_compliance_description: null, current_actual_evidence: null,
+      current_applicability: null, current_status: null, current_answer_notes: null,
+    },
+    {
+      branchId: 'branch-xj', standardItemId: 'item-07002',
+      current_compliance_description: null, current_actual_evidence: null,
+      current_applicability: null, current_status: null, current_answer_notes: null,
+    },
+  ]);
   const client = {
     async query(sql, values) {
       const statement = sql.replace(/\s+/g, ' ').trim();
       calls.push({ statement, values });
       if ([ 'BEGIN', 'COMMIT', 'ROLLBACK' ].includes(statement)) return { rowCount: 0, rows: [] };
       if (statement.includes('FROM project_data_import_jobs') && statement.includes('FOR UPDATE')) {
-        return { rowCount: 1, rows: [ { id: 'job-1', status: 'ready', original_filename: 'branches.xlsx', payload } ] };
+        return { rowCount: 1, rows: [ {
+          id: 'job-1', status: 'ready', original_filename: 'branches.xlsx', payload,
+          cloud_mapping: { preview: { hash: previewHash } },
+        } ] };
       }
       if (statement.includes('FROM project_cloud_centers')) {
         return { rowCount: 2, rows: [
@@ -801,6 +915,7 @@ test('writes each multi-branch sheet to its own branch and keeps same-name evide
           { id: 'branch-xj', code: 'XJ', name: '新疆' },
         ] };
       }
+      if (statement.includes('FROM project_standard_answers')) return { rowCount: 0, rows: [] };
       if (statement.includes('WITH project_items AS')) return { rowCount: 1, rows: [ {
         standard_item_id: 'item-07002', source_item_id: 'item-07002',
         item_code_snapshot: '7.1.1 a)', standard_number_snapshot: 'STD-07002',

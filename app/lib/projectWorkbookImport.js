@@ -32,6 +32,10 @@ function normalizeKey(value) {
     .trim();
 }
 
+function normalizeIdentifier(value) {
+  return normalizeKey(value).replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
+}
+
 function importError(message) {
   const error = new Error(message);
   error.status = 400;
@@ -363,6 +367,48 @@ function branchSheetContext(sheet) {
   return { branchName: match[1].trim(), branchCode: match[2].trim() };
 }
 
+function mapBranchSheetsToProjects(branchSheets, projectBranches) {
+  const byCode = new Map();
+  const byName = new Map();
+  for (const branch of projectBranches) {
+    if (branch.code) {
+      const key = normalizeKey(branch.code);
+      if (!byCode.has(key)) byCode.set(key, []);
+      byCode.get(key).push(branch);
+    }
+    const key = normalizeKey(branch.name);
+    if (!byName.has(key)) byName.set(key, []);
+    byName.get(key).push(branch);
+  }
+  const resolveBranch = sheet => {
+    const codeMatches = byCode.get(normalizeKey(sheet.branchCode)) || [];
+    const nameMatches = byName.get(normalizeKey(sheet.branchName)) || [];
+    const matches = codeMatches.length ? codeMatches : nameMatches;
+    if (matches.length !== 1) {
+      throw importError(
+        matches.length
+          ? `分支机构工作表“${sheet.sheetName}”匹配到多个分支机构`
+          : `分支机构工作表“${sheet.sheetName}”未匹配到当前项目的分支机构`,
+      );
+    }
+    return matches[0];
+  };
+  const mapped = branchSheets.map(sheet => {
+    const branch = resolveBranch(sheet);
+    return { ...sheet, branchId: branch.id };
+  });
+  const sheetByTarget = new Map();
+  for (const sheet of mapped) {
+    if (sheetByTarget.has(sheet.branchId)) {
+      throw importError(
+        `分支机构工作表“${sheetByTarget.get(sheet.branchId)}”和“${sheet.sheetName}”指向同一个项目分支机构，已阻止导入`,
+      );
+    }
+    sheetByTarget.set(sheet.branchId, sheet.sheetName);
+  }
+  return mapped;
+}
+
 function parseBranchAnswerWorkbookRows(sheets) {
   const branchSheets = [];
   const rows = [];
@@ -371,7 +417,10 @@ function parseBranchAnswerWorkbookRows(sheets) {
     const context = branchSheetContext(sheet);
     if (!context) continue;
     detectedSheetCount += 1;
-    const parsed = parseAnswerWorkbookRows([ sheet ], { allowEmpty: true });
+    const parsed = parseAnswerWorkbookRows([ sheet ], {
+      allowEmpty: true,
+      rejectDuplicateRows: true,
+    });
     if (!parsed) throw importError(`分支机构工作表“${sheet.name}”缺少“标准化编号”或应答列`);
     if (!parsed.rows.length) continue;
     branchSheets.push({
@@ -403,7 +452,7 @@ function parseBranchAnswerWorkbookRows(sheets) {
   };
 }
 
-function parseAnswerWorkbookRows(sheets, { allowEmpty = false } = {}) {
+function parseAnswerWorkbookRows(sheets, { allowEmpty = false, rejectDuplicateRows = false } = {}) {
   const detailSheet = sheets.find(sheet => findHeaderRow(sheet.rows || [], [ '标准化编号', '原文占位符' ]));
   const summarySheets = sheets.filter(sheet => sheet !== detailSheet
     && findHeaderRow(sheet.rows || [], [ '标准化编号' ])
@@ -414,6 +463,7 @@ function parseAnswerWorkbookRows(sheets, { allowEmpty = false } = {}) {
   if (!summarySheets.length && !detailSheet) return null;
 
   const byNumber = new Map();
+  const branchIdentifierRows = new Map();
   const getRow = (standardNumber, sourceSheet, sourceRow) => {
     const key = normalizeKey(standardNumber);
     if (!key) return null;
@@ -470,6 +520,17 @@ function parseAnswerWorkbookRows(sheets, { allowEmpty = false } = {}) {
       if (!rawNumber) continue;
       const hasProjectSequence = Boolean(cellText(source[map.projectSequence]).trim());
       const projectSequence = answerField(source[map.projectSequence], { hasProjectSequence });
+      if (rejectDuplicateRows) {
+        const identifier = normalizeIdentifier(rawNumber);
+        if (branchIdentifierRows.has(identifier)) {
+          const previous = branchIdentifierRows.get(identifier);
+          throw importError(
+            `标准化编号“${rawNumber}”在分支机构工作表“${summarySheet.name}”中重复`
+              + `（第${previous.sourceRow}行、第${rowIndex + 1}行）`,
+          );
+        }
+        branchIdentifierRows.set(identifier, { sourceRow: rowIndex + 1 });
+      }
       const row = getRow(rawNumber, summarySheet.name, rowIndex + 1);
       row.clauseNumber = row.clauseNumber || answerField(source[map.clauseNumber], { hasProjectSequence });
       row.projectSequence = row.projectSequence || projectSequence;
@@ -755,6 +816,7 @@ module.exports = {
   buildAnswerAssignmentDetails,
   DEFAULT_CLOUD_CENTERS,
   formatAnswerAssignments,
+  mapBranchSheetsToProjects,
   parseProjectRows,
   parseAnswerWorkbookRows,
   parseBranchAnswerWorkbookRows,
