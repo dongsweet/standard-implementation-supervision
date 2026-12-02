@@ -146,6 +146,7 @@ const categoryUsable = category => {
   <% if (!inboxMode) { %><div class="col-lg-3"><label class="form-label small mb-1">状态</label><select class="form-select form-select-sm" name="status"><option value="">全部状态</option><% Object.entries(statusLabels).forEach(([value, label]) => { %><option value="<%= value %>" <%= filters.status === value ? 'selected' : '' %>><%= label %></option><% }) %></select></div><% } %>
   <div class="col-lg-2 d-flex gap-2"><button class="btn btn-sm btn-primary" type="submit">筛选</button><a class="btn btn-sm btn-outline-secondary" href="<%= returnTo %>">重置</a></div>
 </form></div></div>
+<% } %>
 
 <% if (!inboxMode && (browseMode === 'categories' || childCategories.length || folders.length)) { %>
 <div class="mb-3">
@@ -200,6 +201,7 @@ const categoryUsable = category => {
 </div>
 <% } %>
 
+<% if (inboxMode || selectedCategory) { %>
 <div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0 evidence-table">
   <thead><tr><th>证据名称</th><th>分类与周期</th><th>状态</th><th>文件</th><th>引用</th><th>更新</th><th>操作</th></tr></thead>
   <tbody>
