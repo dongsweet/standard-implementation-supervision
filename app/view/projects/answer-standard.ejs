@@ -185,7 +185,8 @@ const assignmentDisplayValue = detail => {
                 if (sourcePaths.length) {
                   const source = document.createElement('div');
                   source.className = 'text-secondary text-break';
-                  source.textContent = `原始来源：${sourcePaths.slice(0, 2).join('；')}${sourcePaths.length > 2 ? ` 等 ${sourcePaths.length} 处` : ''}`;
+                  source.textContent = '原始来源：' + sourcePaths.slice(0, 2).join('；')
+                    + (sourcePaths.length > 2 ? ' 等 ' + sourcePaths.length + ' 处' : '');
                   details.append(source);
                 }
                 const selectButton = document.createElement('button');
