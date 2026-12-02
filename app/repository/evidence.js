@@ -7,7 +7,10 @@ class EvidenceRepository {
     this.pool = pool;
   }
 
-  async list({ projectId, search = '', status = '', categoryId = '', period = '', year = '', page = 1, pageSize = 20 }) {
+  async list({
+    projectId, search = '', status = '', categoryId = '', categoryScope = 'subtree',
+    period = '', year = '', page = 1, pageSize = 20,
+  }) {
     const predicates = [ 'e.project_id = $1' ];
     const values = [ projectId ];
     if (VALID_STATUSES.has(status)) {
@@ -16,7 +19,22 @@ class EvidenceRepository {
     }
     if (categoryId) {
       values.push(categoryId);
-      predicates.push(`e.category_id = $${values.length}`);
+      const categoryParameter = values.length;
+      if (categoryScope === 'direct') {
+        predicates.push(`e.category_id = $${categoryParameter}`);
+      } else {
+        predicates.push(`e.category_id IN (
+          WITH RECURSIVE scoped AS (
+            SELECT id FROM evidence_categories
+            WHERE project_id = $1 AND id = $${categoryParameter}
+            UNION ALL
+            SELECT child.id FROM evidence_categories child
+            JOIN scoped parent ON child.parent_id = parent.id
+            WHERE child.project_id = $1
+          )
+          SELECT id FROM scoped
+        )`);
+      }
     }
     if (/^20\d{2}$/.test(year)) {
       values.push(year);
@@ -93,26 +111,85 @@ class EvidenceRepository {
 
   async listCategories(projectId) {
     const result = await this.pool.query(`
-      SELECT c.id, c.code, c.name, c.description, c.sort_order, c.is_active, c.is_periodic,
-             count(e.id)::integer AS total,
-             count(e.id) FILTER (WHERE e.status = 'active')::integer AS active_count,
-             count(e.id) FILTER (WHERE e.status = 'pending_review')::integer AS pending_count,
-             COALESCE(sum(b.size_bytes), 0)::bigint AS size_bytes
+      WITH RECURSIVE category_tree AS (
+        SELECT id, parent_id, id AS root_id, ARRAY[id] AS path_ids,
+               ARRAY[name] AS path_names, ARRAY[sort_order] AS path_order
+        FROM evidence_categories
+        WHERE project_id = $1 AND parent_id IS NULL
+        UNION ALL
+        SELECT child.id, child.parent_id, parent.root_id,
+               parent.path_ids || child.id, parent.path_names || child.name,
+               parent.path_order || child.sort_order
+        FROM evidence_categories child
+        JOIN category_tree parent ON child.parent_id = parent.id
+        WHERE child.project_id = $1
+      ), direct AS (
+        SELECT category_id,
+               count(*)::integer AS direct_total,
+               count(*) FILTER (WHERE status = 'active')::integer AS direct_active_count,
+               count(*) FILTER (WHERE status = 'pending_review')::integer AS direct_pending_count
+        FROM evidence_materials
+        WHERE project_id = $1 AND category_id IS NOT NULL
+        GROUP BY category_id
+      ), direct_size AS (
+        SELECT e.category_id, COALESCE(sum(b.size_bytes), 0)::bigint AS direct_size_bytes
+        FROM evidence_materials e
+        LEFT JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
+        LEFT JOIN evidence_blobs b ON b.id = v.blob_id
+        WHERE e.project_id = $1 AND e.category_id IS NOT NULL
+        GROUP BY e.category_id
+      ), subtree AS (
+        SELECT ancestor.id AS category_id,
+               count(e.id)::integer AS total,
+               count(e.id) FILTER (WHERE e.status = 'active')::integer AS active_count,
+               count(e.id) FILTER (WHERE e.status = 'pending_review')::integer AS pending_count,
+               COALESCE(sum(b.size_bytes), 0)::bigint AS size_bytes
+        FROM category_tree ancestor
+        JOIN category_tree descendant ON descendant.path_ids @> ARRAY[ancestor.id]
+        LEFT JOIN evidence_materials e ON e.category_id = descendant.id AND e.project_id = $1
+        LEFT JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
+        LEFT JOIN evidence_blobs b ON b.id = v.blob_id
+        GROUP BY ancestor.id
+      )
+      SELECT c.id, c.parent_id, c.code, c.name, c.description, c.sort_order,
+             c.is_active, c.is_periodic, tree.root_id, tree.path_ids, tree.path_names,
+             COALESCE(st.total, 0)::integer AS total,
+             COALESCE(st.active_count, 0)::integer AS active_count,
+             COALESCE(st.pending_count, 0)::integer AS pending_count,
+             COALESCE(st.size_bytes, 0)::bigint AS size_bytes,
+             COALESCE(d.direct_total, 0)::integer AS direct_total,
+             COALESCE(d.direct_active_count, 0)::integer AS direct_active_count,
+             COALESCE(d.direct_pending_count, 0)::integer AS direct_pending_count,
+             COALESCE(ds.direct_size_bytes, 0)::bigint AS direct_size_bytes,
+             (SELECT count(*)::integer FROM category_tree child
+              WHERE child.parent_id = c.id) AS child_count
       FROM evidence_categories c
-      LEFT JOIN evidence_materials e
-        ON e.category_id = c.id AND e.project_id = c.project_id
-      LEFT JOIN evidence_versions v
-        ON v.evidence_id = e.id AND v.is_current = true
-      LEFT JOIN evidence_blobs b ON b.id = v.blob_id
+      JOIN category_tree tree ON tree.id = c.id
+      LEFT JOIN subtree st ON st.category_id = c.id
+      LEFT JOIN direct d ON d.category_id = c.id
+      LEFT JOIN direct_size ds ON ds.category_id = c.id
       WHERE c.project_id = $1
-      GROUP BY c.id
-      ORDER BY c.sort_order, c.name`, [ projectId ]);
+      ORDER BY tree.path_order, tree.path_ids, c.name`, [ projectId ]);
     return result.rows;
   }
 
-  async listFolders({ projectId, categoryId, year = '' }) {
+  async listFolders({ projectId, categoryId, categoryScope = 'subtree', year = '' }) {
     const values = [ projectId, categoryId ];
-    const predicates = [ 'e.project_id = $1', 'e.category_id = $2' ];
+    let memberClause = `WITH RECURSIVE scoped AS (
+      SELECT id FROM evidence_categories
+      WHERE project_id = $1 AND id = $2
+      UNION ALL
+      SELECT child.id FROM evidence_categories child
+      JOIN scoped parent ON child.parent_id = parent.id
+      WHERE child.project_id = $1
+    )
+    SELECT e.* FROM evidence_materials e JOIN scoped s ON s.id = e.category_id
+    `;
+    if (categoryScope === 'direct') {
+      values[1] = categoryId;
+      memberClause = 'SELECT e.* FROM evidence_materials e WHERE e.category_id = $2';
+    }
+    const predicates = [ 'e.project_id = $1' ];
     let keyExpression;
     let labelExpression;
     if (/^20\d{2}$/.test(year)) {
@@ -132,10 +209,10 @@ class EvidenceRepository {
              count(e.id) FILTER (WHERE e.status = 'pending_review')::integer AS pending_count,
              count(e.id) FILTER (WHERE e.status = 'active')::integer AS active_count,
              COALESCE(sum(b.size_bytes), 0)::bigint AS size_bytes
-      FROM evidence_materials e
+      FROM (${memberClause}) e
       LEFT JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
       LEFT JOIN evidence_blobs b ON b.id = v.blob_id
-      WHERE ${predicates.join(' AND ')}
+      WHERE ${predicates.slice(1).join(' AND ') || 'TRUE'}
       GROUP BY ${keyExpression}
       ORDER BY CASE WHEN (${keyExpression}) = 'baseline' THEN 1 ELSE 0 END,
                (${keyExpression}) DESC`, values);
@@ -145,23 +222,34 @@ class EvidenceRepository {
   async findCategory(projectId, categoryId) {
     if (!categoryId) return null;
     const result = await this.pool.query(`
-      SELECT id, project_id, code, name, description, sort_order, is_active, is_periodic
+      SELECT id, project_id, parent_id, code, name, description, sort_order,
+             is_active, is_periodic
       FROM evidence_categories
       WHERE id = $1 AND project_id = $2`, [ categoryId, projectId ]);
     return result.rows[0] || null;
   }
 
-  async createCategory({ projectId, name, code, description, sortOrder, isPeriodic = false, actorId }) {
+  async createCategory({ projectId, parentId = null, name, code, description, sortOrder, isPeriodic = false, actorId }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      if (parentId) {
+        const parent = await client.query(`
+          SELECT id, is_periodic FROM evidence_categories
+          WHERE id = $1 AND project_id = $2`, [ parentId, projectId ]);
+        if (!parent.rowCount) throw new Error('父分类不属于当前项目');
+        isPeriodic = parent.rows[0].is_periodic;
+      }
       const result = await client.query(`
         INSERT INTO evidence_categories
-          (project_id, code, name, description, sort_order, is_periodic, created_by, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, now())
-        RETURNING *`, [ projectId, code, name, description, sortOrder, isPeriodic, actorId || null ]);
+          (project_id, parent_id, code, name, description, sort_order, is_periodic,
+           created_by, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+        RETURNING *`, [
+        projectId, parentId, code, name, description, sortOrder, isPeriodic, actorId || null,
+      ]);
       await this.recordAudit(client, actorId, 'create_category', result.rows[0].id, {
-        projectId, code, name,
+        projectId, parentId, code, name,
       });
       await client.query('COMMIT');
       return result.rows[0];
@@ -173,7 +261,10 @@ class EvidenceRepository {
     }
   }
 
-  async updateCategory({ projectId, categoryId, name, description, sortOrder, isActive, isPeriodic, actorId }) {
+  async updateCategory({
+    projectId, categoryId, name, description, sortOrder, isActive,
+    isPeriodic, actorId,
+  }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -186,12 +277,63 @@ class EvidenceRepository {
         categoryId, projectId, name, description, sortOrder, isActive, isPeriodic,
       ]);
       if (result.rowCount) {
+        await client.query(`
+          UPDATE evidence_materials
+          SET category = $3, updated_at = now()
+          WHERE project_id = $1 AND category_id = $2`, [ projectId, categoryId, name ]);
         await this.recordAudit(client, actorId, 'update_category', categoryId, {
           projectId, name, isActive, isPeriodic,
         });
       }
       await client.query('COMMIT');
       return result.rows[0] || null;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async moveCategory({ projectId, categoryId, parentId = null, actorId }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const current = await client.query(`
+        SELECT id, parent_id FROM evidence_categories
+        WHERE id = $1 AND project_id = $2
+        FOR UPDATE`, [ categoryId, projectId ]);
+      if (!current.rowCount) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+      if (parentId) {
+        const parent = await client.query(`
+          WITH RECURSIVE subtree AS (
+            SELECT id FROM evidence_categories WHERE id = $1 AND project_id = $3
+            UNION ALL
+            SELECT child.id FROM evidence_categories child
+            JOIN subtree parent ON child.parent_id = parent.id
+            WHERE child.project_id = $3
+          )
+          SELECT id FROM subtree WHERE id = $2`, [ categoryId, parentId, projectId ]);
+        if (!parent.rowCount) {
+          const error = new Error('分类不能移动到自身或子分类下');
+          error.code = 'INVALID_CATEGORY_MOVE';
+          throw error;
+        }
+      }
+      const result = await client.query(`
+        UPDATE evidence_categories
+        SET parent_id = $3, updated_at = now()
+        WHERE id = $1 AND project_id = $2
+        RETURNING *`, [ categoryId, projectId, parentId ]);
+      await this.recordAudit(client, actorId, 'move_category', categoryId, {
+        fromParentId: current.rows[0].parent_id,
+        toParentId: parentId,
+      });
+      await client.query('COMMIT');
+      return result.rows[0];
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;

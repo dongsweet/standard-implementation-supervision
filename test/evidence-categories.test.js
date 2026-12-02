@@ -69,12 +69,33 @@ test('lists evidence folder totals by category and time period', async () => {
     projectId: 'project-1', categoryId: 'category-1',
   });
   assert.equal(folders.length, 2);
-  assert.match(calls[0].statement, /e\.project_id = \$1/);
-  assert.match(calls[0].statement, /e\.category_id = \$2/);
+  assert.match(calls[0].statement, /WITH RECURSIVE scoped AS/);
+  assert.match(calls[0].statement, /WHERE project_id = \$1 AND id = \$2/);
   assert.match(calls[0].statement, /GROUP BY CASE WHEN COALESCE\(e\.evidence_period, 'baseline'\)/);
   assert.match(calls[0].statement, /ORDER BY CASE WHEN \(CASE WHEN COALESCE\(e\.evidence_period, 'baseline'\)/);
   assert.doesNotMatch(calls[0].statement, /GROUP BY folder_key/);
   assert.deepEqual(calls[0].values, [ 'project-1', 'category-1' ]);
+});
+
+test('category listing defaults to the whole subtree and supports direct-only scope', async () => {
+  const statements = [];
+  const repository = new EvidenceRepository({
+    async query(sql, values = []) {
+      const statement = String(sql).replace(/\s+/g, ' ').trim();
+      statements.push({ statement, values });
+      if (statement.startsWith('SELECT count(*)')) return { rows: [ { total: 0 } ] };
+      return { rows: [] };
+    },
+  });
+  await repository.list({ projectId: 'project-1', categoryId: 'category-parent' });
+  assert.match(statements[0].statement, /WITH RECURSIVE scoped AS/);
+  assert.match(statements[0].statement, /e\.category_id IN/);
+  statements.length = 0;
+  await repository.list({
+    projectId: 'project-1', categoryId: 'category-parent', categoryScope: 'direct',
+  });
+  assert.match(statements[0].statement, /e\.category_id = \$2/);
+  assert.doesNotMatch(statements[0].statement, /WITH RECURSIVE scoped AS/);
 });
 
 test('filters evidence by category, year, and exact evidence period', async () => {
@@ -105,7 +126,10 @@ test('filters evidence by project category id instead of free-text category', as
       return { rows: [] };
     },
   });
-  await repository.list({ projectId: 'project-1', categoryId: 'category-6', page: 1, pageSize: 20 });
+  await repository.list({
+    projectId: 'project-1', categoryId: 'category-6', categoryScope: 'direct',
+    page: 1, pageSize: 20,
+  });
   assert.match(calls[0].statement, /e\.category_id = \$2/);
   assert.deepEqual(calls[0].values, [ 'project-1', 'category-6' ]);
   assert.match(calls[1].statement, /LEFT JOIN evidence_categories ec/);
@@ -163,15 +187,20 @@ test('project creation seeds all default evidence categories', () => {
   assert.match(repository, /DEFAULT_EVIDENCE_CATEGORIES/);
 });
 
-test('evidence UI supports project category count, creation, renaming, disabling, and assignment', () => {
+test('evidence UI supports project category tree creation and maintenance', () => {
   const view = fs.readFileSync(path.join(__dirname, '../app/view/evidence/index.ejs'), 'utf8');
   const router = fs.readFileSync(path.join(__dirname, '../app/router.js'), 'utf8');
   assert.match(view, /name="categoryId"/);
   assert.match(view, /id="evidenceCategoryModal"/);
   assert.match(view, /证据分类管理/);
+  assert.match(view, /name="parentId"/);
+  assert.match(view, /新增子分类/);
+  assert.match(view, /分类路径/);
   assert.match(view, /action="\/evidence\/categories"/);
   assert.match(view, /action="\/evidence\/categories\/<%= category\.id %>"/);
-  assert.match(view, /已停用分类不会出现在新上传和归类选项中/);
+  assert.match(view, /action="\/evidence\/categories\/<%= category\.id %>\/move"/);
+  assert.match(view, /停用分类不会出现在新上传和归类选项中/);
   assert.match(router, /router\.post\('\/evidence\/categories'/);
+  assert.match(router, /router\.post\('\/evidence\/categories\/:categoryId\/move'/);
   assert.match(router, /router\.post\('\/evidence\/categories\/:categoryId'/);
 });

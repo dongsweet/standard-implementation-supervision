@@ -1,0 +1,55 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  categoryDescendantDepth,
+  categoryDescendantIds,
+  categoryMoveIsValid,
+  categoryPathLabel,
+  categoryTreeRows,
+} = require('../app/lib/evidenceCategoryTree');
+
+const categories = [
+  { id: 'policy', parent_id: null, name: '制度规范', root_id: 'policy', path_ids: [ 'policy' ], path_names: [ '制度规范' ] },
+  { id: 'ops', parent_id: 'policy', name: '运维制度', root_id: 'policy', path_ids: [ 'policy', 'ops' ], path_names: [ '制度规范', '运维制度' ] },
+  { id: 'dev', parent_id: 'policy', name: '研发制度', root_id: 'policy', path_ids: [ 'policy', 'dev' ], path_names: [ '制度规范', '研发制度' ] },
+  { id: 'dev-sec', parent_id: 'dev', name: '研发安全制度', root_id: 'policy', path_ids: [ 'policy', 'dev', 'dev-sec' ], path_names: [ '制度规范', '研发制度', '研发安全制度' ] },
+  { id: 'scan', parent_id: null, name: '漏洞扫描与渗透测试', root_id: 'scan', path_ids: [ 'scan' ], path_names: [ '漏洞扫描与渗透测试' ] },
+];
+
+test('resolves category descendants and tree depth', () => {
+  assert.deepEqual(categoryDescendantIds(categories, 'policy'), [ 'policy', 'ops', 'dev', 'dev-sec' ]);
+  assert.equal(categoryDescendantDepth(categories, 'policy'), 2);
+});
+
+test('returns root categories and human-readable category paths', () => {
+  assert.deepEqual(categoryTreeRows(categories).map(category => category.id), [ 'policy', 'scan' ]);
+  assert.equal(categoryPathLabel(categories[3]), '制度规范 / 研发制度 / 研发安全制度');
+});
+
+test('prevents cycles and moving categories across root types', () => {
+  assert.equal(categoryMoveIsValid(categories, 'dev', 'policy', 'policy'), true);
+  assert.equal(categoryMoveIsValid(categories, 'dev', 'dev-sec', 'policy'), false);
+  assert.equal(categoryMoveIsValid(categories, 'dev', 'scan', 'policy'), false);
+  assert.equal(categoryMoveIsValid(categories, 'policy', 'ops', 'policy'), false);
+});
+
+test('database category query computes subtree and direct totals', async () => {
+  const EvidenceRepository = require('../app/repository/evidence');
+  let statement = '';
+  const repository = new EvidenceRepository({
+    async query(sql) {
+      statement = String(sql).replace(/\s+/g, ' ');
+      return { rows: [] };
+    },
+  });
+  await repository.listCategories('project-1');
+  assert.match(statement, /WITH RECURSIVE category_tree/);
+  assert.match(statement, /path_ids \|\| child\.id/);
+  assert.match(statement, /ARRAY\[sort_order\] AS path_order/);
+  assert.match(statement, /ORDER BY tree\.path_order/);
+  assert.match(statement, /JOIN category_tree descendant ON descendant\.path_ids @> ARRAY\[ancestor\.id\]/);
+  assert.match(statement, /direct_total/);
+  assert.match(statement, /child_count/);
+});

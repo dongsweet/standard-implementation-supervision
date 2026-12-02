@@ -2,6 +2,7 @@
 
 const Controller = require('egg').Controller;
 const { appendNotice } = require('../lib/redirectNotice');
+const { categoryPathLabel } = require('../lib/evidenceCategoryTree');
 
 function safeReturnTo(value, fallback = '/evidence') {
   const target = String(value || '');
@@ -30,32 +31,52 @@ class EvidenceController extends Controller {
       : '';
     const search = String(this.ctx.query.search || '');
     const status = String(this.ctx.query.status || '');
+    const categoryScope = String(this.ctx.query.scope || '') === 'direct' ? 'direct' : 'subtree';
     const listMode = String(this.ctx.query.view || '') === 'list'
-      || Boolean(search || status || period);
+      || Boolean(search || status || period) || categoryScope === 'direct';
+    const childCategories = selectedCategory
+      ? categories.filter(category => category.parent_id === selectedCategory.id)
+      : [];
+    const selectedPath = selectedCategory
+      ? String(selectedCategory.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean)
+      : [];
+    const categoryPath = selectedPath.map(id => categories.find(category => category.id === id)).filter(Boolean);
     let browseMode = 'categories';
     if (selectedCategory) {
-      browseMode = !categoryIsPeriodic
-        ? 'records'
-        : period || listMode ? 'records' : year ? 'periods' : 'years';
+      if (listMode) browseMode = 'records';
+      else if (childCategories.length) browseMode = 'subcategories';
+      else if (!categoryIsPeriodic) browseMode = 'records';
+      else browseMode = year ? 'periods' : 'years';
     } else if (listMode) browseMode = 'records';
-    const result = listMode || browseMode === 'records'
+    const result = browseMode === 'records'
       ? await this.ctx.service.evidence.list(project.id, {
         ...this.ctx.query,
         categoryId: selectedCategory?.id || '',
+        categoryScope,
         year,
         period,
       })
       : { rows: [], total: 0, page: 1, pageSize: 20, pageCount: 1 };
-    const folders = selectedCategory && browseMode !== 'records'
-      ? await this.ctx.service.evidence.folders(project.id, selectedCategory.id, year)
+    const folders = selectedCategory && (browseMode === 'periods' || browseMode === 'years')
+      ? await this.ctx.service.evidence.folders(
+        project.id,
+        selectedCategory.id,
+        year,
+        categoryScope
+      )
       : [];
     await this.ctx.render('evidence/index', {
       title: `证据材料 · ${project.name}`,
       project,
       ...result,
-      filters: { search, status, categoryId: selectedCategory?.id || '', year, period },
+      filters: {
+        search, status, categoryId: selectedCategory?.id || '', year, period, scope: categoryScope,
+      },
       categories,
       selectedCategory,
+      selectedCategoryLabel: categoryPathLabel(selectedCategory),
+      categoryPath,
+      childCategories,
       selectedYear: year,
       selectedPeriod: period,
       folders,
@@ -80,6 +101,7 @@ class EvidenceController extends Controller {
     const result = await this.ctx.service.evidence.list(project.id, {
       ...this.ctx.query,
       categoryId: selectedCategory?.id || '',
+      categoryScope: String(this.ctx.query.scope || '') === 'direct' ? 'direct' : 'subtree',
       status: 'pending_review',
     });
     await this.ctx.render('evidence/index', {
@@ -92,9 +114,13 @@ class EvidenceController extends Controller {
         categoryId: selectedCategory?.id || '',
         year: '',
         period: '',
+        scope: 'subtree',
       },
       categories,
       selectedCategory,
+      selectedCategoryLabel: categoryPathLabel(selectedCategory),
+      categoryPath: [],
+      childCategories: [],
       selectedYear: '',
       selectedPeriod: '',
       folders: [],
@@ -164,6 +190,18 @@ class EvidenceController extends Controller {
       this.ctx.request.body || {}
     );
     this.ctx.redirect(appendNotice('/evidence', '证据分类已更新'));
+  }
+
+  async moveCategory() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    await this.ctx.service.evidence.moveCategory(
+      project.id,
+      this.ctx.params.categoryId,
+      this.ctx.request.body?.parentId,
+      this.ctx.session.userId
+    );
+    this.ctx.redirect(appendNotice('/evidence', '证据分类层级已调整'));
   }
 
   async updateMetadata() {

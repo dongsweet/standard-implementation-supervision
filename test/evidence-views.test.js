@@ -11,6 +11,9 @@ test('browses project evidence in category, year, and period folders', () => {
   const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
   const controller = fs.readFileSync(path.join(__dirname, '../app/controller/evidence.js'), 'utf8');
   assert.match(view, /browseMode === 'categories'/);
+  assert.match(view, /browseMode === 'subcategories'/);
+  assert.match(view, /直属证据/);
+  assert.match(view, /categoryPath\.forEach/);
   assert.match(view, /name="year" value="<%= filters\.year %>"/);
   assert.match(view, /name="period" value="<%= filters\.period %>"/);
   assert.match(view, /browseMode === 'years' \|\| browseMode === 'periods'/);
@@ -19,8 +22,9 @@ test('browses project evidence in category, year, and period folders', () => {
   assert.match(view, /无明确周期/);
   assert.match(view, /按项目证据目录浏览/);
   assert.match(controller, /browseMode = 'categories'/);
-  assert.match(controller, /!categoryIsPeriodic\s*\? 'records'/);
-  assert.match(view, /按年份\/月份归档/);
+  assert.match(controller, /else if \(childCategories\.length\) browseMode = 'subcategories'/);
+  assert.match(controller, /else if \(!categoryIsPeriodic\) browseMode = 'records'/);
+  assert.match(view, /一级分类按周期归档/);
   assert.match(view, /周期目录/);
   assert.match(view, /直接浏览/);
 });

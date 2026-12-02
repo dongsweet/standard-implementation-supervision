@@ -7,6 +7,11 @@ const EvidenceRepository = require('../repository/evidence');
 const { validateEvidenceFile } = require('../lib/evidenceFile');
 const { normalizeEvidencePeriod } = require('../lib/evidencePeriods');
 const {
+  categoryDescendantIds,
+  categoryMoveIsValid,
+  categoryPathIsUsable,
+} = require('../lib/evidenceCategoryTree');
+const {
   canReadProject,
   canWriteProject,
   hasRole,
@@ -56,6 +61,7 @@ class EvidenceService extends Service {
       search: String(query.search || '').trim().slice(0, 200),
       status: String(query.status || '').trim(),
       categoryId: String(query.categoryId || '').trim(),
+      categoryScope: String(query.scope || '') === 'direct' ? 'direct' : 'subtree',
       year: String(query.year || '').trim(),
       period: String(query.period || '').trim(),
       page: Number.parseInt(query.page, 10) || 1,
@@ -68,10 +74,10 @@ class EvidenceService extends Service {
     return this.repository.listCategories(projectId);
   }
 
-  async folders(projectId, categoryId, year = '') {
+  async folders(projectId, categoryId, year = '', categoryScope = 'subtree') {
     this.requireRead(projectId);
     if (!categoryId) return [];
-    return this.repository.listFolders({ projectId, categoryId, year });
+    return this.repository.listFolders({ projectId, categoryId, year, categoryScope });
   }
 
 
@@ -83,9 +89,11 @@ class EvidenceService extends Service {
     const sortOrder = Number.parseInt(payload.sortOrder, 10);
     const isActive = payload.isActive === true || payload.isActive === 'true' || payload.isActive === 'on';
     const isPeriodic = payload.isPeriodic === true || payload.isPeriodic === 'true' || payload.isPeriodic === 'on';
+    const parentId = String(payload.parentId || '').trim() || null;
     if (!name) this.ctx.throw(400, '请填写分类名称');
     if (code && !/^[A-Z0-9-]{1,40}$/.test(code)) this.ctx.throw(400, '分类编码只能使用字母、数字和短横线');
     return {
+      parentId,
       name,
       description,
       code,
@@ -98,17 +106,25 @@ class EvidenceService extends Service {
   async createCategory(projectId, payload, actorId) {
     this.requireReview(projectId);
     const category = this.normalizeCategory(payload);
-    const code = category.code || `CUSTOM-${Date.now().toString(36).toUpperCase()}`;
+    let parent = null;
+    if (category.parentId) {
+      parent = await this.repository.findCategory(projectId, category.parentId);
+      if (!parent) this.ctx.throw(400, '父分类不存在或不属于当前项目');
+      if (!parent.is_active) this.ctx.throw(400, '父分类已停用，不能新增子分类');
+    }
     const existing = await this.repository.listCategories(projectId);
-    const sortOrder = category.sortOrder ?? Math.max(0, ...existing.map(item => Number(item.sort_order) || 0)) + 10;
+    const siblings = existing.filter(item => (item.parent_id || null) === category.parentId);
+    const code = category.code || `CUSTOM-${Date.now().toString(36).toUpperCase()}`;
+    const sortOrder = category.sortOrder ?? Math.max(0, ...siblings.map(item => Number(item.sort_order) || 0)) + 10;
     try {
       return await this.repository.createCategory({
         projectId,
+        parentId: category.parentId,
         name: category.name,
         code,
         description: category.description,
         sortOrder,
-        isPeriodic: category.isPeriodic,
+        isPeriodic: parent ? parent.is_periodic : category.isPeriodic,
         actorId,
       });
     } catch (error) {
@@ -130,11 +146,46 @@ class EvidenceService extends Service {
         description: category.description,
         sortOrder: category.sortOrder ?? existing.sort_order,
         isActive: payload.isActive === undefined ? existing.is_active : category.isActive,
-        isPeriodic: payload.isPeriodic === undefined ? existing.is_periodic : category.isPeriodic,
+        isPeriodic: existing.parent_id
+          ? existing.is_periodic
+          : payload.isPeriodic === undefined ? existing.is_periodic : category.isPeriodic,
         actorId: this.ctx.session.userId,
       });
     } catch (error) {
       if (error.code === '23505') this.ctx.throw(409, '分类名称已存在');
+      throw error;
+    }
+  }
+
+  async moveCategory(projectId, categoryId, parentId, actorId) {
+    this.requireReview(projectId);
+    const normalizedParentId = String(parentId || '').trim() || null;
+    const categories = await this.repository.listCategories(projectId);
+    const current = categories.find(category => category.id === categoryId);
+    if (!current) this.ctx.throw(404, '证据分类不存在');
+    if (!current.parent_id && normalizedParentId) {
+      this.ctx.throw(409, '一级分类不能移动到其他分类下');
+    }
+    if (normalizedParentId) {
+      const parent = categories.find(category => category.id === normalizedParentId);
+      if (!parent) this.ctx.throw(400, '目标父分类不存在或不属于当前项目');
+      if (!categoryMoveIsValid(categories, categoryId, normalizedParentId, current.root_id)) {
+        this.ctx.throw(409, '分类不能移动到自身、子分类或其他一级分类下');
+      }
+    }
+    const movingIds = categoryDescendantIds(categories, categoryId);
+    if (!normalizedParentId && movingIds.length > 1) {
+      this.ctx.throw(409, '包含子分类的分类不能直接提升为一级分类');
+    }
+    try {
+      const result = await this.repository.moveCategory({
+        projectId, categoryId, parentId: normalizedParentId, actorId,
+      });
+      if (!result) this.ctx.throw(404, '证据分类不存在');
+      return result;
+    } catch (error) {
+      if (error.code === 'INVALID_CATEGORY_MOVE') this.ctx.throw(409, error.message);
+      if (error.code === '23505') this.ctx.throw(409, '同级分类名称已存在');
       throw error;
     }
   }
@@ -178,6 +229,7 @@ class EvidenceService extends Service {
       this.ctx.throw(400, '分支机构不属于当前项目');
     }
     const category = await this.requireCategory(projectId, metadata.categoryId);
+    if (!category.is_periodic) metadata.evidencePeriod = 'baseline';
     try {
       return await this.repository.createFileEvidence({
         projectId,
@@ -243,7 +295,13 @@ class EvidenceService extends Service {
     if (!categoryId) return null;
     const category = await this.repository.findCategory(projectId, categoryId);
     if (!category || !category.is_active) this.ctx.throw(400, '证据分类不存在或已停用');
-    return category;
+    const categories = await this.repository.listCategories(projectId);
+    const treeCategory = categories.find(item => item.id === categoryId);
+    if (!treeCategory) this.ctx.throw(400, '证据分类不存在或已停用');
+    if (!categoryPathIsUsable(categories, categoryId)) {
+      this.ctx.throw(400, '证据分类或其上级分类已停用');
+    }
+    return { ...category, ...treeCategory };
   }
 
   async review(projectId, evidenceId, status, actorId) {
@@ -264,6 +322,7 @@ class EvidenceService extends Service {
       this.ctx.throw(400, '分支机构不属于当前项目');
     }
     const category = await this.requireCategory(projectId, metadata.categoryId);
+    if (!category.is_periodic) metadata.evidencePeriod = 'baseline';
     const result = await this.repository.updateMetadata({
       projectId,
       evidenceId,

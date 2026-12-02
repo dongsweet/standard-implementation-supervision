@@ -1,0 +1,76 @@
+'use strict';
+
+function categoryDescendantIds(categories, categoryId) {
+  if (!categoryId) return [];
+  const ids = new Set([ categoryId ]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const category of categories) {
+      if (category.parent_id && ids.has(category.parent_id) && !ids.has(category.id)) {
+        ids.add(category.id);
+        changed = true;
+      }
+    }
+  }
+  return [ ...ids ];
+}
+
+function categoryPathLabel(category) {
+  if (!category) return '';
+  const names = Array.isArray(category.path_names) && category.path_names.length
+    ? category.path_names
+    : [ category.name ];
+  return names.join(' / ');
+}
+
+function categoryTreeRows(categories) {
+  const childrenByParent = new Map();
+  for (const category of categories) {
+    const key = category.parent_id || null;
+    if (!childrenByParent.has(key)) childrenByParent.set(key, []);
+    childrenByParent.get(key).push(category);
+  }
+  return [ ...(childrenByParent.get(null) || []) ];
+}
+
+function categoryDescendantDepth(categories, categoryId) {
+  const byParent = new Map();
+  for (const category of categories) {
+    if (!category.parent_id) continue;
+    if (!byParent.has(category.parent_id)) byParent.set(category.parent_id, []);
+    byParent.get(category.parent_id).push(category);
+  }
+  let maximum = 0;
+  const visit = (id, depth) => {
+    maximum = Math.max(maximum, depth);
+    for (const child of byParent.get(id) || []) visit(child.id, depth + 1);
+  };
+  visit(categoryId, 0);
+  return maximum;
+}
+
+function categoryMoveIsValid(categories, categoryId, parentId, rootCategoryId) {
+  if (!parentId) return true;
+  if (parentId === categoryId) return false;
+  const parent = categories.find(category => category.id === parentId);
+  if (!parent) return false;
+  if ((parent.root_id || parent.id) !== rootCategoryId) return false;
+  return !categoryDescendantIds(categories, categoryId).includes(parentId);
+}
+
+function categoryPathIsUsable(categories, categoryId) {
+  const category = categories.find(item => item.id === categoryId);
+  if (!category) return false;
+  const pathIds = category.path_ids?.length ? category.path_ids : [ category.id ];
+  return pathIds.every(id => categories.find(item => item.id === id)?.is_active === true);
+}
+
+module.exports = {
+  categoryDescendantDepth,
+  categoryDescendantIds,
+  categoryMoveIsValid,
+  categoryPathIsUsable,
+  categoryPathLabel,
+  categoryTreeRows,
+};
