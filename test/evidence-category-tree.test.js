@@ -35,6 +35,35 @@ test('prevents cycles and moving categories across root types', () => {
   assert.equal(categoryMoveIsValid(categories, 'policy', 'ops', 'policy'), false);
 });
 
+test('repository allows moving to a sibling while the service-level descendant check protects cycles', async () => {
+  const EvidenceRepository = require('../app/repository/evidence');
+  const statements = [];
+  const client = {
+    async query(sql, values = []) {
+      const statement = String(sql).replace(/\s+/g, ' ').trim();
+      statements.push({ statement, values });
+      if ([ 'BEGIN', 'COMMIT', 'ROLLBACK' ].includes(statement)) return { rows: [], rowCount: 0 };
+      if (statement.startsWith('SELECT id, parent_id FROM evidence_categories')) {
+        return { rows: [ { id: 'dev', parent_id: 'policy' } ], rowCount: 1 };
+      }
+      if (statement.includes('WITH RECURSIVE subtree AS')) return { rows: [], rowCount: 0 };
+      if (statement.startsWith('UPDATE evidence_categories')) {
+        return { rows: [ { id: 'dev', parent_id: 'ops' } ], rowCount: 1 };
+      }
+      if (statement.startsWith('INSERT INTO audit_logs')) return { rows: [], rowCount: 1 };
+      throw new Error('Unexpected query: ' + statement);
+    },
+    release() {},
+  };
+  const repository = new EvidenceRepository({ async connect() { return client; } });
+  const result = await repository.moveCategory({
+    projectId: 'project-1', categoryId: 'dev', parentId: 'ops', actorId: 'user-1',
+  });
+  assert.equal(result.parent_id, 'ops');
+  assert.ok(statements.some(item => item.statement.includes('WITH RECURSIVE subtree AS')));
+  assert.equal(statements.at(-1).statement, 'COMMIT');
+});
+
 test('database category query computes subtree and direct totals', async () => {
   const EvidenceRepository = require('../app/repository/evidence');
   let statement = '';

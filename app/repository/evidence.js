@@ -317,7 +317,7 @@ class EvidenceRepository {
             WHERE child.project_id = $3
           )
           SELECT id FROM subtree WHERE id = $2`, [ categoryId, parentId, projectId ]);
-        if (!parent.rowCount) {
+        if (parent.rowCount) {
           const error = new Error('分类不能移动到自身或子分类下');
           error.code = 'INVALID_CATEGORY_MOVE';
           throw error;
