@@ -89,11 +89,16 @@ const KEY_LABELS = { true: '是', false: '否' };
 
 function answerFingerprintState(item) {
   return {
-    complianceDescription: item.current_compliance_description ?? null,
-    actualEvidence: item.current_actual_evidence ?? null,
-    applicability: item.current_applicability ?? null,
-    status: item.current_status ?? null,
-    answerNotes: item.current_answer_notes ?? null,
+    complianceDescription:
+      item.current_compliance_description ?? item.compliance_description ?? null,
+    actualEvidence:
+      item.current_actual_evidence ?? item.actual_evidence ?? null,
+    applicability:
+      item.current_applicability ?? item.applicability ?? null,
+    status:
+      item.current_status ?? item.status ?? null,
+    answerNotes:
+      item.current_answer_notes ?? item.answer_notes ?? null,
   };
 }
 
@@ -976,6 +981,7 @@ class ProjectWorkbookImportRepository {
 
 module.exports = {
   ProjectWorkbookImportRepository,
+  answerFingerprintState,
   branchAnswerFingerprint,
   parseCheckedAt,
   resultStatus,

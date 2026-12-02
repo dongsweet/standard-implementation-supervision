@@ -14,6 +14,7 @@ const {
 } = require('../app/lib/projectWorkbookImport');
 const {
   ProjectWorkbookImportRepository,
+  answerFingerprintState,
   branchAnswerFingerprint,
 } = require('../app/repository/projectWorkbookImport');
 const { parseSubmittedAssignmentText } = require('../app/lib/answerAssignment');
@@ -803,6 +804,33 @@ test('writes only the selected branch answer and its evidence during branch impo
   assert.equal(result.executionCount, 0);
 });
 
+test('branch fingerprint distinguishes an inserted answer from an empty branch state', () => {
+  const previewRows = [ {
+    standard_item_id: 'item-07002', cloud_center_id: 'branch-1',
+    current_compliance_description: null, current_actual_evidence: null,
+    current_applicability: null, current_status: null, current_answer_notes: null,
+  } ];
+  const currentRows = [ {
+    standard_item_id: 'item-07002', cloud_center_id: 'branch-1',
+    current_compliance_description: '并发修改后的措施',
+    current_actual_evidence: '并发修改证据',
+    current_applicability: 'applicable',
+    current_status: 'partially_satisfied',
+    current_answer_notes: '并发冲突测试',
+  } ];
+  const previewHash = branchAnswerFingerprint(previewRows.map(row => ({
+    branchId: row.cloud_center_id,
+    standardItemId: row.standard_item_id,
+    ...answerFingerprintState(row),
+  })));
+  const currentHash = branchAnswerFingerprint(currentRows.map(row => ({
+    branchId: row.cloud_center_id,
+    standardItemId: row.standard_item_id,
+    ...answerFingerprintState(row),
+  })));
+  assert.notEqual(previewHash, currentHash);
+});
+
 test('aborts branch import when the branch answer changed after preview', async () => {
   const calls = [];
   const payload = {
@@ -844,11 +872,11 @@ test('aborts branch import when the branch answer changed after preview', async 
       if (statement.includes('FROM project_standard_answers')) {
         return { rowCount: 1, rows: [ {
           standard_item_id: 'item-07002', branch_id: 'branch-1',
-          current_compliance_description: '预览后被其他人修改',
-          current_actual_evidence: null,
-          current_applicability: 'applicable',
-          current_status: 'satisfied',
-          current_answer_notes: null,
+          compliance_description: '预览后被其他人修改',
+          actual_evidence: null,
+          applicability: 'applicable',
+          status: 'satisfied',
+          answer_notes: null,
         } ] };
       }
       throw new Error(`Unexpected query: ${statement}`);
