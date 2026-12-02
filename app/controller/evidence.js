@@ -255,7 +255,11 @@ class EvidenceController extends Controller {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');
     this.ctx.body = {
-      data: await this.ctx.service.evidence.options(project.id, this.ctx.query.search || ''),
+      data: await this.ctx.service.evidence.options(
+        project.id,
+        this.ctx.query.search || '',
+        Math.min(Math.max(Number(this.ctx.query.limit) || 20, 1), 50),
+      ),
     };
   }
 

@@ -9,14 +9,14 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
         </div>
         <div class="modal-body">
-          <label class="form-label" for="descriptorEvidenceSearch">搜索已审核文件</label>
-          <input class="form-control mb-2" id="descriptorEvidenceSearch" type="search" placeholder="输入证据名称、文件名或范围">
+          <label class="form-label" for="descriptorEvidenceSearch">搜索证据文件</label>
+          <input class="form-control mb-2" id="descriptorEvidenceSearch" type="search" placeholder="输入证据名称、文件名或范围" autocomplete="off">
           <select class="form-select" id="descriptorEvidenceSelect" name="evidenceId" size="10" required>
             <% (typeof evidenceOptions === 'undefined' ? [] : evidenceOptions).forEach(evidence => { %>
-              <option value="<%= evidence.id %>" data-search="<%= [evidence.name, evidence.original_filename, evidence.topic, evidence.category].filter(Boolean).join(' ') %>"><%= evidence.name %> · <%= evidence.topic || '未标注范围' %> · <%= evidence.original_filename %></option>
+              <option value="<%= evidence.id %>"><%= evidence.name %> · <%= evidence.topic || '未标注范围' %> · <%= evidence.original_filename %></option>
             <% }) %>
           </select>
-          <% if (!(typeof evidenceOptions === 'undefined' ? [] : evidenceOptions).length) { %><div class="form-text text-warning">当前项目暂无已审核文件证据，请先从证据材料页面上传并审核。</div><% } %>
+          <div class="form-text" id="descriptorEvidenceStatus">可搜索当前项目的文件证据。</div>
         </div>
         <div class="modal-footer">
           <a class="btn btn-outline-secondary" href="/evidence">打开证据库</a>
@@ -37,15 +37,35 @@
       document.getElementById('descriptorLinkValue').textContent = trigger?.dataset.descriptorValue || '';
       document.getElementById('descriptorEvidenceSearch').value = '';
       const select = document.getElementById('descriptorEvidenceSelect');
-      [...select.options].forEach(option => { option.hidden = false; });
       select.value = '';
     });
+    let searchTimer = null;
     document.getElementById('descriptorEvidenceSearch')?.addEventListener('input', event => {
-      const query = event.target.value.trim().toLowerCase();
-      const select = document.getElementById('descriptorEvidenceSelect');
-      [...select.options].forEach(option => {
-        option.hidden = Boolean(query) && !String(option.dataset.search || '').toLowerCase().includes(query);
-      });
+      const query = event.target.value.trim();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(async () => {
+        const select = document.getElementById('descriptorEvidenceSelect');
+        const status = document.getElementById('descriptorEvidenceStatus');
+        try {
+          status.textContent = '正在搜索…';
+          const response = await fetch('/api/evidence/options?search=' + encodeURIComponent(query), {
+            headers: { accept: 'application/json' },
+          });
+          if (!response.ok) throw new Error('搜索失败');
+          const payload = await response.json();
+          const rows = Array.isArray(payload.data) ? payload.data : [];
+          select.replaceChildren(new Option(rows.length ? '请选择证据文件' : '没有匹配的证据文件', ''));
+          rows.forEach(evidence => {
+            select.add(new Option(
+              [evidence.name, evidence.topic || '未标注范围', evidence.original_filename].filter(Boolean).join(' · '),
+              evidence.id,
+            ));
+          });
+          status.textContent = rows.length ? `找到 ${rows.length} 项，可继续缩小关键词。` : '没有匹配项，请调整关键词。';
+        } catch (error) {
+          status.textContent = error.message || '搜索失败';
+        }
+      }, 250);
     });
   })();
 </script>

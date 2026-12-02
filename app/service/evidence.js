@@ -192,9 +192,13 @@ class EvidenceService extends Service {
     }
   }
 
-  async options(projectId, search = '') {
+  async options(projectId, search = '', limit = 100) {
     this.requireRead(projectId);
-    return this.repository.listOptions(projectId, String(search || '').trim().slice(0, 200));
+    return this.repository.listOptions(
+      projectId,
+      String(search || '').trim().slice(0, 200),
+      limit,
+    );
   }
 
   async upload(projectId, file, payload, actorId) {

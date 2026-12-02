@@ -59,8 +59,11 @@ test('answer pages show descriptors and no longer create descriptor evidence ent
   const branchView = fs.readFileSync(path.join(root, 'app/view/projects/branch-answers.ejs'), 'utf8');
   const importer = fs.readFileSync(path.join(root, 'app/repository/projectWorkbookImport.js'), 'utf8');
   const migration = fs.readFileSync(path.join(root, 'db/migrations/046_answer_evidence_descriptors.js'), 'utf8');
+  const linkModal = fs.readFileSync(path.join(root, 'app/view/projects/partials/descriptor-link-modal.ejs'), 'utf8');
   assert.match(chapterView, /partials\/evidence-descriptors/);
   assert.match(branchView, /partials\/evidence-descriptors/);
+  assert.match(linkModal, /fetch\('\/api\/evidence\/options\?search='/);
+  assert.doesNotMatch(linkModal, /option\.hidden/);
   assert.match(chapterView, /for \(const chapter of chapters\)/);
   assert.match(branchView, /for \(const chapter of data\.chapters\)/);
   assert.match(chapterView, /for \(const item of chapterItems\)/);
