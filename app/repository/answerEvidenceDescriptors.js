@@ -135,6 +135,7 @@ class AnswerEvidenceDescriptorRepository {
       JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
       LEFT JOIN evidence_aliases a ON a.evidence_id = e.id
       WHERE e.project_id = $1 AND e.evidence_kind = 'file'
+        AND e.candidate_eligible = true
         AND e.status IN ('pending_review', 'active')
         AND a.alias IS NOT NULL
         AND (
@@ -232,6 +233,7 @@ class AnswerEvidenceDescriptorRepository {
         FROM evidence_materials e
         JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
         WHERE e.project_id = $1 AND e.id = $2 AND e.evidence_kind = 'file'
+          AND e.candidate_eligible = true
           AND e.status IN ('pending_review', 'active')
         FOR UPDATE OF e`, [ projectId, evidenceId ]);
       if (!evidence.rowCount) {

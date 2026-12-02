@@ -77,7 +77,7 @@ class EvidenceRepository {
       SELECT e.id, e.project_id, e.cloud_center_id, e.category_id, e.code, e.name, e.evidence_kind,
              ec.name AS category_name, ec.code AS category_code,
              e.category, e.topic, e.evidence_period, e.description, e.confidentiality,
-             e.import_source_paths, e.import_staged_path,
+             e.import_source_paths, e.import_staged_path, e.candidate_eligible,
              e.effective_from, e.effective_to, e.status, e.created_by,
              e.approved_by, e.approved_at, e.created_at, e.updated_at,
              v.id AS current_version_id, v.version_no, v.original_filename, v.uploaded_at,
@@ -87,7 +87,14 @@ class EvidenceRepository {
              au.display_name AS approved_by_name,
              (SELECT count(*)::integer FROM answer_evidence ae WHERE ae.evidence_id = e.id) AS answer_ref_count,
              (SELECT count(*)::integer FROM result_evidence re WHERE re.evidence_id = e.id) AS result_ref_count,
-             (SELECT count(*)::integer FROM evidence_versions ev WHERE ev.evidence_id = e.id) AS version_count
+             (SELECT count(*)::integer FROM evidence_versions ev WHERE ev.evidence_id = e.id) AS version_count,
+             (SELECT p.id
+              FROM evidence_package_members pm
+              JOIN evidence_package_versions pv ON pv.id = pm.package_version_id
+              JOIN evidence_packages p ON p.id = pv.package_id
+              WHERE pm.source_evidence_id = e.id
+              ORDER BY pv.is_current DESC, pv.version_no DESC
+              LIMIT 1) AS package_id
       FROM evidence_materials e
       LEFT JOIN evidence_categories ec ON ec.id = e.category_id
       LEFT JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
@@ -379,6 +386,7 @@ class EvidenceRepository {
         JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
         JOIN evidence_blobs b ON b.id = v.blob_id
         WHERE e.project_id = $1 AND e.evidence_kind = 'file'
+          AND e.candidate_eligible = true
           AND e.status IN ('pending_review', 'active')
           AND (e.effective_to IS NULL OR e.effective_to >= CURRENT_DATE)
           ${fileSearch}

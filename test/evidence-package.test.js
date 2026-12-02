@@ -30,6 +30,22 @@ test('package pages use formal names and explicit branch slots', () => {
   assert.match(detail, /首次来源/);
 });
 
+test('package members have an explicit non-candidate system marker', () => {
+  const migration = fs.readFileSync(path.join(root, 'db/migrations/050_evidence_candidate_eligibility.js'), 'utf8');
+  const descriptorRepo = fs.readFileSync(path.join(root, 'app/repository/answerEvidenceDescriptors.js'), 'utf8');
+  const evidenceRepo = fs.readFileSync(path.join(root, 'app/repository/evidence.js'), 'utf8');
+  const matchRepo = fs.readFileSync(path.join(root, 'app/repository/evidenceMatch.js'), 'utf8');
+  const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
+  assert.match(migration, /candidate_eligible/);
+  assert.match(migration, /source_evidence_id/);
+  assert.match(migration, /package_member/);
+  assert.match(descriptorRepo, /e\.candidate_eligible = true/g);
+  assert.match(evidenceRepo, /e\.candidate_eligible = true/);
+  assert.match(matchRepo, /e\.candidate_eligible = true/);
+  assert.match(view, /包成员/);
+  assert.match(view, /查看所属包/);
+});
+
 test('descriptor linking supports a pinned package version as a distinct target', () => {
   const repository = fs.readFileSync(path.join(root, 'app/repository/evidencePackage.js'), 'utf8');
   const service = fs.readFileSync(path.join(root, 'app/service/answerEvidenceDescriptors.js'), 'utf8');

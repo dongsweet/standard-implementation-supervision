@@ -13,7 +13,7 @@
           <input class="form-control mb-2" id="descriptorEvidenceSearch" type="search" placeholder="输入证据名称、文件名或范围" autocomplete="off">
           <select class="form-select" id="descriptorEvidenceSelect" name="evidenceId" size="10" required>
             <% (typeof evidenceOptions === 'undefined' ? [] : evidenceOptions).forEach(evidence => { %>
-              <option value="<%= evidence.select_value || evidence.id %>"><%= evidence.name %> · <%= evidence.topic || '未标注范围' %> · <%= evidence.original_filename %></option>
+              <option value="<%= evidence.select_value || evidence.id %>"><%= evidence.target_type === 'package' ? '[文件夹包]' : '[单体文件]' %> · <%= evidence.name %> · <%= evidence.topic || '未标注范围' %> · <%= evidence.original_filename %></option>
             <% }) %>
           </select>
           <div class="form-text" id="descriptorEvidenceStatus">请输入关键词后搜索当前项目的文件证据。</div>
@@ -58,7 +58,12 @@
           select.replaceChildren(new Option(rows.length ? '请选择证据文件' : '没有匹配的证据文件', ''));
           rows.forEach(evidence => {
             select.add(new Option(
-              [evidence.name, evidence.topic || '未标注范围', evidence.original_filename].filter(Boolean).join(' · '),
+              [
+                evidence.target_type === 'package' ? '[文件夹包]' : '[单体文件]',
+                evidence.name,
+                evidence.topic || '未标注范围',
+                evidence.original_filename,
+              ].filter(Boolean).join(' · '),
               evidence.select_value || evidence.id,
             ));
           });

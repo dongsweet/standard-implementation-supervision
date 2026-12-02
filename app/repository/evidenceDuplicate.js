@@ -14,6 +14,7 @@ class EvidenceDuplicateRepository {
       JOIN evidence_blobs b ON b.id = v.blob_id
       LEFT JOIN cloud_centers cc ON cc.id = e.cloud_center_id
       WHERE e.project_id = $1 AND e.evidence_kind = 'file'
+        AND e.candidate_eligible = true
       ORDER BY e.name, e.created_at`, [ projectId ]);
     return result.rows;
   }

@@ -84,7 +84,8 @@ class EvidenceMatchRepository {
           ON alias_match.alias IN (d.normalized_value, d.normalized_title, d.evidence_code)
         JOIN evidence_materials e
           ON e.id = alias_match.evidence_id AND e.project_id = d.project_id
-          AND e.evidence_kind = 'file' AND e.status IN ('pending_review', 'active')
+          AND e.evidence_kind = 'file' AND e.candidate_eligible = true
+          AND e.status IN ('pending_review', 'active')
          AND (e.effective_to IS NULL OR e.effective_to >= CURRENT_DATE)
         JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
         WHERE d.project_id = $1 AND d.id = ANY($2::uuid[])
