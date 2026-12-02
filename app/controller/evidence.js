@@ -44,6 +44,7 @@ class EvidenceController extends Controller {
       categoryId: selectedCategory?.id || '',
       categoryScope,
       rootOnly: !selectedCategory,
+      fileOnly: true,
       year,
       period,
     });
@@ -92,6 +93,7 @@ class EvidenceController extends Controller {
       ...this.ctx.query,
       categoryId: selectedCategory?.id || '',
       categoryScope: String(this.ctx.query.scope || '') === 'direct' ? 'direct' : 'subtree',
+      fileOnly: true,
       status: 'pending_review',
     });
     await this.ctx.render('evidence/index', {

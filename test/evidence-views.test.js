@@ -29,6 +29,7 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.doesNotMatch(view, /id="evidenceCategoryModal"/);
   assert.match(controller, /const result = await this\.ctx\.service\.evidence\.list/);
   assert.match(controller, /rootOnly: !selectedCategory/);
+  assert.match(controller, /fileOnly: true/);
   assert.match(controller, /categoryIsPeriodic && !period/);
 });
 

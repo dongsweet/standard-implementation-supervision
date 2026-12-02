@@ -63,6 +63,7 @@ class EvidenceService extends Service {
       categoryId: String(query.categoryId || '').trim(),
       categoryScope: String(query.scope || '') === 'direct' ? 'direct' : 'subtree',
       rootOnly: query.rootOnly === true,
+      fileOnly: query.fileOnly === true,
       year: String(query.year || '').trim(),
       period: String(query.period || '').trim(),
       page: Number.parseInt(query.page, 10) || 1,

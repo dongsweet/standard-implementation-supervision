@@ -9,10 +9,11 @@ class EvidenceRepository {
 
   async list({
     projectId, search = '', status = '', categoryId = '', categoryScope = 'subtree',
-    rootOnly = false, period = '', year = '', page = 1, pageSize = 20,
+    rootOnly = false, fileOnly = false, period = '', year = '', page = 1, pageSize = 20,
   }) {
     const predicates = [ 'e.project_id = $1' ];
     const values = [ projectId ];
+    if (fileOnly) predicates.push("e.evidence_kind = 'file'");
     if (VALID_STATUSES.has(status)) {
       values.push(status);
       predicates.push(`e.status = $${values.length}`);

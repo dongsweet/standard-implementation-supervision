@@ -87,8 +87,11 @@ test('library root lists only evidence directly under the root, not categorized 
       return { rows: [] };
     },
   });
-  const result = await repository.list({ projectId: 'project-1', rootOnly: true });
+  const result = await repository.list({
+    projectId: 'project-1', rootOnly: true, fileOnly: true,
+  });
   assert.match(calls[0].statement, /e\.category_id IS NULL/);
+  assert.match(calls[0].statement, /e\.evidence_kind = 'file'/);
   assert.doesNotMatch(calls[0].statement, /WITH RECURSIVE scoped AS/);
   assert.equal(result.total, 4284);
 });
