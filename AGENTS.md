@@ -16,6 +16,15 @@
 - GitHub `origin/main` is the deployment source of truth. Commit and push intended changes before deploying; never deploy uncommitted working-tree changes.
 - Keep `reference-docs/` local and excluded from Git and Docker build contexts.
 
+## Evidence source provenance
+
+- Read `docs/evidence-source-collection-standard.md` before implementing or changing evidence collection, classification, deduplication, upload manifests, or source display.
+- Original-source paths must come from the source tree, never from a staging/output path.
+- Preserve both `first_seen_path` and every physical source occurrence. `first_seen_path` means the first deterministic scan result, not the filesystem creation time.
+- Once registered, `first_seen_path` must not be silently replaced by a later scan. Corrections require an explicit audit action.
+- Default collection is read-only and reference-based. Do not create a full staging copy of the source tree; upload directly from source paths when possible.
+- Report directories and HTML report packages are atomic upload items. Their members must not be split into independent evidence records.
+
 ## Production database backup gate
 
 This section is mandatory for every update of the `17006` production environment. Any production database inspection or action that pulls, rebuilds, migrates, restarts, or recreates production must wait until a verified production database backup exists for that update. Ordinary source-code inspection and local tests do not require a backup.
