@@ -60,7 +60,8 @@ async function main() {
     ]);
     const subjectId = subject.rows[0].id;
 
-    const packages = {};
+    const packagesByCode = {};
+    const packagesByBranch = new Map();
     for (const code of Object.values(BRANCH_CODES)) {
       const inserted = await client.query(`
         INSERT INTO evidence_packages
@@ -79,13 +80,18 @@ async function main() {
           : null,
         JSON.stringify({ sourceIdentifier: '1048' }),
       ]);
-      packages[code] = inserted.rows[0].id;
+      packagesByCode[code] = inserted.rows[0].id;
+      packagesByBranch.set(branchByCode.get(code), {
+        id: inserted.rows[0].id,
+        code,
+        state: inserted.rows[0].state,
+      });
     }
 
     const summary = [];
     for (const key of [ 'fz', 'xj' ]) {
       const manifest = manifests[key];
-      const packageId = packages[BRANCH_CODES[key]];
+      const packageId = packagesByCode[BRANCH_CODES[key]];
       const next = await client.query(`
         SELECT COALESCE(max(version_no), 0) + 1 AS version_no
         FROM evidence_package_versions WHERE package_id = $1`, [ packageId ]);
@@ -187,14 +193,14 @@ async function main() {
     };
     const remap = [];
     for (const descriptor of descriptors.rows) {
-      const packageId = packages[descriptor.cloud_center_id];
-      if (!packageId || descriptor.cloud_center_id === branchByCode.get(BRANCH_CODES.ty)) {
+      const target = packagesByBranch.get(descriptor.cloud_center_id);
+      if (!target || target.state !== 'ready' || target.code === BRANCH_CODES.ty) {
         remap.push({ descriptorId: descriptor.id, status: 'manual_required_missing_branch' });
         continue;
       }
       const version = await client.query(`
         SELECT id FROM evidence_package_versions
-        WHERE package_id = $1 AND is_current = true`, [ packageId ]);
+        WHERE package_id = $1 AND is_current = true`, [ target.id ]);
       await client.query(`
         INSERT INTO descriptor_evidence_links
           (descriptor_id, evidence_id, evidence_version_id, package_version_id,
@@ -209,7 +215,12 @@ async function main() {
       await client.query(`
         UPDATE answer_evidence_descriptors SET state = 'linked', updated_at = now()
         WHERE id = $1`, [ descriptor.id ]);
-      remap.push({ descriptorId: descriptor.id, status: 'linked_package' });
+      remap.push({
+        descriptorId: descriptor.id,
+        branch: target.code,
+        packageVersionId: version.rows[0].id,
+        status: 'linked_package',
+      });
     }
     await client.query('COMMIT');
     process.stdout.write(JSON.stringify({ subjectId, packages: summary, descriptors: remap }, null, 2) + '\n');
