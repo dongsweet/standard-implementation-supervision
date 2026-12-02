@@ -15,6 +15,7 @@ class EvidenceMatchRepository {
           ON a.project_id = psi.project_id AND a.standard_item_id = psi.standard_item_id
          AND a.cloud_center_id IS NULL
         JOIN answer_evidence_descriptors d ON d.answer_id = a.id AND d.is_active = true
+        AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_links l WHERE l.descriptor_id = d.id)
         WHERE psi.project_id = $1 AND psi.chapter_code_snapshot = $3
       )
       INSERT INTO evidence_match_jobs (project_id, standard_version_id, chapter_code, created_by, total_count)
@@ -47,6 +48,7 @@ class EvidenceMatchRepository {
         ON a.project_id = psi.project_id AND a.standard_item_id = psi.standard_item_id
        AND a.cloud_center_id IS NULL
       JOIN answer_evidence_descriptors d ON d.answer_id = a.id AND d.is_active = true
+      AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_links l WHERE l.descriptor_id = d.id)
       WHERE psi.project_id = $1 AND psi.chapter_code_snapshot = $3
       ORDER BY d.id`, [ job.project_id, job.standard_version_id, job.chapter_code ]);
     return result.rows.map(row => row.id);
