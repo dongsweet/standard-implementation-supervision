@@ -101,8 +101,7 @@ async function main() {
         const updated = await pool.query(`
           UPDATE evidence_materials
           SET import_source_paths = $2::jsonb,
-              import_staged_path = $3,
-              updated_at = now()
+              import_staged_path = $3
           WHERE id = $1
             AND import_source_paths = '[]'::jsonb
             AND (import_staged_path IS NULL OR import_staged_path = $3)

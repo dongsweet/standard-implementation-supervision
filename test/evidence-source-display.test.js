@@ -16,12 +16,14 @@ test('evidence records store all original sources separately from staged paths',
   const migration = fs.readFileSync(path.join(root, 'db/migrations/045_evidence_import_source.js'), 'utf8');
   const repository = fs.readFileSync(path.join(root, 'app/repository/evidence.js'), 'utf8');
   const importer = fs.readFileSync(path.join(root, 'scripts/import-staged-evidence.js'), 'utf8');
+  const backfill = fs.readFileSync(path.join(root, 'scripts/backfill-evidence-import-sources.js'), 'utf8');
   assert.match(migration, /import_source_paths/);
   assert.match(migration, /type: 'jsonb'/);
   assert.match(migration, /import_staged_path/);
   assert.match(repository, /e\.import_source_paths, e\.import_staged_path/);
   assert.match(importer, /JSON\.stringify\(\[ String\(row\.source/);
   assert.match(importer, /String\(row\.stagedPath \|\| ''\)\.slice\(0, 4000\) \|\| null/);
+  assert.doesNotMatch(backfill, /updated_at\s*=\s*now\(\)/);
 });
 
 test('keeps every duplicate physical source for a canonical report package', () => {
