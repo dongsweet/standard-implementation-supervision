@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const nativeFs = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
@@ -118,15 +119,26 @@ class S3StorageProvider {
     return `AWS4-HMAC-SHA256 Credential=${this.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
   }
 
-  async signedFetch({ method = 'GET', key = null, bucket = false, body = null, query = {}, timeoutMs = null }) {
+  async signedFetch({
+    method = 'GET',
+    key = null,
+    bucket = false,
+    body = null,
+    query = {},
+    timeoutMs = null,
+    payloadHash: suppliedPayloadHash = null,
+    extraHeaders = {},
+  }) {
     const timestamp = amzDate();
-    const payloadHash = sha256Hex(body || '');
+    const payloadHash = suppliedPayloadHash || sha256Hex(body || '');
     const canonicalPath = bucket ? this.bucketPath() : this.objectPath(key);
-    const headers = {
+    const headers = Object.fromEntries(Object.entries(extraHeaders)
+      .map(([ name, value ]) => [ name.toLowerCase(), String(value) ]));
+    Object.assign(headers, {
       host: new URL(this.endpoint).host,
       'x-amz-content-sha256': payloadHash,
       'x-amz-date': timestamp,
-    };
+    });
     headers.authorization = this.authorization({
       method, canonicalPath, query, headers, payloadHash, timestamp,
     });
@@ -138,6 +150,7 @@ class S3StorageProvider {
         method,
         headers,
         body: body || undefined,
+        duplex: body && typeof body.pipe === 'function' ? 'half' : undefined,
         signal: AbortSignal.timeout(Number(timeoutMs) || this.timeoutMs),
       });
     } catch (error) {
@@ -155,6 +168,37 @@ class S3StorageProvider {
     const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
     await this.signedFetch({ method: 'PUT', key, body: buffer });
     return { key: normalizeStorageKey(key), sizeBytes: buffer.length, driver: this.driver };
+  }
+
+  async putFile(key, filename, { sizeBytes, payloadHash, contentType = 'application/octet-stream' } = {}) {
+    const size = Number(sizeBytes);
+    const hash = String(payloadHash || '').toLowerCase();
+    if (!Number.isSafeInteger(size) || size < 0) throw new Error('文件大小无效');
+    if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error('文件 SHA-256 无效');
+    const stream = nativeFs.createReadStream(filename);
+    try {
+      await this.signedFetch({
+        method: 'PUT',
+        key,
+        body: stream,
+        payloadHash: hash,
+        extraHeaders: {
+          'content-length': size,
+          'content-type': contentType,
+        },
+      });
+    } finally {
+      stream.destroy();
+    }
+    return { key: normalizeStorageKey(key), sizeBytes: size, driver: this.driver };
+  }
+
+  async hash(key) {
+    const response = await this.signedFetch({ method: 'GET', key });
+    const hash = crypto.createHash('sha256');
+    if (!response.body) return hash.digest('hex');
+    for await (const chunk of response.body) hash.update(Buffer.from(chunk));
+    return hash.digest('hex');
   }
 
   async get(key) {
