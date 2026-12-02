@@ -1,0 +1,80 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { AnswerEvidenceDescriptorRepository } = require('../app/repository/answerEvidenceDescriptors');
+
+test('reparses legacy descriptor rows and repairs them in place', async () => {
+  const queries = [];
+  const client = {
+    async query(sql, values = []) {
+      const statement = String(sql).replace(/\s+/g, ' ').trim();
+      queries.push({ statement, values });
+      if (statement.includes('FROM answer_evidence_descriptors')) {
+        return {
+          rowCount: 1,
+          rows: [ {
+            id: 'descriptor-1',
+            ordinal: 1,
+            value: '6008《事件处理计划》',
+            normalized_value: 'objectobject',
+            normalized_title: 'objectobject',
+            is_active: true,
+          } ],
+        };
+      }
+      return { rowCount: 1, rows: [] };
+    },
+  };
+  const repository = new AnswerEvidenceDescriptorRepository({});
+  const count = await repository.syncForAnswer(client, {
+    answerId: 'answer-1',
+    projectId: 'project-1',
+    value: '6008《事件处理计划》',
+  });
+  assert.equal(count, 1);
+  const update = queries.find(query => query.statement.startsWith('UPDATE answer_evidence_descriptors SET value'));
+  assert.ok(update);
+  assert.equal(update.values[0], 'descriptor-1');
+  assert.equal(update.values[1], '6008《事件处理计划》');
+  assert.notEqual(update.values[2], 'objectobject');
+  assert.equal(queries.filter(query => query.statement.startsWith('INSERT INTO answer_evidence_descriptors')).length, 0);
+});
+
+test('resynchronizes a changed answer with stable descriptor identity for unchanged values', async () => {
+  const queries = [];
+  const client = {
+    async query(sql, values = []) {
+      const statement = String(sql).replace(/\s+/g, ' ').trim();
+      queries.push({ statement, values });
+      if (statement.includes('FROM answer_evidence_descriptors')) {
+        return {
+          rowCount: 2,
+          rows: [
+            { id: 'descriptor-a', ordinal: 1, value: '证据A', normalized_value: '证据a', normalized_title: '证据a', is_active: true },
+            { id: 'descriptor-b', ordinal: 2, value: '证据B', normalized_value: '证据b', normalized_title: '证据b', is_active: true },
+          ],
+        };
+      }
+      if (statement.startsWith('INSERT INTO answer_evidence_descriptors')) {
+        return { rowCount: 1, rows: [ { id: 'descriptor-c' } ] };
+      }
+      return { rowCount: 1, rows: [] };
+    },
+  };
+  const repository = new AnswerEvidenceDescriptorRepository({});
+  await repository.syncForAnswer(client, {
+    answerId: 'answer-1',
+    projectId: 'project-1',
+    value: '证据A\n证据C',
+  });
+  const updates = queries.filter(query => query.statement.startsWith('UPDATE answer_evidence_descriptors SET value'));
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].values[0], 'descriptor-a');
+  const insert = queries.find(query => query.statement.startsWith('INSERT INTO answer_evidence_descriptors'));
+  assert.ok(insert);
+  assert.equal(insert.values[4], '证据C');
+  const deactivate = queries.find(query => query.statement.startsWith('UPDATE answer_evidence_descriptors SET is_active = false'));
+  assert.ok(deactivate);
+  assert.deepEqual(deactivate.values[0], [ 'descriptor-b' ]);
+});

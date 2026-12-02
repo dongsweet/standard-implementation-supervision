@@ -12,17 +12,21 @@ class AnswerEvidenceDescriptorRepository {
   }
 
   async syncForAnswer(client, { answerId, projectId, cloudCenterId = null, value }) {
-    const parsed = splitDescriptorValues(value).map(parseDescriptorValue);
+    const parsed = splitDescriptorValues(value).map(item => parseDescriptorValue(item.value));
     const existing = await client.query(`
-      SELECT id, ordinal, value, normalized_value, is_active
+      SELECT id, ordinal, value, normalized_value, normalized_title, is_active
       FROM answer_evidence_descriptors
       WHERE answer_id = $1
       ORDER BY ordinal, id`, [ answerId ]);
+    const existingRows = existing.rows.map(row => ({
+      ...row,
+      reparsed: parseDescriptorValue(row.value),
+    }));
     const used = new Set();
     for (let index = 0; index < parsed.length; index += 1) {
       const descriptor = parsed[index];
-      const candidate = existing.rows.find(row => !used.has(row.id)
-        && row.normalized_value === descriptor.normalizedValue);
+      const candidate = existingRows.find(row => !used.has(row.id)
+        && row.reparsed.normalizedValue === descriptor.normalizedValue);
       if (candidate) {
         used.add(candidate.id);
         await client.query(`
@@ -59,7 +63,7 @@ class AnswerEvidenceDescriptorRepository {
       ]);
       used.add(inserted.rows[0].id);
     }
-    const unused = existing.rows.filter(row => !used.has(row.id) && row.is_active);
+    const unused = existingRows.filter(row => !used.has(row.id) && row.is_active);
     if (unused.length) {
       await client.query(`
         UPDATE answer_evidence_descriptors
