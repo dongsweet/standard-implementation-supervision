@@ -1,6 +1,6 @@
 # 防伪标签与防拆标签证据包定版记录
 
-状态：已定版，待按证据包模型落库。本文只记录业务口径和来源事实，不把分支名建成普通证据分类目录。
+状态：已定版，并已于 2026-12-02 在 17007 落库。本文记录业务口径、来源事实和实际迁移结果，不把分支名建成普通证据分类目录。
 
 ## 命名原则
 
@@ -212,3 +212,60 @@ descriptor 的原始值：
 ```
 
 原因是证据分类和分支是两个正交维度。应使用事项、分支槽位和包版本建模；页面再按需要组合展示。
+
+## 17007 实际落库记录
+
+落库时间：2026-12-02。
+
+证据事项：
+
+```text
+subject_id: 8ef0cf80-bb9c-4489-9e81-44b9af68932e
+name: 防伪标签与防拆标签照片
+source_identifiers: ["1048", "1425"]
+```
+
+分支槽位和当前包版本：
+
+```text
+曙光抚州市政务云
+  package_id: 5b3e6334-c658-4da0-b747-c0d6f9119b95
+  package_version_id: f11fbc1b-7a09-4171-beef-91ebfc7c3f84
+  state: ready
+  members: 78
+  tree_sha256: a5b8c46eecc326d8133a1a6669603df1b642d7675bba7ac175c30cc4dd0b3eae
+
+新疆自治区政务云（曙光云）
+  package_id: 915c643d-1542-4bab-b147-91de27020733
+  package_version_id: bbd772ba-7b55-4fbb-9b20-337e0eff100a
+  state: ready
+  members: 329
+  tree_sha256: 5d465937c30ff5fcd673fb32ae9ab94505162673d25ebb24fb81fd2a51ae6be7
+
+统一运维中心
+  package_id: e94d25a4-7ff4-4fec-8574-0f55c2e41c46
+  state: missing
+```
+
+归档对象：
+
+```text
+s3://standard-supervision-test/sis/evidence-packages/fraud-labels/fz-v1.zip
+s3://standard-supervision-test/sis/evidence-packages/fraud-labels/xj-v1.zip
+```
+
+descriptor 关联：
+
+```text
+曙光抚州市政务云：3 条，关联 f11fbc1b-7a09-4171-beef-91ebfc7c3f84
+新疆自治区政务云：3 条，关联 bbd772ba-7b55-4fbb-9b20-337e0eff100a
+统一运维中心：1 条，保持 unmatched，等待正式版本
+```
+
+原 402 条逐文件导入记录已标记为 archived，并记录：
+
+```text
+metadata.retiredAs = evidence_package_member
+```
+
+它们继续作为包成员的来源证据和 blob 索引，不再作为正式证据候选展示。
