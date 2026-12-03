@@ -71,6 +71,7 @@ test('lists evidence folder totals by category and time period', async () => {
   assert.equal(folders.length, 2);
   assert.match(calls[0].statement, /WITH RECURSIVE scoped AS/);
   assert.match(calls[0].statement, /WHERE project_id = \$1 AND id = \$2/);
+  assert.match(calls[0].values[0], /project/);
   assert.match(calls[0].statement, /GROUP BY CASE WHEN COALESCE\(e\.evidence_period, 'baseline'\)/);
   assert.match(calls[0].statement, /ORDER BY CASE WHEN \(CASE WHEN COALESCE\(e\.evidence_period, 'baseline'\)/);
   assert.doesNotMatch(calls[0].statement, /GROUP BY folder_key/);

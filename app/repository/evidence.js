@@ -233,7 +233,7 @@ class EvidenceRepository {
     `;
     if (categoryScope === 'direct') {
       values[1] = categoryId;
-      memberClause = 'SELECT e.* FROM evidence_materials e WHERE e.category_id = $2';
+      memberClause = 'SELECT e.* FROM evidence_materials e WHERE e.project_id = $1 AND e.category_id = $2';
     }
     const predicates = [ 'e.project_id = $1' ];
     let keyExpression;
