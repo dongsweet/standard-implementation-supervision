@@ -116,6 +116,28 @@ test('branch short names are maintained and rendered in directory attributes', (
   assert.match(evidenceView, /text-secondary/);
 });
 
+test('maps the 1048 subject under category 09 with branch virtual folders and package versions', () => {
+  const migration = fs.readFileSync(path.join(root, 'db/migrations/056_evidence_subject_folders.js'), 'utf8');
+  const repository = fs.readFileSync(path.join(root, 'app/repository/evidence.js'), 'utf8');
+  const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
+
+  assert.match(migration, /subject_id/);
+  assert.match(migration, /c09\.code = '09'/);
+  assert.match(migration, /SUBJ-1048/);
+  assert.match(migration, /SUBJ-1048-FZ/);
+  assert.match(migration, /SUBJ-1048-XJ/);
+  assert.match(migration, /SUBJ-1048-TY/);
+  assert.match(migration, /f11fbc1b-7a09-4171-beef-91ebfc7c3f84/);
+  assert.match(migration, /bbd772ba-7b55-4fbb-9b20-337e0eff100a/);
+  assert.match(migration, /SET category_id = c09\.id/);
+  assert.match(migration, /is_virtual, is_referenceable/);
+  assert.match(repository, /ref_version\.file_count AS reference_package_file_count/);
+  assert.match(view, /category\.reference_package_id/);
+  assert.match(view, /category\.reference_package_file_count/);
+  assert.match(view, /分支：<%= folderBranchLabel\(category\) %>/);
+  assert.match(view, /暂缺正式包/);
+});
+
 test('validates periodic folder member names at the configured granularity', () => {
   assert.equal(validatePeriodName('202601.pdf', 'monthly', '文件'), '202601');
   assert.equal(validatePeriodName('20260131.docx', 'monthly', '文件'), '20260131');

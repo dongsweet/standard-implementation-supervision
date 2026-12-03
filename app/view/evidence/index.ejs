@@ -41,6 +41,9 @@ const filterUrl = overrides => {
 };
 const returnUrl = inboxMode ? '/evidence/inbox' : filterUrl({});
 const categoryUrl = categoryId => '/evidence?categoryId=' + encodeURIComponent(categoryId);
+const categoryHref = category => category.reference_package_id
+  ? '/evidence/packages/' + encodeURIComponent(category.reference_package_id)
+  : categoryUrl(category.id);
 const yearUrl = year => '/evidence?categoryId=' + encodeURIComponent(filters.categoryId)
   + '&year=' + encodeURIComponent(year);
 const folderUrl = folder => folder.folder_key === 'baseline'
@@ -378,14 +381,20 @@ const categoryUsable = category => {
       <% }) %>
     <% } else { %>
       <% childCategories.forEach(category => { %>
-        <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>">
+        <a class="evidence-folder-card" href="<%= categoryHref(category) %>">
           <div class="p-3 d-flex align-items-start gap-3">
             <span class="evidence-folder-icon <%= category.is_virtual ? 'is-transparent' : '' %>" aria-hidden="true"></span>
             <div class="min-w-0 flex-grow-1">
-              <div class="fw-semibold text-truncate"><%= category.is_virtual ? '' : category.name %><% if (category.is_virtual) { %><span class="text-secondary">&lt;虚拟目录&gt;</span><% } %></div>
-              <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
+              <div class="fw-semibold text-truncate"><% if (category.is_virtual) { %>分支：<%= folderBranchLabel(category) %><% } else { %><%= category.name %><% } %></div>
+              <% if (category.reference_package_file_count) { %>
+                <div class="evidence-folder-meta mt-1"><%= category.reference_package_file_count %> 个文件 · <%= formatBytes(category.reference_package_total_bytes) %></div>
+              <% } else if (category.is_virtual) { %>
+                <div class="evidence-folder-meta mt-1">暂缺正式包</div>
+              <% } else { %>
+                <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
+              <% } %>
               <% if (Number(category.size_bytes) || category.child_count) { %><div class="evidence-folder-meta"><% if (Number(category.size_bytes)) { %><%= formatBytes(category.size_bytes) %><% } %><% if (category.child_count) { %><%= Number(category.size_bytes) ? ' · ' : '' %><%= category.child_count %> 个子目录<% } %></div><% } %>
-              <div class="evidence-folder-attributes mt-2"><span>分支：<%= folderBranchLabel(category) %></span><span>最终证据：<%= category.is_referenceable ? '是' : '否' %></span><span>成员周期：<%= folderPeriodicityLabel(category) %></span></div>
+              <div class="evidence-folder-attributes mt-2"><span>分支：<%= folderBranchLabel(category) %></span><% if (category.subject_id) { %><span>证据事项</span><% } %><span>最终证据：<%= category.is_referenceable ? '是' : '否' %></span><span>成员周期：<%= folderPeriodicityLabel(category) %></span></div>
             </div>
             <span class="text-secondary" aria-hidden="true">›</span>
           </div>

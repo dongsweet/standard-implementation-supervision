@@ -162,10 +162,15 @@ class EvidenceRepository {
         LEFT JOIN evidence_blobs b ON b.id = v.blob_id
         GROUP BY ancestor.id
       )
-      SELECT c.id, c.parent_id, c.code, c.name, c.description, c.sort_order,
+      SELECT c.id, c.parent_id, c.subject_id, c.code, c.name, c.description, c.sort_order,
              c.is_active, c.is_periodic, c.content_periodicity, c.is_virtual, c.is_referenceable, c.reference_visibility,
              c.reference_cloud_center_id, c.reference_cloud_center_ids,
              c.reference_package_version_id, c.reference_aliases,
+             ref_pkg.id AS reference_package_id,
+             ref_pkg.state AS reference_package_state,
+             ref_version.name AS reference_package_name,
+             ref_version.file_count AS reference_package_file_count,
+             ref_version.total_bytes AS reference_package_total_bytes,
              tree.root_id, tree.path_ids, tree.path_names,
              COALESCE(st.total, 0)::integer AS total,
              COALESCE(st.active_count, 0)::integer AS active_count,
@@ -179,6 +184,8 @@ class EvidenceRepository {
               WHERE child.parent_id = c.id) AS child_count
       FROM evidence_categories c
       JOIN category_tree tree ON tree.id = c.id
+      LEFT JOIN evidence_package_versions ref_version ON ref_version.id = c.reference_package_version_id
+      LEFT JOIN evidence_packages ref_pkg ON ref_pkg.id = ref_version.package_id
       LEFT JOIN subtree st ON st.category_id = c.id
       LEFT JOIN direct d ON d.category_id = c.id
       LEFT JOIN direct_size ds ON ds.category_id = c.id
@@ -236,7 +243,7 @@ class EvidenceRepository {
   async findCategory(projectId, categoryId) {
     if (!categoryId) return null;
     const result = await this.pool.query(`
-      SELECT id, project_id, parent_id, code, name, description, sort_order,
+      SELECT id, project_id, parent_id, subject_id, code, name, description, sort_order,
              is_active, is_periodic, content_periodicity, is_virtual, is_referenceable, reference_visibility,
              reference_cloud_center_id, reference_cloud_center_ids,
              reference_package_version_id, reference_aliases
