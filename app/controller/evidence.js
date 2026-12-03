@@ -183,10 +183,11 @@ class EvidenceController extends Controller {
         body,
         this.ctx.session.userId
       );
-      const message = category.is_virtual
-        ? '透明容器已创建，可点击容器继续添加子目录'
-        : '目录已创建';
-      this.ctx.redirect(appendNotice(safeReturnTo(body.returnTo), message));
+      const message = category.is_virtual ? '透明容器已创建' : '目录已创建';
+      const target = category.is_virtual
+        ? `/evidence?categoryId=${encodeURIComponent(category.id)}`
+        : safeReturnTo(body.returnTo);
+      this.ctx.redirect(appendNotice(target, message));
     } catch (error) {
       if (error.status === 400 || error.status === 409) {
         this.ctx.redirect(appendNotice(

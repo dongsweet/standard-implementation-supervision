@@ -65,6 +65,8 @@ test('virtual containers have internal names and remain manageable without a tec
   assert.match(view, /隐藏名称/);
   assert.match(controller, /virtualContainers/);
   assert.match(controller, /category\.is_virtual/);
+  assert.match(controller, /evidence\?categoryId=/);
+  assert.match(view, /透明容器中还没有子目录/);
   assert.match(service, /internalVirtualContainerName/);
   assert.match(service, /虚拟容器不能直接存放文件/);
 });

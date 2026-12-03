@@ -116,7 +116,7 @@ const categoryUsable = category => {
         <a class="btn btn-sm btn-outline-secondary" href="/evidence/duplicates">重复治理</a>
       <% } %>
       <% if (inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
-      <% if (canContribute) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceUploadModal">上传证据</button><% } %>
+      <% if (canContribute && !selectedCategory?.is_virtual) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceUploadModal">上传证据</button><% } %>
     </div>
   </div>
   <% if (!inboxMode) { %>
@@ -302,6 +302,14 @@ const categoryUsable = category => {
   <div class="col-lg-2 d-flex gap-2"><button class="btn btn-sm btn-primary" type="submit">筛选</button><a class="btn btn-sm btn-outline-secondary" href="<%= returnTo %>">重置</a></div>
 </form></div></div>
 
+<% if (!inboxMode && selectedCategory?.is_virtual && !virtualFolderItems.length && !childCategories.length && !folders.length) { %>
+<div class="card mb-3">
+  <div class="card-body d-flex flex-wrap align-items-center gap-2">
+    <div><strong>透明容器中还没有子目录</strong></div>
+    <% if (canReview) { %><button class="btn btn-sm btn-primary ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建子目录</button><% } %>
+  </div>
+</div>
+<% } %>
 <% if (!inboxMode && (browseMode === 'categories' || virtualFolderItems.length || childCategories.length || folders.length)) { %>
 <div class="mb-3">
   <div class="d-flex align-items-center gap-2 mb-2">
