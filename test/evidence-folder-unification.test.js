@@ -7,6 +7,11 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const { validatePeriodName } = require('../app/lib/evidenceFolderPeriodicity');
+const {
+  directVirtualContainers,
+  internalVirtualContainerName,
+  visibleFolderChildren,
+} = require('../app/lib/evidenceVirtualFolders');
 
 test('unified evidence folders persist referenceability and branch/public markers', () => {
   const migration = fs.readFileSync(path.join(root, 'db/migrations/051_unified_evidence_folders.js'), 'utf8');
@@ -35,6 +40,33 @@ test('folder targets are available to descriptor matching and hide their member 
   assert.match(matchRepository, /category_path/);
   assert.match(descriptorView, /证据文件夹/);
   assert.match(fs.readFileSync(path.join(root, 'app/lib/evidenceVirtualFolders.js'), 'utf8'), /visibleFolderChildren/);
+});
+
+test('virtual containers have internal names and remain manageable without a technical label', () => {
+  const first = internalVirtualContainerName();
+  const second = internalVirtualContainerName();
+  assert.match(first, /^内部容器-/);
+  assert.notEqual(first, second);
+
+  const categories = [
+    { id: 'root', parent_id: null, is_virtual: false },
+    { id: 'virtual', parent_id: 'root', is_virtual: true },
+    { id: 'visible-child', parent_id: 'virtual', is_virtual: false },
+    { id: 'normal-child', parent_id: 'root', is_virtual: false },
+  ];
+  assert.deepEqual(directVirtualContainers(categories, 'root').map(item => item.id), [ 'virtual' ]);
+  assert.deepEqual(visibleFolderChildren(categories, 'root').map(item => item.id), [ 'visible-child', 'normal-child' ]);
+
+  const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
+  const controller = fs.readFileSync(path.join(root, 'app/controller/evidence.js'), 'utf8');
+  const service = fs.readFileSync(path.join(root, 'app/service/evidence.js'), 'utf8');
+  assert.match(view, /data-folder-name-field/);
+  assert.match(view, /透明容器/);
+  assert.match(view, /隐藏名称/);
+  assert.match(controller, /virtualContainers/);
+  assert.match(controller, /category\.is_virtual/);
+  assert.match(service, /internalVirtualContainerName/);
+  assert.match(service, /虚拟容器不能直接存放文件/);
 });
 
 test('validates periodic folder member names at the configured granularity', () => {

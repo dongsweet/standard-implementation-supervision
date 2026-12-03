@@ -51,12 +51,16 @@ const folderUrl = folder => folder.folder_key === 'baseline'
       + '&period=' + encodeURIComponent(folder.folder_key)
     : yearUrl(folder.folder_key);
 const categoryOptions = categories.slice();
+const virtualFolderItems = typeof virtualContainers === 'undefined' ? [] : virtualContainers;
 const categoryOptionLabel = category => {
-  const path = (category.path_names || [ category.name ]).join(' / ');
-  return path + (category.is_active ? '' : '（已停用）');
+  const byId = new Map(categories.map(item => [ item.id, item ]));
+  const path = (category.path_ids || [ category.id ])
+    .map(id => byId.get(id)).filter(Boolean).filter(item => !item.is_virtual)
+    .map(item => item.name);
+  return path.join(' / ') + (category.is_active ? '' : '（已停用）');
 };
 const categoryUsable = category => {
-  if (!category.is_active) return false;
+  if (!category.is_active || category.is_virtual) return false;
   const ancestry = (category.path_ids || [ category.id ]).slice(0, -1);
   return ancestry.every(id => categories.find(item => item.id === id)?.is_active);
 };
@@ -67,6 +71,8 @@ const categoryUsable = category => {
   .evidence-folder-card:hover { border-color:var(--bs-primary); box-shadow:0 .25rem .75rem rgba(13,110,253,.1); color:inherit; }
   .evidence-folder-icon { position:relative; width:2rem; height:1.45rem; flex:0 0 auto; border-radius:.2rem .3rem .3rem .3rem; background:#f4b942; box-shadow:inset 0 -2px rgba(0,0,0,.08); }
   .evidence-folder-icon::before { content:""; position:absolute; left:0; top:-.32rem; width:1rem; height:.55rem; border-radius:.2rem .2rem 0 0; background:#f4b942; }
+  .evidence-folder-icon.is-transparent { background:#e8f0fe; border:1px dashed #6ea8fe; box-shadow:none; }
+  .evidence-folder-icon.is-transparent::before { background:#e8f0fe; border:1px dashed #6ea8fe; border-bottom:0; }
   .evidence-folder-meta { font-size:.78rem; color:var(--bs-secondary-color); }
   .evidence-breadcrumb .breadcrumb { margin-bottom:0; }
   .evidence-period-badge { font-size:.72rem; }
@@ -136,11 +142,11 @@ const categoryUsable = category => {
         <section class="evidence-folder-editor-section">
           <div class="evidence-folder-editor-heading"><strong>基本信息</strong><span>目录名称和用途说明</span></div>
           <div class="row g-3">
-            <div class="col-lg-5">
+            <div class="col-lg-5" data-folder-name-field>
               <label class="form-label" for="evidenceFolderName">目录名称</label>
-              <input class="form-control form-control-sm" id="evidenceFolderName" name="name" maxlength="200" placeholder="例如：制度规范、运行维护记录">
+              <input class="form-control form-control-sm" id="evidenceFolderName" name="name" maxlength="200" placeholder="例如：制度规范、运行维护记录" data-folder-name-input>
             </div>
-            <div class="col-lg-7">
+            <div class="col-lg-7" data-folder-description-field>
               <label class="form-label" for="evidenceFolderDescription">说明</label>
               <input class="form-control form-control-sm" id="evidenceFolderDescription" name="description" maxlength="1000" placeholder="说明该目录收纳什么材料">
             </div>
@@ -151,7 +157,7 @@ const categoryUsable = category => {
                 <% } %>
                 <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="newFolderVirtual" name="isVirtual" value="on" data-folder-virtual><label class="form-check-label" for="newFolderVirtual">虚拟容器</label></div>
               </div>
-              <div class="form-text">虚拟容器只用于继承周期和分支等属性，不作为最终证据引用。</div>
+              <div class="form-text">虚拟容器无需填写名称，只用于继承周期和分支等属性，不作为最终证据引用。</div>
             </div>
           </div>
         </section>
@@ -213,11 +219,11 @@ const categoryUsable = category => {
         <section class="evidence-folder-editor-section">
           <div class="evidence-folder-editor-heading"><strong>基本信息</strong><span>目录名称和用途说明</span></div>
           <div class="row g-3">
-            <div class="col-lg-5">
+            <div class="col-lg-5" data-folder-name-field>
               <label class="form-label" for="editEvidenceFolderName">目录名称</label>
-              <input class="form-control form-control-sm" id="editEvidenceFolderName" name="name" maxlength="200" value="<%= selectedCategory.name %>" required>
+              <input class="form-control form-control-sm" id="editEvidenceFolderName" name="name" maxlength="200" value="<%= selectedCategory.name %>" required data-folder-name-input data-folder-name-required="true">
             </div>
-            <div class="col-lg-7">
+            <div class="col-lg-7" data-folder-description-field>
               <label class="form-label" for="editEvidenceFolderDescription">说明</label>
               <input class="form-control form-control-sm" id="editEvidenceFolderDescription" name="description" maxlength="1000" value="<%= selectedCategory.description || '' %>">
             </div>
@@ -229,7 +235,7 @@ const categoryUsable = category => {
                 <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editFolderVirtual" name="isVirtual" value="on" data-folder-virtual <%= selectedCategory.is_virtual ? 'checked' : '' %>><label class="form-check-label" for="editFolderVirtual">虚拟容器</label></div>
                 <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editEvidenceFolderActive" name="isActive" value="on" <%= selectedCategory.is_active ? 'checked' : '' %>><label class="form-check-label" for="editEvidenceFolderActive">启用</label></div>
               </div>
-              <div class="form-text">虚拟容器只用于继承周期和分支等属性，不作为最终证据引用。</div>
+              <div class="form-text">虚拟容器无需填写名称，只用于继承周期和分支等属性，不作为最终证据引用。</div>
             </div>
           </div>
         </section>
@@ -296,11 +302,11 @@ const categoryUsable = category => {
   <div class="col-lg-2 d-flex gap-2"><button class="btn btn-sm btn-primary" type="submit">筛选</button><a class="btn btn-sm btn-outline-secondary" href="<%= returnTo %>">重置</a></div>
 </form></div></div>
 
-<% if (!inboxMode && (browseMode === 'categories' || childCategories.length || folders.length)) { %>
+<% if (!inboxMode && (browseMode === 'categories' || virtualFolderItems.length || childCategories.length || folders.length)) { %>
 <div class="mb-3">
   <div class="d-flex align-items-center gap-2 mb-2">
     <h2 class="h6 mb-0"><%= browseMode === 'categories' ? '证据分类目录' : '子目录' %></h2>
-    <span class="badge text-bg-light border"><%= browseMode === 'categories' ? categories.filter(category => !category.parent_id).length : childCategories.length + folders.length %></span>
+    <span class="badge text-bg-light border"><%= browseMode === 'categories' ? categories.filter(category => !category.parent_id).length : virtualFolderItems.length + childCategories.length + folders.length %></span>
   </div>
   <div class="evidence-folder-grid">
     <% if (browseMode === 'categories') { %>
@@ -318,6 +324,20 @@ const categoryUsable = category => {
         </a>
       <% }) %>
     <% } else { %>
+      <% virtualFolderItems.forEach(container => { const centerIds = Array.isArray(container.reference_cloud_center_ids) ? container.reference_cloud_center_ids : []; const centerNames = centerIds.map(id => (evidenceCenters || []).find(center => center.id === id)?.name).filter(Boolean); %>
+        <a class="evidence-folder-card" href="<%= categoryUrl(container.id) %>" aria-label="进入透明容器">
+          <div class="p-3 d-flex align-items-start gap-3">
+            <span class="evidence-folder-icon is-transparent" aria-hidden="true"></span>
+            <div class="min-w-0 flex-grow-1">
+              <div class="fw-semibold"><span class="badge text-bg-primary me-1">透明容器</span>隐藏名称</div>
+              <div class="evidence-folder-meta mt-1"><%= container.total %> 项<% if (container.pending_count) { %> · 待审核 <%= container.pending_count %><% } %></div>
+              <div class="evidence-folder-meta"><%= container.reference_visibility === 'branch' ? `分支范围：${centerNames.join('、') || '待指定'}` : '公共范围' %><% if (container.content_periodicity && container.content_periodicity !== 'none') { %> · 成员周期：<%= ({ monthly: '一月', quarterly: '一季度', half_yearly: '半年', yearly: '一年' })[container.content_periodicity] %><% } %></div>
+              <div class="evidence-folder-meta">进入后可继续创建子目录或上传证据</div>
+            </div>
+            <span class="text-secondary" aria-hidden="true">›</span>
+          </div>
+        </a>
+      <% }) %>
       <% childCategories.forEach(category => { %>
         <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>">
           <div class="p-3 d-flex align-items-start gap-3">
@@ -442,15 +462,25 @@ const categoryUsable = category => {
     const referenceSettings = form.querySelector('[data-folder-reference-settings]');
     const visibility = form.querySelector('[data-folder-visibility]');
     const branchSettings = form.querySelector('[data-folder-branch-settings]');
+    const nameField = form.querySelector('[data-folder-name-field]');
+    const nameInput = form.querySelector('[data-folder-name-input]');
+    const descriptionField = form.querySelector('[data-folder-description-field]');
     const sync = () => {
-      if (referenceSettings) referenceSettings.hidden = !referenceable?.checked;
+      const isVirtual = Boolean(virtual?.checked);
+      if (isVirtual && referenceable) referenceable.checked = false;
+      if (nameField) nameField.hidden = isVirtual;
+      if (nameInput) {
+        nameInput.disabled = isVirtual;
+        nameInput.required = !isVirtual && nameInput.dataset.folderNameRequired === 'true';
+      }
+      if (descriptionField) {
+        descriptionField.classList.toggle('col-lg-7', !isVirtual);
+        descriptionField.classList.toggle('col-12', isVirtual);
+      }
+      if (referenceSettings) referenceSettings.hidden = isVirtual || !referenceable?.checked;
       if (branchSettings) branchSettings.hidden = visibility?.value !== 'branch';
     };
-    virtual?.addEventListener('change', () => {
-      if (!virtual.checked || !referenceable) return;
-      referenceable.checked = false;
-      sync();
-    });
+    virtual?.addEventListener('change', sync);
     referenceable?.addEventListener('change', sync);
     visibility?.addEventListener('change', sync);
     sync();

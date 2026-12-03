@@ -17,6 +17,7 @@ const {
   hasRole,
 } = require('../lib/authorization');
 const { normalizeFolderPeriodicity, validatePeriodName } = require('../lib/evidenceFolderPeriodicity');
+const { internalVirtualContainerName } = require('../lib/evidenceVirtualFolders');
 
 const FILE_STATUSES = new Set([ 'pending_review', 'active', 'rejected' ]);
 const CONFIDENTIALITY = new Set([ 'public', 'internal', 'confidential' ]);
@@ -93,10 +94,12 @@ class EvidenceService extends Service {
 
 
 
-  normalizeCategory(payload = {}) {
+  normalizeCategory(payload = {}, { existing = null } = {}) {
     const isVirtual = payload.isVirtual === true || payload.isVirtual === 'true' || payload.isVirtual === 'on';
-    const name = String(payload.name || '').trim().slice(0, 200)
-      || (isVirtual ? `虚拟容器-${Date.now().toString(36)}` : '');
+    const suppliedName = String(payload.name || '').trim().slice(0, 200);
+    const name = isVirtual
+      ? (existing?.is_virtual ? existing.name : internalVirtualContainerName())
+      : suppliedName;
     const description = String(payload.description || '').trim().slice(0, 1000) || null;
     const code = String(payload.code || '').trim().toUpperCase();
     const sortOrder = Number.parseInt(payload.sortOrder, 10);
@@ -201,9 +204,9 @@ class EvidenceService extends Service {
 
   async updateCategory(projectId, categoryId, payload) {
     this.requireReview(projectId);
-    const category = this.normalizeCategory(payload);
     const existing = await this.repository.findCategory(projectId, categoryId);
     if (!existing) this.ctx.throw(404, '证据分类不存在');
+    const category = this.normalizeCategory(payload, { existing });
     if (category.isVirtual && category.isReferenceable) this.ctx.throw(400, '虚拟文件夹不能作为引用目标');
     if (category.isReferenceable) {
       const categories = await this.repository.listCategories(projectId);
@@ -427,6 +430,7 @@ class EvidenceService extends Service {
     const categories = await this.repository.listCategories(projectId);
     const treeCategory = categories.find(item => item.id === categoryId);
     if (!treeCategory) this.ctx.throw(400, '证据分类不存在或已停用');
+    if (treeCategory.is_virtual) this.ctx.throw(400, '虚拟容器不能直接存放文件，请选择其中的子目录');
     if (!categoryPathIsUsable(categories, categoryId)) {
       this.ctx.throw(400, '证据分类或其上级分类已停用');
     }
