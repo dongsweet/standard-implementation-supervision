@@ -421,7 +421,7 @@ const categoryUsable = category => {
         <% if (displayDescription) { %><div class="small text-secondary mt-1 evidence-description"><%= displayDescription %></div><% } %>
         <div class="small mt-1">
           <% if (row.evidence_kind === 'file' && row.candidate_eligible === false) { %>
-            <span class="badge text-bg-secondary">包成员</span>
+            <span class="badge text-bg-secondary">目录成员</span>
 
           <% } else { %>
             <span class="badge text-bg-light"><%= row.evidence_kind === 'file' ? '文件证据' : '历史名称' %></span>

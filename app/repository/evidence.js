@@ -268,6 +268,34 @@ class EvidenceRepository {
           UPDATE evidence_materials
           SET category = $3, updated_at = now()
           WHERE project_id = $1 AND category_id = $2`, [ projectId, categoryId, name ]);
+        await client.query(`
+          WITH RECURSIVE subtree AS (
+            SELECT id FROM evidence_categories WHERE project_id = $1 AND id = $2
+            UNION ALL
+            SELECT child.id FROM evidence_categories child
+            JOIN subtree parent ON child.parent_id = parent.id
+            WHERE child.project_id = $1
+          ), eligibility AS (
+            SELECT material.id,
+                   NOT EXISTS (
+                     WITH RECURSIVE lineage AS (
+                       SELECT id, parent_id, is_virtual FROM evidence_categories WHERE id = material.category_id
+                       UNION ALL
+                       SELECT parent.id, parent.parent_id, parent.is_virtual
+                       FROM evidence_categories parent JOIN lineage child ON child.parent_id = parent.id
+                     )
+                     SELECT 1 FROM lineage WHERE is_virtual
+                   ) AS candidate_eligible
+            FROM evidence_materials material
+            WHERE material.project_id = $1 AND material.category_id IN (SELECT id FROM subtree)
+          )
+          UPDATE evidence_materials material
+          SET candidate_eligible = eligibility.candidate_eligible, updated_at = now()
+          FROM eligibility
+          WHERE material.id = eligibility.id
+            AND material.candidate_eligible IS DISTINCT FROM eligibility.candidate_eligible`, [
+          projectId, categoryId,
+        ]);
         if (propagateReferenceScope) {
           await client.query(`
             WITH RECURSIVE subtree AS (
@@ -564,7 +592,8 @@ class EvidenceRepository {
   async createFileEvidence({
     projectId, cloudCenterId = null, name, code = null, categoryId = null,
     category = null, topic = null, evidencePeriod = 'baseline', description = null,
-    confidentiality = 'internal', effectiveFrom = null, effectiveTo = null, actorId, file, blob,
+    confidentiality = 'internal', effectiveFrom = null, effectiveTo = null,
+    candidateEligible = true, actorId, file, blob,
   }) {
     const client = await this.pool.connect();
     try {
@@ -582,13 +611,13 @@ class EvidenceRepository {
         INSERT INTO evidence_materials
           (project_id, cloud_center_id, code, name, evidence_kind, category_id, category,
            topic, evidence_period, description, confidentiality, effective_from, effective_to,
-           status, content_hash, storage_key, created_by, updated_at)
+           status, content_hash, storage_key, candidate_eligible, created_by, updated_at)
         VALUES ($1, $2, $3, $4, 'file', $5, $6, $7, $8, $9, $10, $11, $12,
-                'pending_review', $13, $14, $15, now())
+                'pending_review', $13, $14, $15, $16, now())
         RETURNING *`, [
         projectId, cloudCenterId, code, name, categoryId, category, topic, evidencePeriod,
         description, confidentiality, effectiveFrom, effectiveTo, blob.sha256,
-        blob.storageKey, actorId,
+        blob.storageKey, candidateEligible, actorId,
       ]);
       const evidence = evidenceResult.rows[0];
       const versionResult = await client.query(`
@@ -662,16 +691,17 @@ class EvidenceRepository {
     }
   }
 
-  async updateMetadata({ projectId, evidenceId, cloudCenterId, categoryId, category, topic, evidencePeriod, description, confidentiality, effectiveFrom, effectiveTo, actorId }) {
+  async updateMetadata({ projectId, evidenceId, cloudCenterId, categoryId, category, topic, evidencePeriod, description, confidentiality, effectiveFrom, effectiveTo, candidateEligible = true, actorId }) {
     const result = await this.pool.query(`
       UPDATE evidence_materials
       SET cloud_center_id = $3, category_id = $4, category = $5, topic = $6,
           evidence_period = $7, description = $8, confidentiality = $9,
-          effective_from = $10, effective_to = $11, updated_at = now()
+          effective_from = $10, effective_to = $11, candidate_eligible = $12,
+          updated_at = now()
       WHERE id = $1 AND project_id = $2
       RETURNING *`, [
       evidenceId, projectId, cloudCenterId, categoryId, category, topic, evidencePeriod,
-      description, confidentiality, effectiveFrom, effectiveTo,
+      description, confidentiality, effectiveFrom, effectiveTo, candidateEligible,
     ]);
     if (result.rowCount) {
       const version = await this.pool.query(`

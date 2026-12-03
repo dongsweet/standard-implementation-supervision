@@ -114,12 +114,26 @@ async function loadState(pool) {
     JOIN evidence_categories parent ON parent.id=branch.parent_id
       AND parent.is_referenceable=true AND parent.is_virtual=false
     ORDER BY l.descriptor_id`, [ PROJECT_ID ]);
+  const virtualCandidates = await pool.query(`
+    WITH RECURSIVE virtual_subtree AS (
+      SELECT id FROM evidence_categories WHERE project_id=$1 AND is_virtual=true
+      UNION ALL
+      SELECT child.id FROM evidence_categories child
+      JOIN virtual_subtree parent ON child.parent_id=parent.id
+      WHERE child.project_id=$1
+    )
+    SELECT count(*)::integer AS count
+    FROM evidence_materials material
+    JOIN virtual_subtree subtree ON subtree.id=material.category_id
+    WHERE material.project_id=$1 AND material.evidence_kind='file'
+      AND material.candidate_eligible=true`, [ PROJECT_ID ]);
   return {
     versions: versions.rows,
     members: members.rows,
     categories: categories.rows,
     normalized: normalized.rows,
     packageLinks: packageLinks.rows,
+    virtualCandidates: Number(virtualCandidates.rows[0].count),
   };
 }
 
@@ -253,6 +267,7 @@ function buildPlan(state) {
     hashCount: new Set(plannedMembers.map(member => member.sha256)).size,
     sourceCount: new Set(plannedMembers.map(member => member.sourceEvidenceId)).size,
     packageLinks: state.packageLinks,
+    virtualCandidates: state.virtualCandidates,
   };
 }
 
@@ -368,6 +383,19 @@ async function applyPlan(pool, plan, actorId) {
             confirmed_at=now()
         WHERE descriptor_id=$1`, [ link.descriptor_id, link.folder_category_id ]);
     }
+    const virtualCandidatesDisabled = await client.query(`
+      WITH RECURSIVE virtual_subtree AS (
+        SELECT id FROM evidence_categories WHERE project_id=$1 AND is_virtual=true
+        UNION ALL
+        SELECT child.id FROM evidence_categories child
+        JOIN virtual_subtree parent ON child.parent_id=parent.id
+        WHERE child.project_id=$1
+      )
+      UPDATE evidence_materials material
+      SET candidate_eligible=false, updated_at=now()
+      WHERE material.project_id=$1 AND material.evidence_kind='file'
+        AND material.candidate_eligible=true
+        AND material.category_id IN (SELECT id FROM virtual_subtree)`, [ PROJECT_ID ]);
     await client.query(`
       INSERT INTO audit_logs(action,entity_type,entity_id,metadata)
       VALUES('normalize_package_members_to_dir_evidence','project',$1,$2::jsonb)`, [
@@ -379,6 +407,7 @@ async function applyPlan(pool, plan, actorId) {
         existing: plan.plannedMembers.length - created,
         categoriesCreated: plan.plannedCategories.length,
         packageLinksMigrated: plan.packageLinks.length,
+        virtualCandidatesDisabled: virtualCandidatesDisabled.rowCount,
         packageLinkMigrations: plan.packageLinks.map(link => ({
           descriptorId: link.descriptor_id,
           packageVersionId: link.package_version_id,
@@ -395,6 +424,7 @@ async function applyPlan(pool, plan, actorId) {
       created,
       categoriesCreated: plan.plannedCategories.length,
       packageLinksMigrated: plan.packageLinks.length,
+      virtualCandidatesDisabled: virtualCandidatesDisabled.rowCount,
     };
   } catch (error) {
     await client.query('ROLLBACK');
@@ -420,6 +450,7 @@ async function main() {
       recordsToCreate: plan.plannedMembers.filter(member => !member.existingEvidenceId).length,
       categoriesToCreate: plan.plannedCategories.length,
       packageLinksToMigrate: plan.packageLinks.length,
+      virtualCandidatesToDisable: plan.virtualCandidates,
       packageLinkTargets: plan.packageLinks.map(link => ({
         descriptorId: link.descriptor_id,
         packageVersionId: link.package_version_id,

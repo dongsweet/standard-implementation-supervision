@@ -64,6 +64,10 @@ test('virtual containers have internal names and remain manageable without a tec
   assert.match(view, /category\.is_virtual \? 'is-transparent'/);
   assert.doesNotMatch(controller, /virtualContainers|透明容器/);
   assert.match(service, /internalVirtualContainerName/);
+  assert.match(service, /candidate_eligible: !withinVirtualDirectory/);
+  assert.match(service, /candidateEligible: category\?\.candidate_eligible !== false/);
+  assert.match(fs.readFileSync(path.join(root, 'app/repository/evidence.js'), 'utf8'),
+    /material\.candidate_eligible IS DISTINCT FROM eligibility\.candidate_eligible/);
   assert.doesNotMatch(service, /虚拟目录不能直接存放文件/);
   assert.doesNotMatch(view, /canContribute && !selectedCategory\?\.is_virtual/);
   assert.doesNotMatch(view, /!category\.is_active \|\| category\.is_virtual/);

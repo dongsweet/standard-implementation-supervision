@@ -381,6 +381,7 @@ class EvidenceService extends Service {
         projectId,
         ...metadata,
         category: category?.name || null,
+        candidateEligible: category?.candidate_eligible !== false,
         actorId,
         file: fileInfo,
         blob: {
@@ -447,10 +448,13 @@ class EvidenceService extends Service {
     if (!categoryPathIsUsable(categories, categoryId)) {
       this.ctx.throw(400, '证据目录或其上级目录已停用');
     }
+    const pathIds = String(treeCategory.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean);
+    const withinVirtualDirectory = pathIds.some(id => categories.find(item => item.id === id)?.is_virtual);
     return {
       ...category,
       ...treeCategory,
       effective_content_periodicity: inheritedFolderPeriodicity(categories, categoryId),
+      candidate_eligible: !withinVirtualDirectory,
     };
   }
 
@@ -478,6 +482,7 @@ class EvidenceService extends Service {
       evidenceId,
       ...metadata,
       category: category?.name || null,
+      candidateEligible: category?.candidate_eligible !== false,
       actorId,
     });
     if (!result) this.ctx.throw(404, '证据不存在');

@@ -34,6 +34,8 @@ test('package member migration is dry-run by default and preserves package prove
   assert.match(script, /categoriesByParent\.get\(parentKey\)/);
   assert.match(script, /packageLinksToMigrate/);
   assert.match(script, /packageLinkMigrations/);
+  assert.match(script, /virtualCandidatesDisabled/);
+  assert.match(script, /candidate_eligible=false/);
 });
 
 test('unified evidence view has no package-member display branch', () => {
