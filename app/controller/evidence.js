@@ -270,6 +270,114 @@ class EvidenceController extends Controller {
     this.ctx.redirect(appendNotice(safeReturnTo(this.ctx.request.body?.returnTo), '证据信息已更新'));
   }
 
+  async renameEvidence() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const body = this.ctx.request.body || {};
+    try {
+      const evidence = await this.ctx.service.evidence.renameEvidence(
+        project.id,
+        this.ctx.params.evidenceId,
+        body.name,
+        this.ctx.session.userId
+      );
+      this.ctx.redirect(appendNotice(safeReturnTo(body.returnTo), `证据已重命名为“${evidence.name}”`));
+    } catch (error) {
+      if (error.status === 400 || error.status === 404 || error.status === 409) {
+        this.ctx.redirect(appendNotice(
+          safeReturnTo(body.returnTo),
+          '证据重命名失败：' + error.message,
+          { kind: 'modal' }
+        ));
+        return;
+      }
+      throw error;
+    }
+  }
+
+  async batchMove() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const body = this.ctx.request.body || {};
+    try {
+      const result = await this.ctx.service.evidence.batchMoveEvidence(
+        project.id,
+        body.evidenceIds,
+        body.categoryId,
+        this.ctx.session.userId
+      );
+      this.ctx.redirect(appendNotice(
+        safeReturnTo(body.returnTo),
+        `已移动 ${result.updated} 项证据`
+      ));
+    } catch (error) {
+      if (error.status === 400 || error.status === 404 || error.status === 409) {
+        this.ctx.redirect(appendNotice(
+          safeReturnTo(body.returnTo),
+          '批量移动失败：' + error.message,
+          { kind: 'modal' }
+        ));
+        return;
+      }
+      throw error;
+    }
+  }
+
+  async batchArchive() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const body = this.ctx.request.body || {};
+    try {
+      const result = await this.ctx.service.evidence.batchArchiveEvidence(
+        project.id,
+        body.evidenceIds,
+        this.ctx.session.userId
+      );
+      this.ctx.redirect(appendNotice(
+        safeReturnTo(body.returnTo),
+        `已归档 ${result.updated} 项证据`
+      ));
+    } catch (error) {
+      if (error.status === 400 || error.status === 404 || error.status === 409) {
+        this.ctx.redirect(appendNotice(
+          safeReturnTo(body.returnTo),
+          '批量归档失败：' + error.message,
+          { kind: 'modal' }
+        ));
+        return;
+      }
+      throw error;
+    }
+  }
+
+  async batchDelete() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const body = this.ctx.request.body || {};
+    try {
+      const result = await this.ctx.service.evidence.batchDeleteEvidence(
+        project.id,
+        body.evidenceIds,
+        this.ctx.session.userId
+      );
+      const failedObjects = result.objectFailures.length;
+      const message = failedObjects
+        ? `已删除 ${result.deleted} 项证据；${failedObjects} 个对象存储文件清理失败，请检查存储服务`
+        : `已删除 ${result.deleted} 项证据，对象存储文件已清理`;
+      this.ctx.redirect(appendNotice(safeReturnTo(body.returnTo), message));
+    } catch (error) {
+      if (error.status === 400 || error.status === 404 || error.status === 409) {
+        this.ctx.redirect(appendNotice(
+          safeReturnTo(body.returnTo),
+          '批量删除失败：' + error.message,
+          { kind: 'modal' }
+        ));
+        return;
+      }
+      throw error;
+    }
+  }
+
   async archive() {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');

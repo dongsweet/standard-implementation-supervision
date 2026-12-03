@@ -106,8 +106,11 @@ const categoryUsable = category => {
   .evidence-directory-properties { background:var(--bs-tertiary-bg); }
   .evidence-breadcrumb .breadcrumb { margin-bottom:0; }
   .evidence-period-badge { font-size:.72rem; }
-  .evidence-table { min-width:82rem; }
-  .evidence-table th:last-child, .evidence-table td:last-child { width:16rem; min-width:16rem; }
+  .evidence-table { min-width:86rem; }
+  .evidence-table th:last-child, .evidence-table td:last-child { width:21rem; min-width:21rem; }
+  .evidence-select-column { width:2.5rem; min-width:2.5rem; text-align:center; }
+  .evidence-bulk-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; padding:.75rem 1rem; background:var(--bs-tertiary-bg); border:1px solid var(--bs-border-color); border-radius:.5rem; margin-bottom:.75rem; }
+  .evidence-bulk-count { min-width:5.5rem; font-variant-numeric:tabular-nums; }
   .evidence-actions { flex-direction:row; flex-wrap:nowrap; gap:.35rem !important; align-items:center; }
   .evidence-actions .btn { flex:0 0 auto; white-space:nowrap; }
   .evidence-source-list { display:grid; gap:.2rem; margin:0; padding:0; list-style:none; }
@@ -405,8 +408,25 @@ const categoryUsable = category => {
 </div>
 <% } %>
 
+<% if (canReview) { %>
+<form id="evidenceBatchForm" method="post" action="/evidence/batch/move">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <input type="hidden" name="returnTo" value="<%= returnUrl %>">
+</form>
+<div class="evidence-bulk-bar" data-evidence-bulk-bar>
+  <strong>批量操作</strong>
+  <span class="text-secondary small">已选 <span class="evidence-bulk-count" data-evidence-selected-count>0</span> 项</span>
+  <select class="form-select form-select-sm" name="categoryId" form="evidenceBatchForm" style="width:min(24rem,100%)" aria-label="批量移动目标目录">
+    <option value="">移动到目录…</option>
+    <% categoryOptions.filter(categoryUsable).forEach(category => { %><option value="<%= category.id %>"><%= categoryOptionLabel(category) %></option><% }) %>
+  </select>
+  <button class="btn btn-sm btn-outline-primary" type="submit" form="evidenceBatchForm" formaction="/evidence/batch/move" data-batch-operation="move">批量移动</button>
+  <button class="btn btn-sm btn-outline-secondary" type="submit" form="evidenceBatchForm" formaction="/evidence/batch/archive" data-batch-operation="archive" data-batch-confirm="归档后保留文件、来源和版本，但不再作为候选。确认归档所选证据？" data-batch-confirm-title="批量归档">批量归档</button>
+  <button class="btn btn-sm btn-danger" type="submit" form="evidenceBatchForm" formaction="/evidence/batch/delete" data-batch-operation="delete" data-batch-confirm="确认永久删除所选证据？仅已驳回或已归档且未被引用的证据可删除，数据库记录和无引用对象存储文件都会删除。原始来源目录不会被修改。" data-batch-confirm-title="批量删除">批量删除</button>
+</div>
+<% } %>
 <div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0 evidence-table">
-  <thead><tr><th>证据名称</th><th>目录与周期</th><th>状态</th><th>文件</th><th>引用</th><th>更新</th><th>操作</th></tr></thead>
+  <thead><tr><% if (canReview) { %><th class="evidence-select-column"><input class="form-check-input" type="checkbox" data-evidence-select-all aria-label="全选当前页证据"></th><% } %><th>证据名称</th><th>目录与周期</th><th>状态</th><th>文件</th><th>引用</th><th>更新</th><th>操作</th></tr></thead>
   <tbody>
   <% rows.forEach(row => {
     const isFile = row.evidence_kind === 'file' && row.current_version_id;
@@ -415,6 +435,7 @@ const categoryUsable = category => {
     const displayDescription = row.description && !String(row.description).startsWith('来源：') ? row.description : '';
   %>
     <tr>
+      <% if (canReview) { %><td class="evidence-select-column"><% if (isFile) { %><input class="form-check-input" type="checkbox" name="evidenceIds" value="<%= row.id %>" form="evidenceBatchForm" data-evidence-select aria-label="选择证据 <%= row.name %>"><% } %></td><% } %>
       <td>
         <strong><%= row.name %></strong>
         <% if (row.code) { %><div class="small text-secondary"><%= row.code %></div><% } %>
@@ -437,6 +458,7 @@ const categoryUsable = category => {
       <td>
         <div class="d-flex evidence-actions">
           <% if (canDownload) { %><a class="btn btn-sm btn-outline-primary" href="/evidence/<%= row.id %>/download">下载</a><% } %>
+          <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-rename data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>">重命名</button><% } %>
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceMetadata<%= row.id.replace(/-/g, '') %>">维护信息</button><% } %>
           <% if (canReview && row.status === 'pending_review') { %>
             <form method="post" action="/evidence/<%= row.id %>/review"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>"><input type="hidden" name="status" value="active"><button class="btn btn-sm btn-success" type="submit">通过</button></form>
@@ -452,7 +474,7 @@ const categoryUsable = category => {
       </td>
     </tr>
   <% }) %>
-  <% if (!rows.length) { %><tr><td colspan="7" class="text-center text-secondary py-5"><%= inboxMode ? '当前没有待审核证据。' : '当前目录下没有证据材料。' %></td></tr><% } %>
+  <% if (!rows.length) { %><tr><td colspan="<%= canReview ? 8 : 7 %>" class="text-center text-secondary py-5"><%= inboxMode ? '当前没有待审核证据。' : '当前目录下没有证据材料。' %></td></tr><% } %>
   </tbody>
 </table></div>
 <% if (pageCount > 1) { %><div class="card-footer d-flex align-items-center"><span class="small text-secondary">第 <%= page %> / <%= pageCount %> 页</span><nav class="ms-auto"><ul class="pagination pagination-sm mb-0"><li class="page-item <%= page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page - 1 }) %>">上一页</a></li><li class="page-item <%= page >= pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page + 1 }) %>">下一页</a></li></ul></nav></div><% } %>
@@ -496,6 +518,20 @@ const categoryUsable = category => {
   </form>
 </div></div></div>
 <% }) } %>
+
+<% if (canReview) { %>
+<div class="modal fade" id="evidenceRenameModal" tabindex="-1" aria-labelledby="evidenceRenameTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <form method="post" id="evidenceRenameForm">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="returnTo" value="<%= returnUrl %>">
+      <div class="modal-header"><h2 class="modal-title fs-5" id="evidenceRenameTitle">重命名证据</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+      <div class="modal-body"><label class="form-label" for="evidenceRenameInput">证据名称</label><input class="form-control" id="evidenceRenameInput" name="name" maxlength="500" required></div>
+      <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存名称</button></div>
+    </form>
+  </div></div>
+</div>
+<% } %>
 <script>
 (() => {
   document.querySelectorAll('[data-folder-editor]').forEach(form => {
@@ -530,6 +566,66 @@ const categoryUsable = category => {
     referenceable?.addEventListener('change', sync);
     visibility?.addEventListener('change', sync);
     sync();
+  });
+
+  const selectAll = document.querySelector('[data-evidence-select-all]');
+  const selectedCount = document.querySelector('[data-evidence-selected-count]');
+  const batchForm = document.getElementById('evidenceBatchForm');
+  const selectedEvidence = () => Array.from(document.querySelectorAll('[data-evidence-select]:checked'));
+  const syncBatchSelection = () => {
+    const selected = selectedEvidence();
+    const available = Array.from(document.querySelectorAll('[data-evidence-select]'));
+    if (selectedCount) selectedCount.textContent = String(selected.length);
+    if (selectAll) {
+      selectAll.checked = available.length > 0 && selected.length === available.length;
+      selectAll.indeterminate = selected.length > 0 && selected.length < available.length;
+    }
+    document.querySelectorAll('[data-batch-operation]').forEach(button => {
+      button.disabled = selected.length === 0;
+    });
+  };
+  selectAll?.addEventListener('change', () => {
+    document.querySelectorAll('[data-evidence-select]').forEach(input => { input.checked = selectAll.checked; });
+    syncBatchSelection();
+  });
+  document.querySelectorAll('[data-evidence-select]').forEach(input => {
+    input.addEventListener('change', syncBatchSelection);
+  });
+  document.querySelectorAll('[data-batch-operation]').forEach(button => {
+    button.addEventListener('click', event => {
+      if (!selectedEvidence().length) {
+        event.preventDefault();
+        window.showAppToast?.('请先选择证据');
+        return;
+      }
+      if (button.dataset.batchOperation === 'move' && !document.querySelector('[name="categoryId"][form="evidenceBatchForm"]')?.value) {
+        event.preventDefault();
+        window.showAppToast?.('请选择目标目录');
+        return;
+      }
+      if (batchForm) {
+        if (button.dataset.batchConfirm) {
+          batchForm.dataset.confirm = button.dataset.batchConfirm;
+          batchForm.dataset.confirmTitle = button.dataset.batchConfirmTitle || '请确认';
+        } else {
+          delete batchForm.dataset.confirm;
+          delete batchForm.dataset.confirmTitle;
+        }
+      }
+    });
+  });
+  syncBatchSelection();
+
+  const renameModalElement = document.getElementById('evidenceRenameModal');
+  const renameForm = document.getElementById('evidenceRenameForm');
+  const renameInput = document.getElementById('evidenceRenameInput');
+  document.querySelectorAll('[data-evidence-rename]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (!renameModalElement || !renameForm || !renameInput) return;
+      renameForm.action = '/evidence/' + encodeURIComponent(button.dataset.evidenceId) + '/rename';
+      renameInput.value = button.dataset.evidenceName || '';
+      bootstrap.Modal.getOrCreateInstance(renameModalElement).show();
+    });
   });
 })();
 </script>

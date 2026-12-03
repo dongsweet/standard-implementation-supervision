@@ -469,6 +469,111 @@ class EvidenceService extends Service {
     }
   }
 
+  normalizeEvidenceIds(value) {
+    const source = Array.isArray(value) ? value : [ value ];
+    const ids = [ ...new Set(source.map(item => String(item || '').trim()).filter(Boolean)) ];
+    if (!ids.length) this.ctx.throw(400, '请选择证据');
+    if (ids.length > 100) this.ctx.throw(400, '单次最多操作 100 项证据');
+    if (ids.some(id => !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))) {
+      this.ctx.throw(400, '证据编号无效');
+    }
+    return ids;
+  }
+
+  async renameEvidence(projectId, evidenceId, name, actorId) {
+    this.requireReview(projectId);
+    const normalizedName = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 500);
+    if (!normalizedName) this.ctx.throw(400, '证据名称不能为空');
+    try {
+      const result = await this.repository.renameEvidence({
+        projectId, evidenceId, name: normalizedName, actorId,
+      });
+      if (!result) this.ctx.throw(404, '证据不存在');
+      return result;
+    } catch (error) {
+      if (error.code === 'EVIDENCE_NOT_FOUND') this.ctx.throw(404, error.message);
+      throw error;
+    }
+  }
+
+  async batchMoveEvidence(projectId, evidenceIds, categoryId, actorId) {
+    this.requireReview(projectId);
+    const ids = this.normalizeEvidenceIds(evidenceIds);
+    const category = await this.requireCategory(projectId, String(categoryId || '').trim());
+    if (!category) this.ctx.throw(400, '请选择目标目录');
+    const evidencePeriod = category.is_periodic ? null : 'baseline';
+    try {
+      return await this.repository.batchMoveEvidence({
+        projectId,
+        evidenceIds: ids,
+        categoryId: category.id,
+        category: category.name,
+        cloudCenterId: category.reference_cloud_center_id || null,
+        evidencePeriod,
+        candidateEligible: category.candidate_eligible !== false,
+        actorId,
+      });
+    } catch (error) {
+      if (error.code === 'EVIDENCE_NOT_FOUND') this.ctx.throw(404, error.message);
+      if (error.code === 'EVIDENCE_NOT_FILE') this.ctx.throw(409, error.message);
+      throw error;
+    }
+  }
+
+  async batchArchiveEvidence(projectId, evidenceIds, actorId) {
+    this.requireReview(projectId);
+    const ids = this.normalizeEvidenceIds(evidenceIds);
+    try {
+      return await this.repository.batchArchiveEvidence({ projectId, evidenceIds: ids, actorId });
+    } catch (error) {
+      if (error.code === 'EVIDENCE_NOT_FOUND') this.ctx.throw(404, error.message);
+      if (error.code === 'EVIDENCE_NOT_FILE') this.ctx.throw(409, error.message);
+      throw error;
+    }
+  }
+
+  async batchDeleteEvidence(projectId, evidenceIds, actorId) {
+    this.requireReview(projectId);
+    const ids = this.normalizeEvidenceIds(evidenceIds);
+    try {
+      const deleted = await this.repository.batchDeleteEvidence({ projectId, evidenceIds: ids, actorId });
+      const objectResults = [];
+      for (const blob of deleted.orphanBlobs) {
+        try {
+          const storage = await this.ctx.service.storage.createProvider({
+            driver: blob.storage_driver,
+            s3Bucket: blob.storage_bucket || undefined,
+          });
+          await storage.remove(blob.storage_key);
+          objectResults.push({
+            evidenceId: blob.evidence_id, blobId: blob.id,
+            storageKey: blob.storage_key, deleted: true,
+          });
+        } catch (error) {
+          objectResults.push({
+            evidenceId: blob.evidence_id, blobId: blob.id,
+            storageKey: blob.storage_key, deleted: false, error: error.message,
+          });
+        }
+      }
+      await this.repository.recordBatchEvidenceObjectCleanup({
+        evidenceIds: ids,
+        actorId,
+        results: objectResults,
+      });
+      return {
+        deleted: deleted.count,
+        objectResults,
+        objectFailures: objectResults.filter(item => !item.deleted),
+      };
+    } catch (error) {
+      if (error.code === 'EVIDENCE_NOT_FOUND') this.ctx.throw(404, error.message);
+      if (error.code === 'EVIDENCE_DELETE_STATUS') this.ctx.throw(409, error.message);
+      if (error.code === 'EVIDENCE_DELETE_REFERENCED') this.ctx.throw(409, error.message);
+      throw error;
+    }
+  }
+
   async archiveEvidence(projectId, evidenceId, actorId) {
     this.requireReview(projectId);
     try {

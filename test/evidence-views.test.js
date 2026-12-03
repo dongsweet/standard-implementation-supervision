@@ -30,7 +30,8 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /子树共 <%= category\.total %> 项/);
   assert.match(view, /evidence-folder-card/);
   assert.match(view, /evidence-table/);
-  assert.match(view, /\.evidence-table td:last-child \{ width:16rem; min-width:16rem; \}/);
+  assert.match(view, /\.evidence-table td:last-child \{ width:21rem; min-width:21rem; \}/);
+  assert.match(view, /\.evidence-select-column \{ width:2\.5rem; min-width:2\.5rem;/);
   assert.match(view, /\.evidence-actions \{ flex-direction:row; flex-wrap:nowrap;/);
   assert.match(view, /<div class="d-flex evidence-actions">/);
   assert.doesNotMatch(view, /d-flex flex-column gap-1 evidence-actions/);

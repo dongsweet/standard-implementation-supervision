@@ -691,6 +691,215 @@ class EvidenceRepository {
     }
   }
 
+  async renameEvidence({ projectId, evidenceId, name, actorId }) {
+    const result = await this.pool.query(`
+      UPDATE evidence_materials
+      SET name = $3, updated_at = now()
+      WHERE id = $1 AND project_id = $2 AND evidence_kind = 'file'
+      RETURNING *`, [ evidenceId, projectId, name ]);
+    if (!result.rowCount) return null;
+    const version = await this.pool.query(`
+      SELECT original_filename FROM evidence_versions
+      WHERE evidence_id = $1 AND is_current = true
+      LIMIT 1`, [ evidenceId ]);
+    const { AnswerEvidenceDescriptorRepository } = require('./answerEvidenceDescriptors');
+    await new AnswerEvidenceDescriptorRepository(this.pool).refreshAliases(this.pool, evidenceId, {
+      name,
+      originalFilename: version.rows[0]?.original_filename,
+    });
+    await this.recordAudit(this.pool, actorId, 'rename', evidenceId, { name });
+    return result.rows[0];
+  }
+
+  async batchMoveEvidence({
+    projectId, evidenceIds, categoryId, category, cloudCenterId,
+    evidencePeriod, candidateEligible, actorId,
+  }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const selected = await client.query(`
+        SELECT id, evidence_kind FROM evidence_materials
+        WHERE project_id = $1 AND id = ANY($2::uuid[])
+        FOR UPDATE`, [ projectId, evidenceIds ]);
+      if (selected.rowCount !== evidenceIds.length) {
+        const error = new Error('部分证据不存在或不属于当前项目');
+        error.code = 'EVIDENCE_NOT_FOUND';
+        throw error;
+      }
+      if (selected.rows.some(row => row.evidence_kind !== 'file')) {
+        const error = new Error('只能移动证据文件');
+        error.code = 'EVIDENCE_NOT_FILE';
+        throw error;
+      }
+      const values = [ projectId, categoryId, category, cloudCenterId, evidencePeriod, candidateEligible, evidenceIds ];
+      const result = await client.query(`
+        UPDATE evidence_materials
+        SET category_id = $2, category = $3, cloud_center_id = $4,
+            evidence_period = COALESCE($5, evidence_period),
+            candidate_eligible = $6, updated_at = now()
+        WHERE project_id = $1 AND id = ANY($7::uuid[])
+        RETURNING id`, values);
+      await client.query(`
+        INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+        SELECT $1, 'evidence_batch_move', 'evidence_material', id, $2::jsonb
+        FROM unnest($3::uuid[]) id`, [
+        actorId || null,
+        JSON.stringify({ categoryId, category, cloudCenterId, evidencePeriod, candidateEligible }),
+        evidenceIds,
+      ]);
+      await client.query('COMMIT');
+      return { updated: result.rowCount };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async batchArchiveEvidence({ projectId, evidenceIds, actorId }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const selected = await client.query(`
+        SELECT id, status, evidence_kind FROM evidence_materials
+        WHERE project_id = $1 AND id = ANY($2::uuid[])
+        FOR UPDATE`, [ projectId, evidenceIds ]);
+      if (selected.rowCount !== evidenceIds.length) {
+        const error = new Error('部分证据不存在或不属于当前项目');
+        error.code = 'EVIDENCE_NOT_FOUND';
+        throw error;
+      }
+      if (selected.rows.some(row => row.evidence_kind !== 'file')) {
+        const error = new Error('只能归档证据文件');
+        error.code = 'EVIDENCE_NOT_FILE';
+        throw error;
+      }
+      const result = await client.query(`
+        UPDATE evidence_materials
+        SET status = 'archived', candidate_eligible = false, updated_at = now()
+        WHERE project_id = $1 AND id = ANY($2::uuid[])
+        RETURNING id`, [ projectId, evidenceIds ]);
+      await client.query(`
+        INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+        SELECT $1, 'evidence_batch_archive', 'evidence_material', id,
+               jsonb_build_object('status', 'archived', 'preservedBlob', true)
+        FROM unnest($2::uuid[]) id`, [ actorId || null, evidenceIds ]);
+      await client.query('COMMIT');
+      return { updated: result.rowCount };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async batchDeleteEvidence({ projectId, evidenceIds, actorId }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const selected = await client.query(`
+        SELECT e.id, e.name, e.code, e.status, e.evidence_kind, e.content_hash,
+               e.import_source_paths
+        FROM evidence_materials e
+        WHERE e.project_id = $1 AND e.id = ANY($2::uuid[])
+        FOR UPDATE`, [ projectId, evidenceIds ]);
+      if (selected.rowCount !== evidenceIds.length) {
+        const error = new Error('部分证据不存在或不属于当前项目');
+        error.code = 'EVIDENCE_NOT_FOUND';
+        throw error;
+      }
+      const invalid = selected.rows.find(row =>
+        row.evidence_kind !== 'file' || !['rejected', 'archived'].includes(row.status));
+      if (invalid) {
+        const error = new Error(`证据“${invalid.name}”尚未驳回或归档，不能删除`);
+        error.code = 'EVIDENCE_DELETE_STATUS';
+        throw error;
+      }
+      const references = await client.query(`
+        SELECT e.id, e.name,
+          (SELECT count(*)::integer FROM evidence_package_members WHERE source_evidence_id = e.id) AS package_source_count,
+          (SELECT count(*)::integer FROM answer_evidence WHERE evidence_id = e.id) AS answer_count,
+          (SELECT count(*)::integer FROM result_evidence WHERE evidence_id = e.id) AS result_count,
+          (SELECT count(*)::integer FROM descriptor_evidence_links
+           WHERE evidence_id = e.id
+              OR evidence_version_id IN (SELECT id FROM evidence_versions WHERE evidence_id = e.id)) AS descriptor_count
+        FROM evidence_materials e
+        WHERE e.project_id = $1 AND e.id = ANY($2::uuid[])`, [ projectId, evidenceIds ]);
+      const referenced = references.rows.find(row =>
+        Number(row.package_source_count) || Number(row.answer_count)
+        || Number(row.result_count) || Number(row.descriptor_count));
+      if (referenced) {
+        const error = new Error(`证据“${referenced.name}”仍被引用，不能删除`);
+        error.code = 'EVIDENCE_DELETE_REFERENCED';
+        throw error;
+      }
+      const blobs = await client.query(`
+        SELECT DISTINCT v.evidence_id, b.*
+        FROM evidence_versions v
+        JOIN evidence_blobs b ON b.id = v.blob_id
+        WHERE v.evidence_id = ANY($1::uuid[])`, [ evidenceIds ]);
+      await client.query(`
+        INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+        SELECT $1, 'evidence_batch_delete', 'evidence_material', id,
+               jsonb_build_object('status', 'deleted')
+        FROM unnest($2::uuid[]) id`, [ actorId || null, evidenceIds ]);
+      const deleted = await client.query(`
+        DELETE FROM evidence_materials
+        WHERE project_id = $1 AND id = ANY($2::uuid[])
+        RETURNING id`, [ projectId, evidenceIds ]);
+      const blobIds = [ ...new Set(blobs.rows.map(blob => blob.id)) ];
+      let orphanBlobs = [];
+      if (blobIds.length) {
+        const cleanup = await client.query(`
+          SELECT b.*
+          FROM evidence_blobs b
+          WHERE b.id = ANY($1::uuid[])
+            AND NOT EXISTS (SELECT 1 FROM evidence_versions v WHERE v.blob_id = b.id)
+            AND NOT EXISTS (SELECT 1 FROM evidence_package_members m WHERE m.blob_id = b.id)
+            AND NOT EXISTS (SELECT 1 FROM evidence_package_versions pv WHERE pv.archive_storage_key = b.storage_key)
+            AND NOT EXISTS (SELECT 1 FROM evidence_materials e WHERE e.storage_key = b.storage_key)
+            AND NOT EXISTS (
+              SELECT 1 FROM standard_import_jobs j
+              WHERE j.storage_key = b.storage_key OR j.comparison_storage_key = b.storage_key
+            )
+          FOR UPDATE`, [ blobIds ]);
+        orphanBlobs = cleanup.rows.map(blob => {
+          const source = blobs.rows.find(item => item.id === blob.id);
+          return { ...blob, evidence_id: source?.evidence_id || null };
+        });
+        if (orphanBlobs.length) {
+          await client.query('DELETE FROM evidence_blobs WHERE id = ANY($1::uuid[])', [
+            orphanBlobs.map(blob => blob.id),
+          ]);
+        }
+      }
+      await client.query('COMMIT');
+      return { count: deleted.rowCount, orphanBlobs, evidence: selected.rows };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async recordBatchEvidenceObjectCleanup({ evidenceIds, actorId, results }) {
+    await this.pool.query(`
+      INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+      VALUES ($1, 'evidence_batch_object_cleanup', 'evidence_batch', NULL, $2::jsonb)`, [
+      actorId || null,
+      JSON.stringify({
+        evidenceIds,
+        results,
+        deletedCount: results.filter(item => item.deleted).length,
+        failedCount: results.filter(item => !item.deleted).length,
+      }),
+    ]);
+  }
+
   async archiveEvidence({ projectId, evidenceId, actorId }) {
     const client = await this.pool.connect();
     try {

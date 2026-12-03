@@ -142,18 +142,115 @@ test('refuses deletion when evidence is active, pending, or still referenced', a
   }
 });
 
-test('exposes archive and delete actions with backend reference protection', () => {
+test('batch move updates all selected files in one transaction', async () => {
+  const statements = [];
+  const client = transactionClient((statement, values) => {
+    statements.push({ statement, values });
+    if (statement.startsWith('SELECT id, evidence_kind FROM evidence_materials')) {
+      return { rows: [ { id: 'evidence-1', evidence_kind: 'file' }, { id: 'evidence-2', evidence_kind: 'file' } ], rowCount: 2 };
+    }
+    if (statement.startsWith('UPDATE evidence_materials SET category_id')) {
+      return { rows: [ { id: 'evidence-1' }, { id: 'evidence-2' } ], rowCount: 2 };
+    }
+    if (statement.startsWith('INSERT INTO audit_logs')) return { rows: [], rowCount: 2 };
+    throw new Error(`Unexpected query: ${statement}`);
+  });
+  const repository = new EvidenceRepository({ async connect() { return client; } });
+  const result = await repository.batchMoveEvidence({
+    projectId: 'project-1', evidenceIds: [ 'evidence-1', 'evidence-2' ],
+    categoryId: 'virtual-folder-1', category: '分支：新疆', cloudCenterId: 'center-1',
+    evidencePeriod: null, candidateEligible: false, actorId: 'user-1',
+  });
+  assert.deepEqual(result, { updated: 2 });
+  const update = statements.find(call => call.statement.startsWith('UPDATE evidence_materials SET category_id'));
+  assert.equal(update.values[5], false);
+  assert.deepEqual(update.values[6], [ 'evidence-1', 'evidence-2' ]);
+  assert.match(statements[0].statement, /SELECT id, evidence_kind FROM evidence_materials/);
+  assert.ok(statements.some(call => call.statement.startsWith('INSERT INTO audit_logs')));
+});
+
+test('batch archive keeps files and batch delete is all-or-nothing', async () => {
+  {
+    const statements = [];
+    const client = transactionClient((statement, values) => {
+      statements.push({ statement, values });
+      if (statement.startsWith('SELECT id, status, evidence_kind FROM evidence_materials')) {
+        return {
+          rows: [
+            { id: 'evidence-1', status: 'active', evidence_kind: 'file' },
+            { id: 'evidence-2', status: 'rejected', evidence_kind: 'file' },
+          ],
+          rowCount: 2,
+        };
+      }
+      if (statement.startsWith('UPDATE evidence_materials SET status = \'archived\'')) {
+        return { rows: [ { id: 'evidence-1' }, { id: 'evidence-2' } ], rowCount: 2 };
+      }
+      if (statement.startsWith('INSERT INTO audit_logs')) return { rows: [], rowCount: 2 };
+      throw new Error(`Unexpected query: ${statement}`);
+    });
+    const repository = new EvidenceRepository({ async connect() { return client; } });
+    assert.deepEqual(await repository.batchArchiveEvidence({
+      projectId: 'project-1', evidenceIds: [ 'evidence-1', 'evidence-2' ], actorId: 'user-1',
+    }), { updated: 2 });
+    const update = statements.find(call => call.statement.startsWith('UPDATE evidence_materials SET status = \'archived\''));
+    assert.match(update.statement, /candidate_eligible = false/);
+    assert.ok(statements.some(call => call.statement.startsWith('INSERT INTO audit_logs')));
+  }
+  {
+    const statements = [];
+    const client = transactionClient((statement, values) => {
+      statements.push({ statement, values });
+      if (statement.startsWith('SELECT e.id, e.name, e.code, e.status')) {
+        return {
+          rows: [
+            { id: 'evidence-1', name: '已归档', status: 'archived', evidence_kind: 'file' },
+            { id: 'evidence-2', name: '仍待审核', status: 'pending_review', evidence_kind: 'file' },
+          ],
+          rowCount: 2,
+        };
+      }
+      throw new Error(`Unexpected query: ${statement}`);
+    });
+    const repository = new EvidenceRepository({ async connect() { return client; } });
+    await assert.rejects(() => repository.batchDeleteEvidence({
+      projectId: 'project-1', evidenceIds: [ 'evidence-1', 'evidence-2' ], actorId: 'user-1',
+    }), error => error.code === 'EVIDENCE_DELETE_STATUS');
+    assert.ok(!statements.some(call => call.statement.startsWith('DELETE FROM evidence_materials')));
+  }
+});
+
+test('exposes archive, delete, batch selection, move, and rename controls', () => {
   const router = fs.readFileSync(path.join(root, 'app/router.js'), 'utf8');
   const controller = fs.readFileSync(path.join(root, 'app/controller/evidence.js'), 'utf8');
   const service = fs.readFileSync(path.join(root, 'app/service/evidence.js'), 'utf8');
   const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
   assert.match(router, /\/evidence\/:evidenceId\/archive/);
   assert.match(router, /\/evidence\/:evidenceId\/delete/);
+  assert.match(router, /\/evidence\/:evidenceId\/rename/);
+  assert.match(router, /\/evidence\/batch\/move/);
+  assert.match(router, /\/evidence\/batch\/archive/);
+  assert.match(router, /\/evidence\/batch\/delete/);
   assert.match(controller, /async archive/);
   assert.match(controller, /async deleteEvidence/);
+  assert.match(controller, /async renameEvidence/);
+  assert.match(controller, /async batchMove/);
+  assert.match(controller, /async batchArchive/);
+  assert.match(controller, /async batchDelete/);
   assert.match(service, /async archiveEvidence/);
   assert.match(service, /async deleteRejectedEvidence/);
+  assert.match(service, /async renameEvidence/);
+  assert.match(service, /async batchMoveEvidence/);
   assert.match(service, /storage\.remove\(blob\.storage_key\)/);
+  assert.match(view, /id="evidenceBatchForm"/);
+  assert.match(view, /name="evidenceIds"/);
+  assert.match(view, /data-evidence-select-all/);
+  assert.match(view, /data-evidence-selected-count/);
+  assert.match(view, /formaction="\/evidence\/batch\/move"/);
+  assert.match(view, /formaction="\/evidence\/batch\/archive"/);
+  assert.match(view, /formaction="\/evidence\/batch\/delete"/);
+  assert.match(view, /id="evidenceRenameModal"/);
+  assert.match(view, /data-evidence-rename/);
   assert.match(view, /action="\/evidence\/<%= row\.id %>\/archive"/);
   assert.match(view, /action="\/evidence\/<%= row\.id %>\/delete"/);
   assert.match(view, /\['rejected', 'archived'\]\.includes\(row\.status\)/);

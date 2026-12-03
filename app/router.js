@@ -24,7 +24,11 @@ module.exports = app => {
   router.post('/evidence/categories/:categoryId/move', controller.evidence.moveCategory);
   router.post('/evidence/categories/:categoryId/delete', controller.evidence.deleteCategory);
   router.post('/evidence/categories/:categoryId', controller.evidence.updateCategory);
+  router.post('/evidence/batch/move', controller.evidence.batchMove);
+  router.post('/evidence/batch/archive', controller.evidence.batchArchive);
+  router.post('/evidence/batch/delete', controller.evidence.batchDelete);
   router.get('/evidence/:evidenceId/download', controller.evidence.download);
+  router.post('/evidence/:evidenceId/rename', controller.evidence.renameEvidence);
   router.post('/evidence/:evidenceId/archive', controller.evidence.archive);
   router.post('/evidence/:evidenceId/delete', controller.evidence.deleteEvidence);
   router.post('/evidence/:evidenceId/review', controller.evidence.review);
