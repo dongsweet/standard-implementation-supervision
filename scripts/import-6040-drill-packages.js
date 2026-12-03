@@ -218,6 +218,33 @@ async function main() {
         }
         versions.push({ branch: center.name, packageId, versionId });
       }
+      for (let index = 0; index < plan.packages.length; index += 1) {
+        const pkg = plan.packages[index];
+        const center = checked.centerByCode.get(pkg.branchCode);
+        const branchVersion = versions[index];
+        const branchCode = `${SUBJECT_CODE}-${pkg.branchCode.replace(/^BRANCH-/, '')}`;
+        await client.query(`
+          INSERT INTO evidence_categories
+            (project_id,parent_id,subject_id,code,name,description,sort_order,
+             is_active,is_periodic,content_periodicity,is_virtual,is_referenceable,
+             reference_visibility,reference_cloud_center_id,reference_cloud_center_ids,
+             reference_package_version_id,reference_aliases,updated_at)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,true,false,'none',true,false,
+                  'branch',$8,$9::jsonb,$10,'[]'::jsonb,now())
+          ON CONFLICT (project_id,code) DO UPDATE SET
+            parent_id=EXCLUDED.parent_id,subject_id=EXCLUDED.subject_id,
+            is_active=true,is_periodic=false,content_periodicity='none',
+            is_virtual=true,is_referenceable=false,reference_visibility='branch',
+            reference_cloud_center_id=EXCLUDED.reference_cloud_center_id,
+            reference_cloud_center_ids=EXCLUDED.reference_cloud_center_ids,
+            reference_package_version_id=EXCLUDED.reference_package_version_id,
+            updated_at=now()`, [
+          PROJECT_ID, subjectFolderId, subjectId, branchCode,
+          `内部容器-${branchCode}`, `${center.name}演练材料包`,
+          (index + 1) * 10, center.id, JSON.stringify([ center.id ]),
+          branchVersion.versionId,
+        ]);
+      }
       for (const pkg of plan.packages) {
         for (const member of pkg.members) {
           const record = checked.byCode.get(member.evidenceCode);
