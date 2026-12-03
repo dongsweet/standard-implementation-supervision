@@ -68,6 +68,27 @@ class EvidencePackageRepository {
     return { package: pkg, versions: versions.rows, members: members.rows, sources: sources.rows };
   }
 
+  async findCategoryForPackage(projectId, packageId) {
+    const result = await this.pool.query(`
+      SELECT c.id, c.parent_id
+      FROM evidence_packages p
+      LEFT JOIN evidence_package_versions current_version
+        ON current_version.package_id = p.id AND current_version.is_current = true
+      JOIN evidence_categories c
+        ON c.project_id = p.project_id
+       AND (
+         c.reference_package_version_id = current_version.id
+         OR (
+           c.subject_id = p.subject_id
+           AND c.reference_cloud_center_ids @> jsonb_build_array(p.cloud_center_id::text)
+         )
+       )
+      WHERE p.project_id = $1 AND p.id = $2
+      ORDER BY (c.reference_package_version_id = current_version.id) DESC, c.sort_order, c.id
+      LIMIT 1`, [ projectId, packageId ]);
+    return result.rows[0] || null;
+  }
+
   async findDownload(projectId, packageId) {
     const result = await this.pool.query(`
       SELECT v.id, v.name, v.archive_storage_driver, v.archive_storage_bucket,

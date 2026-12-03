@@ -262,6 +262,7 @@ class AnswerEvidenceDescriptorRepository {
              pv.name AS package_name, pv.file_count AS package_file_count,
              pv.total_bytes AS package_total_bytes, pv.package_kind,
              pkg.id AS package_id, cc.name AS package_branch_name,
+             mapped_package_folder.id AS package_directory_id,
              fc.name AS folder_name, fc.code AS folder_code,
              fc.reference_visibility AS folder_visibility,
              COALESCE((
@@ -277,6 +278,21 @@ class AnswerEvidenceDescriptorRepository {
       LEFT JOIN evidence_package_versions pv ON pv.id = l.package_version_id
       LEFT JOIN evidence_packages pkg ON pkg.id = pv.package_id
       LEFT JOIN cloud_centers cc ON cc.id = pkg.cloud_center_id
+      LEFT JOIN LATERAL (
+        SELECT c.id
+        FROM evidence_categories c
+        WHERE l.package_version_id IS NOT NULL
+          AND c.project_id = d.project_id
+          AND (
+            c.reference_package_version_id = l.package_version_id
+            OR (
+              c.subject_id = pkg.subject_id
+              AND c.reference_cloud_center_ids @> jsonb_build_array(pkg.cloud_center_id::text)
+            )
+          )
+        ORDER BY (c.reference_package_version_id = l.package_version_id) DESC, c.sort_order, c.id
+        LIMIT 1
+      ) mapped_package_folder ON true
       LEFT JOIN evidence_categories fc ON fc.id = l.evidence_category_id
       LEFT JOIN cloud_centers fcc ON fcc.id = fc.reference_cloud_center_id
       WHERE d.project_id = $1 AND d.answer_id = ANY($2::uuid[]) AND d.is_active = true

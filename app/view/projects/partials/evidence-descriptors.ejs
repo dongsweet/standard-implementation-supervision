@@ -5,14 +5,18 @@
       <div class="evidence-descriptor-item">
         <div class="d-flex flex-wrap align-items-center gap-1">
           <span class="evidence-descriptor-value"><%= descriptor.value %></span>
-          <% if (linkedFolder) { %><span class="badge text-bg-light border">目录</span><% } else if (linkedPackage) { %><span class="badge text-bg-light border">文件夹包</span><% } else if (linked) { %><span class="badge text-bg-light border">单体文件</span><% } %>
+          <% if (linkedFolder || linkedPackage) { %><span class="badge text-bg-light border">目录</span><% } else if (linked) { %><span class="badge text-bg-light border">单体文件</span><% } %>
           <% if (linked) { %><span class="badge text-bg-success">已关联</span><% } else if (suggestions.length) { %><span class="badge text-bg-warning">待确认</span><% } else if (descriptor.state === 'suggested') { %><span class="badge text-bg-warning">待匹配</span><% } else { %><span class="badge text-bg-secondary">未关联</span><% } %>
         </div>
         <% if (linked) { %>
           <% if (linkedFolder) { %>
             <div class="small mt-1"><a href="/evidence?categoryId=<%= descriptor.evidence_category_id %>"><%= descriptor.folder_name %></a><span class="text-secondary"> · <%= descriptor.folder_visibility === 'branch' ? '特有·' + descriptor.folder_branch_name : '公共' %> · 文件夹及其全部成员</span></div>
           <% } else if (linkedPackage) { %>
-            <div class="small mt-1"><a href="/evidence/packages/<%= descriptor.package_id %>"><%= descriptor.package_name %></a><span class="text-secondary"> · <%= descriptor.package_branch_name %> · 文件夹包 · <%= descriptor.package_file_count %> 个文件</span></div>
+            <% if (descriptor.package_directory_id) { %>
+              <div class="small mt-1"><a href="/evidence?categoryId=<%= descriptor.package_directory_id %>"><%= descriptor.package_name %></a><span class="text-secondary"> · <%= descriptor.package_branch_name %> · <%= descriptor.package_file_count %> 个文件</span></div>
+            <% } else { %>
+              <div class="small mt-1"><%= descriptor.package_name %><span class="text-secondary"> · <%= descriptor.package_branch_name %> · <%= descriptor.package_file_count %> 个文件 · 尚未归入目录</span></div>
+            <% } %>
           <% } else { %>
             <div class="small mt-1"><a href="/evidence/<%= descriptor.evidence_id %>/download"><%= descriptor.evidence_name %></a><span class="text-secondary"> · <%= descriptor.topic || '未标注范围' %></span><% if (descriptor.evidence_status === 'pending_review') { %><span class="badge text-bg-warning ms-1">证据待审核</span><% } %></div>
           <% } %>

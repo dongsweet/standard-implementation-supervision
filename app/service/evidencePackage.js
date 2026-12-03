@@ -16,6 +16,10 @@ class EvidencePackageService extends Service {
     return this.repository.findPackage(projectId, packageId);
   }
 
+  async categoryForPackage(projectId, packageId) {
+    return this.repository.findCategoryForPackage(projectId, packageId);
+  }
+
   async download(projectId, packageId) {
     const version = await this.repository.findDownload(projectId, packageId);
     if (!version?.archive_storage_key) {

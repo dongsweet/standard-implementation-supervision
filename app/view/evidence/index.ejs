@@ -41,9 +41,6 @@ const filterUrl = overrides => {
 };
 const returnUrl = inboxMode ? '/evidence/inbox' : filterUrl({});
 const categoryUrl = categoryId => '/evidence?categoryId=' + encodeURIComponent(categoryId);
-const categoryHref = category => category.reference_package_id
-  ? '/evidence/packages/' + encodeURIComponent(category.reference_package_id)
-  : categoryUrl(category.id);
 const yearUrl = year => '/evidence?categoryId=' + encodeURIComponent(filters.categoryId)
   + '&year=' + encodeURIComponent(year);
 const folderUrl = folder => folder.folder_key === 'baseline'
@@ -135,7 +132,7 @@ const categoryUsable = category => {
     </div>
     <div class="ms-auto d-flex flex-wrap gap-2">
       <% if (!inboxMode && selectedCategory) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
-      <% if (!inboxMode && !selectedCategory) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence/packages">证据事项</a><% } %>
+      <% if (!inboxMode && selectedCategory?.reference_package_id) { %><a class="btn btn-sm btn-outline-primary" href="/evidence/packages/<%= selectedCategory.reference_package_id %>/download">下载目录内容</a><% } %>
       <% if (!inboxMode && canReview) { %>
         <% if (selectedCategory) { %>
           <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建子目录</button>
@@ -169,7 +166,7 @@ const categoryUsable = category => {
       <span class="badge text-bg-light border">分支：<%= folderBranchLabel(selectedCategory) %></span>
       <span class="badge text-bg-light border">最终证据：<%= selectedCategory.is_referenceable ? '是' : '否' %></span>
       <span class="badge text-bg-light border">成员周期：<%= folderPeriodicityLabel(selectedCategory) %></span>
-      <span class="badge text-bg-light border"><%= selectedCategory.total %> 项<% if (Number(selectedCategory.size_bytes)) { %> · <%= formatBytes(selectedCategory.size_bytes) %><% } %></span>
+      <span class="badge text-bg-light border"><%= selectedCategory.reference_package_file_count || selectedCategory.total %> 项<% if (Number(selectedCategory.reference_package_total_bytes || selectedCategory.size_bytes)) { %> · <%= formatBytes(selectedCategory.reference_package_total_bytes || selectedCategory.size_bytes) %><% } %></span>
     </div>
   </div>
   <% } %>
@@ -388,7 +385,7 @@ const categoryUsable = category => {
       <% }) %>
     <% } else { %>
       <% childCategories.forEach(category => { %>
-        <a class="evidence-folder-card" href="<%= categoryHref(category) %>">
+        <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>">
           <div class="p-3 d-flex align-items-start gap-3">
             <span class="evidence-folder-icon <%= category.is_virtual ? 'is-transparent' : '' %>" aria-hidden="true"></span>
             <div class="min-w-0 flex-grow-1">
@@ -402,7 +399,7 @@ const categoryUsable = category => {
                 <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.subject_id) { %> · <%= childSummary.virtual %> 个虚拟目录 · <%= childSummary.regular %> 个子目录<% } else if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
               <% } %>
               <% if (!category.subject_id && (Number(category.size_bytes) || category.child_count)) { %><div class="evidence-folder-meta"><% if (Number(category.size_bytes)) { %><%= formatBytes(category.size_bytes) %><% } %><% if (category.child_count) { %><%= Number(category.size_bytes) ? ' · ' : '' %><%= category.child_count %> 个子目录<% } %></div><% } %>
-              <div class="evidence-folder-attributes mt-2"><span>分支：<%= folderBranchLabel(category) %></span><% if (category.subject_id && !category.is_virtual) { %><span>证据事项</span><% } %><span>最终证据：<%= category.is_referenceable ? '是' : '否' %></span><span>成员周期：<%= folderPeriodicityLabel(category) %></span></div>
+              <div class="evidence-folder-attributes mt-2"><span>分支：<%= folderBranchLabel(category) %></span><span>最终证据：<%= category.is_referenceable ? '是' : '否' %></span><span>成员周期：<%= folderPeriodicityLabel(category) %></span></div>
             </div>
             <span class="text-secondary" aria-hidden="true">›</span>
           </div>
@@ -443,7 +440,7 @@ const categoryUsable = category => {
         <div class="small mt-1">
           <% if (row.evidence_kind === 'file' && row.candidate_eligible === false) { %>
             <span class="badge text-bg-secondary">包成员</span>
-            <% if (row.package_id) { %><a class="badge text-bg-light border ms-1" href="/evidence/packages/<%= row.package_id %>">查看所属包</a><% } %>
+
           <% } else { %>
             <span class="badge text-bg-light"><%= row.evidence_kind === 'file' ? '文件证据' : '历史名称' %></span>
           <% } %>
@@ -467,7 +464,7 @@ const categoryUsable = category => {
       </td>
     </tr>
   <% }) %>
-  <% if (!rows.length) { %><tr><td colspan="7" class="text-center text-secondary py-5"><%= inboxMode ? '当前没有待审核证据。' : '当前目录下没有证据材料。' %></td></tr><% } %>
+  <% if (!rows.length) { %><tr><td colspan="7" class="text-center text-secondary py-5"><%= inboxMode ? '当前没有待审核证据。' : selectedCategory?.reference_package_id ? '当前目录内容已归档为目录包，可下载查看。' : '当前目录下没有证据材料。' %></td></tr><% } %>
   </tbody>
 </table></div>
 <% if (pageCount > 1) { %><div class="card-footer d-flex align-items-center"><span class="small text-secondary">第 <%= page %> / <%= pageCount %> 页</span><nav class="ms-auto"><ul class="pagination pagination-sm mb-0"><li class="page-item <%= page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page - 1 }) %>">上一页</a></li><li class="page-item <%= page >= pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page + 1 }) %>">下一页</a></li></ul></nav></div><% } %>

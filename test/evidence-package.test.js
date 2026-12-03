@@ -19,15 +19,21 @@ test('defines evidence subjects, branch slots, package versions, sources, member
   assert.match(migration, /state IN \('ready','missing','superseded'\)/);
 });
 
-test('package pages use formal names and explicit branch slots', () => {
-  const list = fs.readFileSync(path.join(root, 'app/view/evidence/packages.ejs'), 'utf8');
-  const detail = fs.readFileSync(path.join(root, 'app/view/evidence/package-detail.ejs'), 'utf8');
-  assert.match(list, /证据事项/);
-  assert.match(list, /暂缺/);
-  assert.match(list, /个文件/);
-  assert.match(detail, /来源位置/);
-  assert.match(detail, /包内成员/);
-  assert.match(detail, /首次来源/);
+test('legacy package routes redirect into the unified evidence directory', () => {
+  const controller = fs.readFileSync(path.join(root, 'app/controller/evidencePackage.js'), 'utf8');
+  const repository = fs.readFileSync(path.join(root, 'app/repository/evidencePackage.js'), 'utf8');
+  const evidenceView = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
+  const descriptorView = fs.readFileSync(path.join(root, 'app/view/projects/partials/evidence-descriptors.ejs'), 'utf8');
+  assert.match(controller, /categoryForPackage/);
+  assert.match(controller, /redirect\(`\/evidence\?categoryId=/);
+  assert.match(controller, /this\.ctx\.redirect\('\/evidence'\)/);
+  assert.match(repository, /findCategoryForPackage/);
+  assert.match(repository, /reference_cloud_center_ids @> jsonb_build_array/);
+  assert.doesNotMatch(evidenceView, /const categoryHref/);
+  assert.doesNotMatch(evidenceView, />证据事项<\/a>/);
+  assert.match(evidenceView, /下载目录内容/);
+  assert.match(descriptorView, /descriptor\.package_directory_id/);
+  assert.match(descriptorView, /尚未归入目录/);
 });
 
 test('package members have an explicit non-candidate system marker', () => {
@@ -43,7 +49,7 @@ test('package members have an explicit non-candidate system marker', () => {
   assert.match(evidenceRepo, /e\.candidate_eligible = true/);
   assert.match(matchRepo, /e\.candidate_eligible = true/);
   assert.match(view, /包成员/);
-  assert.match(view, /查看所属包/);
+  assert.doesNotMatch(view, /查看所属包/);
 });
 
 test('descriptor linking supports a pinned package version as a distinct target', () => {
