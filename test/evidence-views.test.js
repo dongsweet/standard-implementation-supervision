@@ -12,7 +12,10 @@ test('shows folder controls, child directories, and evidence list on every libra
   const controller = fs.readFileSync(path.join(__dirname, '../app/controller/evidence.js'), 'utf8');
   assert.match(view, /证据目录/);
   assert.match(view, /categoryPath\.forEach/);
-  assert.match(view, /当前：<%= selectedCategory \? selectedCategoryLabel : '证据库' %>/);
+  assert.match(view, /当前：/);
+  assert.match(view, /&lt;虚拟目录&gt;/);
+  assert.match(view, /evidence-directory-properties/);
+  assert.match(view, /分支：<%= folderBranchLabel\(selectedCategory\) %>/);
   assert.match(view, /个目录/);
   assert.match(view, /证据目录/);
   assert.match(view, /childCategories\.forEach/);

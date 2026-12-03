@@ -73,6 +73,9 @@ test('requires only a branch name and uses a maintained type list', () => {
   const view = fs.readFileSync(path.join(root, 'cloud-centers/index.ejs'), 'utf8');
   assert.doesNotMatch(view, /id="newCloudCenterCode"[^>]*required/);
   assert.match(view, /编码由系统自动生成/);
+  assert.match(view, /id="newCloudCenterShortName" name="shortName" maxlength="50"/);
+  assert.match(view, /id="editCloudCenterShortName" name="shortName" maxlength="50"/);
+  assert.match(view, /data-short-name=/);
   assert.match(view, /<select class="form-select" id="newCloudCenterType" name="centerType">/);
   assert.match(view, /<select class="form-select" id="editCloudCenterType" name="centerType">/);
   assert.match(view, /branchTypes\.forEach\(type =>/);

@@ -22,7 +22,7 @@ class EvidenceController extends Controller {
     }
     const categories = await this.ctx.service.evidence.categories(project.id);
     const centerResult = await this.ctx.app.db.query(`
-      SELECT cc.id, cc.name, cc.code
+      SELECT cc.id, cc.name, cc.short_name, cc.code
       FROM project_cloud_centers pcc JOIN cloud_centers cc ON cc.id = pcc.cloud_center_id
       WHERE pcc.project_id = $1 ORDER BY cc.name`, [ project.id ]);
     const categoryId = String(this.ctx.query.categoryId || '');
@@ -96,7 +96,7 @@ class EvidenceController extends Controller {
     }
     const categories = await this.ctx.service.evidence.categories(project.id);
     const centerResult = await this.ctx.app.db.query(`
-      SELECT cc.id, cc.name, cc.code
+      SELECT cc.id, cc.name, cc.short_name, cc.code
       FROM project_cloud_centers pcc JOIN cloud_centers cc ON cc.id = pcc.cloud_center_id
       WHERE pcc.project_id = $1 ORDER BY cc.name`, [ project.id ]);
     const categoryId = String(this.ctx.query.categoryId || '');

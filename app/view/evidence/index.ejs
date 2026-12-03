@@ -55,6 +55,21 @@ const parentReferenceScope = typeof inheritedReferenceScope === 'undefined'
   ? { visibility: 'public', cloudCenterIds: [] }
   : inheritedReferenceScope;
 const parentReferenceCenterIds = new Set(parentReferenceScope.cloudCenterIds || []);
+const evidenceCenterById = new Map((evidenceCenters || []).map(center => [ center.id, center ]));
+const evidenceCenterLabel = center => center?.short_name || center?.name || '未知分支';
+const folderBranchLabel = category => {
+  if (category.reference_visibility !== 'branch') return '公共';
+  const ids = Array.isArray(category.reference_cloud_center_ids)
+    ? category.reference_cloud_center_ids
+    : (category.reference_cloud_center_id ? [ category.reference_cloud_center_id ] : []);
+  return ids.map(id => evidenceCenterLabel(evidenceCenterById.get(id))).join('、') || '待指定';
+};
+const folderPeriodicityLabel = category => ({
+  monthly: '按月',
+  quarterly: '按季度',
+  half_yearly: '按半年',
+  yearly: '按年',
+})[category.content_periodicity] || '不限制';
 const categoryOptionLabel = category => {
   const byId = new Map(categories.map(item => [ item.id, item ]));
   const path = (category.path_ids || [ category.id ])
@@ -77,6 +92,9 @@ const categoryUsable = category => {
   .evidence-folder-icon.is-transparent { background:#e8f0fe; border:1px dashed #6ea8fe; box-shadow:none; }
   .evidence-folder-icon.is-transparent::before { background:#e8f0fe; border:1px dashed #6ea8fe; border-bottom:0; }
   .evidence-folder-meta { font-size:.78rem; color:var(--bs-secondary-color); }
+  .evidence-folder-attributes { display:flex; flex-wrap:wrap; gap:.25rem; }
+  .evidence-folder-attributes span { padding:.1rem .35rem; border-radius:.25rem; background:var(--bs-tertiary-bg); color:var(--bs-secondary-color); font-size:.72rem; }
+  .evidence-directory-properties { background:var(--bs-tertiary-bg); }
   .evidence-breadcrumb .breadcrumb { margin-bottom:0; }
   .evidence-period-badge { font-size:.72rem; }
   .evidence-table { min-width:82rem; }
@@ -132,8 +150,19 @@ const categoryUsable = category => {
         <% if (selectedCategory && selectedPeriod) { %><li class="breadcrumb-item active" aria-current="page"><%= periodLabel(selectedPeriod) %></li><% } %>
       </ol>
     </nav>
-    <span class="small text-secondary ms-auto">当前：<%= selectedCategory ? selectedCategoryLabel : '证据库' %></span>
+    <span class="small text-secondary ms-auto">当前：<% if (selectedCategory?.is_virtual) { %><span class="text-secondary">&lt;虚拟目录&gt;</span><% } else { %><%= selectedCategory ? selectedCategoryLabel : '证据库' %><% } %></span>
   </div>
+  <% if (selectedCategory) { %>
+  <div class="border-top px-3 py-2 evidence-directory-properties">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <% if (selectedCategory.is_virtual) { %><span class="text-secondary fw-semibold">&lt;虚拟目录&gt;</span><% } else { %><strong><%= selectedCategory.name %></strong><% } %>
+      <span class="badge text-bg-light border">分支：<%= folderBranchLabel(selectedCategory) %></span>
+      <span class="badge text-bg-light border">最终证据：<%= selectedCategory.is_referenceable ? '是' : '否' %></span>
+      <span class="badge text-bg-light border">成员周期：<%= folderPeriodicityLabel(selectedCategory) %></span>
+      <span class="badge text-bg-light border"><%= selectedCategory.total %> 项 · <%= formatBytes(selectedCategory.size_bytes) %></span>
+    </div>
+  </div>
+  <% } %>
   <% } %>
   <% if (!inboxMode && canReview) { %>
   <div class="collapse" id="evidenceFolderCreatePanel">
@@ -333,7 +362,8 @@ const categoryUsable = category => {
             <div class="min-w-0 flex-grow-1">
               <div class="fw-semibold text-truncate"><%= category.code %> · <%= category.name %></div>
               <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
-              <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.is_referenceable) { %> · <span class="text-primary">可引用 · <%= category.reference_visibility === 'branch' ? '指定分支' : '公共' %></span><% } else if (category.is_periodic) { %> · 周期目录<% } else { %> · 直接浏览<% } %><% if (category.content_periodicity && category.content_periodicity !== 'none') { %> · 成员周期：<%= ({ monthly: '一月', quarterly: '一季度', half_yearly: '半年', yearly: '一年' })[category.content_periodicity] %><% } %><% if (category.child_count) { %> · <%= category.child_count %> 个子目录<% } %></div>
+              <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.child_count) { %> · <%= category.child_count %> 个子目录<% } %></div>
+              <div class="evidence-folder-attributes mt-2"><span>分支：<%= folderBranchLabel(category) %></span><span>最终证据：<%= category.is_referenceable ? '是' : '否' %></span><span>成员周期：<%= folderPeriodicityLabel(category) %></span></div>
             </div>
             <span class="text-secondary" aria-hidden="true">›</span>
           </div>
@@ -345,9 +375,10 @@ const categoryUsable = category => {
           <div class="p-3 d-flex align-items-start gap-3">
             <span class="evidence-folder-icon <%= category.is_virtual ? 'is-transparent' : '' %>" aria-hidden="true"></span>
             <div class="min-w-0 flex-grow-1">
-              <div class="fw-semibold text-truncate"><%= category.is_virtual ? '目录' : category.name %></div>
+              <div class="fw-semibold text-truncate"><%= category.is_virtual ? '' : category.name %><% if (category.is_virtual) { %><span class="text-secondary">&lt;虚拟目录&gt;</span><% } %></div>
               <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
-              <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.is_referenceable) { %> · <span class="text-primary">可引用 · <%= category.reference_visibility === 'branch' ? '指定分支' : '公共' %></span><% } %><% if (category.content_periodicity && category.content_periodicity !== 'none') { %> · 成员周期：<%= ({ monthly: '一月', quarterly: '一季度', half_yearly: '半年', yearly: '一年' })[category.content_periodicity] %><% } %><% if (category.child_count) { %> · <%= category.child_count %> 个子目录<% } %></div>
+              <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.child_count) { %> · <%= category.child_count %> 个子目录<% } %></div>
+              <div class="evidence-folder-attributes mt-2"><span>分支：<%= folderBranchLabel(category) %></span><span>最终证据：<%= category.is_referenceable ? '是' : '否' %></span><span>成员周期：<%= folderPeriodicityLabel(category) %></span></div>
             </div>
             <span class="text-secondary" aria-hidden="true">›</span>
           </div>

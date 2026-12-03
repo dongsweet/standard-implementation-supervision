@@ -100,6 +100,22 @@ test('virtual container branch scope remains editable and is inherited by descen
   assert.match(repository, /reference_cloud_center_ids = \$5::jsonb/);
 });
 
+test('branch short names are maintained and rendered in directory attributes', () => {
+  const migration = fs.readFileSync(path.join(root, 'db/migrations/055_branch_short_names.js'), 'utf8');
+  const repository = fs.readFileSync(path.join(root, 'app/repository/cloudCenter.js'), 'utf8');
+  const service = fs.readFileSync(path.join(root, 'app/service/cloudCenter.js'), 'utf8');
+  const branchView = fs.readFileSync(path.join(root, 'app/view/cloud-centers/index.ejs'), 'utf8');
+  const evidenceView = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
+  assert.match(migration, /short_name/);
+  assert.match(repository, /short_name/);
+  assert.match(service, /shortName/);
+  assert.match(branchView, /name="shortName"/);
+  assert.match(evidenceView, /center\?\.short_name \|\| center\?\.name/);
+  assert.match(evidenceView, /分支：<%= folderBranchLabel\(category\) %>/);
+  assert.match(evidenceView, /&lt;虚拟目录&gt;/);
+  assert.match(evidenceView, /text-secondary/);
+});
+
 test('validates periodic folder member names at the configured granularity', () => {
   assert.equal(validatePeriodName('202601.pdf', 'monthly', '文件'), '202601');
   assert.equal(validatePeriodName('20260131.docx', 'monthly', '文件'), '20260131');

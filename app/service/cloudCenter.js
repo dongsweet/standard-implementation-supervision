@@ -16,12 +16,14 @@ class CloudCenterService extends Service {
   normalize(payload, { allowGeneratedCode = true } = {}) {
     const code = String(payload.code || '').trim();
     const name = String(payload.name || '').trim();
+    const shortName = String(payload.shortName || '').trim();
     const centerType = normalizeBranchType(payload.centerType);
     if (!name) this.ctx.throw(400, '分支机构名称不能为空');
     if (!allowGeneratedCode && !code) this.ctx.throw(400, '分支机构编码不能为空');
     if (code.length > 100) this.ctx.throw(400, '分支机构编码不能超过 100 个字符');
     if (name.length > 200) this.ctx.throw(400, '分支机构名称不能超过 200 个字符');
-    return { code, name, centerType };
+    if (shortName.length > 50) this.ctx.throw(400, '分支机构简称不能超过 50 个字符');
+    return { code, name, shortName, centerType };
   }
 
   async create(payload) {
