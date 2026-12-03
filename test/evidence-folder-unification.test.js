@@ -131,6 +131,9 @@ test('keeps database structure migration separate from 1048 project data', () =>
   assert.match(view, /category\.reference_package_file_count/);
   assert.match(view, /分支：<%= folderBranchLabel\(category\) %>/);
   assert.match(view, /暂缺正式包/);
+  assert.match(view, /folderChildSummary/);
+  assert.match(view, /childSummary\.virtual %> 个虚拟目录/);
+  assert.match(view, /childSummary\.regular %> 个子目录/);
 });
 
 test('keeps the 1048 data operation explicit, validated, and dry-run by default', () => {

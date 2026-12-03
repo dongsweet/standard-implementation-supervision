@@ -73,6 +73,13 @@ const folderPeriodicityLabel = category => ({
   half_yearly: '按半年',
   yearly: '按年',
 })[category.content_periodicity] || '不限制';
+const folderChildSummary = category => {
+  const children = categories.filter(item => item.parent_id === category.id);
+  return {
+    virtual: children.filter(item => item.is_virtual).length,
+    regular: children.filter(item => !item.is_virtual).length,
+  };
+};
 const categoryOptionLabel = category => {
   const byId = new Map(categories.map(item => [ item.id, item ]));
   const path = (category.path_ids || [ category.id ])
@@ -391,10 +398,11 @@ const categoryUsable = category => {
               <% } else if (category.is_virtual) { %>
                 <div class="evidence-folder-meta mt-1">暂缺正式包</div>
               <% } else { %>
-                <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
+                <% const childSummary = folderChildSummary(category); %>
+                <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.subject_id) { %> · <%= childSummary.virtual %> 个虚拟目录 · <%= childSummary.regular %> 个子目录<% } else if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
               <% } %>
-              <% if (Number(category.size_bytes) || category.child_count) { %><div class="evidence-folder-meta"><% if (Number(category.size_bytes)) { %><%= formatBytes(category.size_bytes) %><% } %><% if (category.child_count) { %><%= Number(category.size_bytes) ? ' · ' : '' %><%= category.child_count %> 个子目录<% } %></div><% } %>
-              <div class="evidence-folder-attributes mt-2"><span>分支：<%= folderBranchLabel(category) %></span><% if (category.subject_id) { %><span>证据事项</span><% } %><span>最终证据：<%= category.is_referenceable ? '是' : '否' %></span><span>成员周期：<%= folderPeriodicityLabel(category) %></span></div>
+              <% if (!category.subject_id && (Number(category.size_bytes) || category.child_count)) { %><div class="evidence-folder-meta"><% if (Number(category.size_bytes)) { %><%= formatBytes(category.size_bytes) %><% } %><% if (category.child_count) { %><%= Number(category.size_bytes) ? ' · ' : '' %><%= category.child_count %> 个子目录<% } %></div><% } %>
+              <div class="evidence-folder-attributes mt-2"><span>分支：<%= folderBranchLabel(category) %></span><% if (category.subject_id && !category.is_virtual) { %><span>证据事项</span><% } %><span>最终证据：<%= category.is_referenceable ? '是' : '否' %></span><span>成员周期：<%= folderPeriodicityLabel(category) %></span></div>
             </div>
             <span class="text-secondary" aria-hidden="true">›</span>
           </div>
