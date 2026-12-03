@@ -64,7 +64,9 @@ test('virtual containers have internal names and remain manageable without a tec
   assert.match(view, /category\.is_virtual \? 'is-transparent'/);
   assert.doesNotMatch(controller, /virtualContainers|透明容器/);
   assert.match(service, /internalVirtualContainerName/);
-  assert.match(service, /虚拟目录不能直接存放文件/);
+  assert.doesNotMatch(service, /虚拟目录不能直接存放文件/);
+  assert.doesNotMatch(view, /canContribute && !selectedCategory\?\.is_virtual/);
+  assert.doesNotMatch(view, /!category\.is_active \|\| category\.is_virtual/);
 });
 
 test('virtual container branch scope remains editable and is inherited by descendants', () => {
@@ -111,8 +113,8 @@ test('branch short names are maintained and rendered in directory attributes', (
   assert.match(service, /shortName/);
   assert.match(branchView, /name="shortName"/);
   assert.match(evidenceView, /center\?\.short_name \|\| center\?\.name/);
-  assert.match(evidenceView, /分支：<%= folderBranchLabel\(category\) %>/);
-  assert.match(evidenceView, /&lt;虚拟目录&gt;/);
+  assert.match(evidenceView, /return branch === '公共' \? '<虚拟目录>' : `分支：\$\{branch\}`/);
+  assert.match(evidenceView, /virtualFolderLabel/);
   assert.match(evidenceView, /text-secondary/);
 });
 

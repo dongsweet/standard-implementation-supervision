@@ -89,12 +89,13 @@ const folderChildSummary = category => {
 const categoryOptionLabel = category => {
   const byId = new Map(categories.map(item => [ item.id, item ]));
   const path = (category.path_ids || [ category.id ])
-    .map(id => byId.get(id)).filter(Boolean).filter(item => !item.is_virtual)
-    .map(item => item.name);
-  return path.join(' / ') + (category.is_active ? '' : '（已停用）');
+    .map(id => byId.get(id)).filter(Boolean)
+    .map(item => item.is_virtual ? virtualFolderLabel(item) : item.name);
+  const label = path.join(' / ');
+  return (label || category.name) + (category.is_active ? '' : '（已停用）');
 };
 const categoryUsable = category => {
-  if (!category.is_active || category.is_virtual) return false;
+  if (!category.is_active) return false;
   const ancestry = (category.path_ids || [ category.id ]).slice(0, -1);
   return ancestry.every(id => categories.find(item => item.id === id)?.is_active);
 };
@@ -154,7 +155,7 @@ const categoryUsable = category => {
         <a class="btn btn-sm btn-outline-secondary" href="/evidence/duplicates">重复治理</a>
       <% } %>
       <% if (inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
-      <% if (canContribute && !selectedCategory?.is_virtual) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceUploadModal">上传证据</button><% } %>
+      <% if (canContribute) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceUploadModal">上传证据</button><% } %>
     </div>
   </div>
   <% if (!inboxMode) { %>

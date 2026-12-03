@@ -461,7 +461,6 @@ class EvidenceService extends Service {
     const categories = await this.repository.listCategories(projectId);
     const treeCategory = categories.find(item => item.id === categoryId);
     if (!treeCategory) this.ctx.throw(400, '证据目录不存在或已停用');
-    if (treeCategory.is_virtual) this.ctx.throw(400, '虚拟目录不能直接存放文件，请选择其中的子目录');
     if (!categoryPathIsUsable(categories, categoryId)) {
       this.ctx.throw(400, '证据目录或其上级目录已停用');
     }
