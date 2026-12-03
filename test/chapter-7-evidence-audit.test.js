@@ -17,7 +17,7 @@ test('chapter 7 audit records folder structure, missing standards, and answer-co
   assert.match(report, /7067–7079/);
   assert.match(report, /216 条带显式编码的应答中，没有任何一条/);
   assert.match(report, /161 组全部需要移动/);
-  assert.match(report, /103 组完全没有显式编码/);
+  assert.match(report, /103 组没有任何显式编码/);
   assert.match(report, /7008\\统一运维中心不涉及/);
   assert.match(report, /7041/);
   assert.match(report, /7064/);
