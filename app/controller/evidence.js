@@ -66,6 +66,12 @@ class EvidenceController extends Controller {
         categoryScope
       )
       : [];
+    const selectedReferenceScope = inheritedReferenceScope(categories, selectedCategory?.id || null);
+    const allChildCategories = visibleFolderChildren(categories, selectedCategory?.id || null).map(category => ({
+      ...category,
+      effective_reference_visibility: inheritedReferenceScope(categories, category.id).visibility,
+      effective_reference_cloud_center_ids: inheritedReferenceScope(categories, category.id).cloudCenterIds,
+    }));
     const packageContext = packageMemberContext(categories, selectedCategory?.id || null);
     const allPackageMembers = packageContext
       ? await this.ctx.service.evidence.packageMembers(
@@ -82,7 +88,7 @@ class EvidenceController extends Controller {
           .toLowerCase().includes(search.toLowerCase()))
       : packageMembers;
     const packageMemberCounts = {};
-    for (const child of childCategories) {
+    for (const child of allChildCategories) {
       const childContext = packageMemberContext(categories, child.id);
       if (!childContext) continue;
       packageMemberCounts[child.id] = allPackageMembers.filter(member =>
@@ -100,8 +106,8 @@ class EvidenceController extends Controller {
       selectedCategory,
       selectedCategoryLabel: selectedCategory?.is_virtual ? '<虚拟目录>' : categoryPathLabel(selectedCategory),
       categoryPath,
-      childCategories,
-      inheritedReferenceScope: inheritedReferenceScope(categories, selectedCategory?.id || null),
+      childCategories: allChildCategories,
+      inheritedReferenceScope: selectedReferenceScope,
       selectedYear: year,
       selectedPeriod: period,
       folders,

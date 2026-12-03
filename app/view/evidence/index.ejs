@@ -58,10 +58,13 @@ const parentReferenceCenterIds = new Set(parentReferenceScope.cloudCenterIds || 
 const evidenceCenterById = new Map((evidenceCenters || []).map(center => [ center.id, center ]));
 const evidenceCenterLabel = center => center?.short_name || center?.name || '未知分支';
 const folderBranchLabel = category => {
-  if (category.reference_visibility !== 'branch') return '公共';
-  const ids = Array.isArray(category.reference_cloud_center_ids)
-    ? category.reference_cloud_center_ids
-    : (category.reference_cloud_center_id ? [ category.reference_cloud_center_id ] : []);
+  const visibility = category.effective_reference_visibility || category.reference_visibility;
+  if (visibility !== 'branch') return '公共';
+  const ids = Array.isArray(category.effective_reference_cloud_center_ids)
+    ? category.effective_reference_cloud_center_ids
+    : (Array.isArray(category.reference_cloud_center_ids)
+      ? category.reference_cloud_center_ids
+      : (category.reference_cloud_center_id ? [ category.reference_cloud_center_id ] : []));
   return ids.map(id => evidenceCenterLabel(evidenceCenterById.get(id))).join('、') || '待指定';
 };
 const folderPeriodicityLabel = category => ({

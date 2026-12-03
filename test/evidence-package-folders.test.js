@@ -6,6 +6,7 @@ const {
   memberMatchesPrefix,
   packageMemberContext,
 } = require('../app/lib/evidencePackageFolders');
+const { inheritedReferenceScope } = require('../app/lib/evidenceVirtualFolders');
 
 const categories = [
   { id: 'subject', name: '事项', parent_id: null, path_ids: [ 'subject' ], reference_package_version_id: null },
@@ -33,4 +34,15 @@ test('matches only members in the selected package folder subtree', () => {
   assert.equal(memberMatchesPrefix('2026/服务器/deep/a.jpg', '2026/服务器'), true);
   assert.equal(memberMatchesPrefix('2026/安全设备/a.jpg', '2026/服务器'), false);
   assert.equal(memberMatchesPrefix('服务器/a.jpg', ''), true);
+});
+
+test('package child directories inherit the branch marker from their ancestor', () => {
+  const tree = [
+    { id: 'subject', path_ids: [ 'subject' ], reference_visibility: 'public', reference_cloud_center_ids: [] },
+    { id: 'branch', path_ids: [ 'subject', 'branch' ], reference_visibility: 'branch', reference_cloud_center_ids: [ 'center-xj' ] },
+    { id: 'module', path_ids: [ 'subject', 'branch', 'module' ], reference_visibility: 'public', reference_cloud_center_ids: [] },
+  ];
+  assert.deepEqual(inheritedReferenceScope(tree, 'module'), {
+    visibility: 'branch', cloudCenterIds: [ 'center-xj' ],
+  });
 });
