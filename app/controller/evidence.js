@@ -80,8 +80,13 @@ class EvidenceController extends Controller {
         ''
       )
       : [];
-    const packageMembers = allPackageMembers.filter(member =>
-      memberMatchesPrefix(member.relative_path, packageContext?.prefix));
+    const packageMembers = allPackageMembers.filter(member => {
+      if (!memberMatchesPrefix(member.relative_path, packageContext?.prefix)) return false;
+      const suffix = packageContext?.prefix
+        ? member.relative_path.replace(/\\/g, '/').slice(packageContext.prefix.length).replace(/^\/+/, '')
+        : member.relative_path.replace(/\\/g, '/');
+      return !suffix.includes('/');
+    });
     const searchedPackageMembers = search
       ? packageMembers.filter(member =>
         `${member.relative_path} ${member.source_path}`
