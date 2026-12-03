@@ -43,7 +43,7 @@ class EvidenceController extends Controller {
       : '';
     const search = String(this.ctx.query.search || '');
     const status = String(this.ctx.query.status || '');
-    const categoryScope = 'subtree';
+    const categoryScope = selectedCategory ? 'direct' : 'subtree';
     const childCategories = visibleFolderChildren(categories, selectedCategory?.id || null);
     const selectedPath = selectedCategory
       ? String(selectedCategory.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean)

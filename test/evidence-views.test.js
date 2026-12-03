@@ -11,6 +11,7 @@ test('shows folder controls, child directories, and evidence list on every libra
   const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
   const controller = fs.readFileSync(path.join(__dirname, '../app/controller/evidence.js'), 'utf8');
   assert.match(view, /证据目录/);
+  assert.match(controller, /const categoryScope = selectedCategory \? 'direct' : 'subtree'/);
   assert.match(view, /categoryPath\.forEach/);
   assert.match(view, /当前：/);
   assert.match(view, /&lt;虚拟目录&gt;/);
