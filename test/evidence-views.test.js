@@ -14,7 +14,8 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(controller, /const categoryScope = selectedCategory \? 'direct' : 'subtree'/);
   assert.match(controller, /: \{ rows: \[\], total: 0, page: 1, pageSize: 20, pageCount: 1 \}/);
   assert.match(controller, /uncategorizedMode/);
-  assert.match(view, /if \(inboxMode \|\| selectedCategory \|\| uncategorizedMode\)/);
+  assert.doesNotMatch(view, /if \(inboxMode \|\| selectedCategory \|\| uncategorizedMode\)/);
+  assert.match(view, /<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0 evidence-table">/);
   assert.match(view, /href="\/evidence\?uncategorized=1"/);
   assert.match(view, /categoryPath\.forEach/);
   assert.match(view, /当前：/);
