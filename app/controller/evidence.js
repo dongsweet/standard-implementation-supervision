@@ -223,6 +223,30 @@ class EvidenceController extends Controller {
     }
   }
 
+  async deleteCategory() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const body = this.ctx.request.body || {};
+    try {
+      await this.ctx.service.evidence.deleteCategory(
+        project.id,
+        this.ctx.params.categoryId,
+        this.ctx.session.userId,
+      );
+      this.ctx.redirect(appendNotice(safeReturnTo(body.returnTo), '目录已删除'));
+    } catch (error) {
+      if (error.status === 400 || error.status === 409 || error.status === 404) {
+        this.ctx.redirect(appendNotice(
+          safeReturnTo(body.returnTo),
+          '目录删除失败：' + error.message,
+          { kind: 'modal' },
+        ));
+        return;
+      }
+      throw error;
+    }
+  }
+
   async moveCategory() {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');

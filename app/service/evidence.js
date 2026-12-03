@@ -288,6 +288,17 @@ class EvidenceService extends Service {
     }
   }
 
+  async deleteCategory(projectId, categoryId, actorId) {
+    this.requireReview(projectId);
+    try {
+      return await this.repository.deleteEmptyCategory({ projectId, categoryId, actorId });
+    } catch (error) {
+      if (error.code === 'CATEGORY_NOT_FOUND') this.ctx.throw(404, error.message);
+      if (error.code === 'CATEGORY_NOT_EMPTY') this.ctx.throw(409, error.message);
+      throw error;
+    }
+  }
+
   async moveCategory(projectId, categoryId, parentId, actorId) {
     this.requireReview(projectId);
     const normalizedParentId = String(parentId || '').trim() || null;

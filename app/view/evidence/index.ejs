@@ -110,7 +110,7 @@ const categoryUsable = category => {
   .evidence-folder-choice-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); gap:.5rem; }
   .evidence-folder-choice-grid .form-check { display:flex; align-items:center; gap:.5rem; padding:.5rem .6rem; margin:0; border:1px solid var(--bs-border-color); border-radius:.375rem; }
   .evidence-folder-choice-grid .form-check-input { margin:0; flex:0 0 auto; }
-  .evidence-folder-editor-actions { display:flex; justify-content:flex-end; padding-top:.25rem; }
+  .evidence-folder-editor-actions { display:flex; justify-content:flex-end; gap:.5rem; padding-top:.25rem; }
   @media (max-width:1199.98px) {
     .evidence-table { min-width:78rem; }
     .evidence-table th:last-child, .evidence-table td:last-child { width:15rem; min-width:15rem; }
@@ -330,7 +330,10 @@ const categoryUsable = category => {
             <div class="col-lg-8"><div class="form-text mb-2">启用后，直接成员名称必须为 YYYYMM 或 YYYYMMDD；季度按 01/04/07/10，半年按 01/07，年度按 01。</div></div>
           </div>
         </section>
-        <div class="evidence-folder-editor-actions"><button class="btn btn-sm btn-primary" type="submit">保存目录设置</button></div>
+        <div class="evidence-folder-editor-actions">
+          <button class="btn btn-sm btn-outline-danger" type="submit" formaction="/evidence/categories/<%= selectedCategory.id %>/delete" formmethod="post" data-confirm="确认删除当前目录？仅空目录且未被证据引用时才能删除。" data-confirm-title="删除目录">删除目录</button>
+          <button class="btn btn-sm btn-primary" type="submit">保存目录设置</button>
+        </div>
       </form>
     </div>
   </div>

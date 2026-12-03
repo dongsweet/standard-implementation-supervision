@@ -366,6 +366,57 @@ class EvidenceRepository {
     }
   }
 
+  async deleteEmptyCategory({ projectId, categoryId, actorId }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const category = await client.query(`
+        SELECT id, parent_id, code, name, is_virtual
+        FROM evidence_categories
+        WHERE id = $1 AND project_id = $2
+        FOR UPDATE`, [ categoryId, projectId ]);
+      if (!category.rowCount) {
+        const error = new Error('证据目录不存在');
+        error.code = 'CATEGORY_NOT_FOUND';
+        throw error;
+      }
+      const dependencies = await client.query(`
+        SELECT
+          (SELECT count(*)::integer FROM evidence_categories WHERE parent_id = $1) AS child_count,
+          (SELECT count(*)::integer FROM evidence_materials
+           WHERE category_id = $1 AND evidence_kind = 'file') AS file_count,
+          (SELECT count(*)::integer FROM descriptor_evidence_links
+           WHERE evidence_category_id = $1) AS link_count,
+          (SELECT count(*)::integer FROM evidence_subjects
+           WHERE category_id = $1) AS subject_count`, [ categoryId ]);
+      const counts = dependencies.rows[0];
+      if (Number(counts.child_count) || Number(counts.file_count)
+        || Number(counts.link_count) || Number(counts.subject_count)) {
+        const error = new Error('目录非空或仍被证据引用，不能删除');
+        error.code = 'CATEGORY_NOT_EMPTY';
+        error.details = counts;
+        throw error;
+      }
+      await client.query('DELETE FROM evidence_categories WHERE id = $1 AND project_id = $2', [
+        categoryId, projectId,
+      ]);
+      await this.recordAudit(client, actorId, 'delete_category', categoryId, {
+        projectId,
+        parentId: category.rows[0].parent_id,
+        code: category.rows[0].code,
+        name: category.rows[0].name,
+        isVirtual: category.rows[0].is_virtual,
+      });
+      await client.query('COMMIT');
+      return category.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async moveCategory({ projectId, categoryId, parentId = null, actorId }) {
     const client = await this.pool.connect();
     try {

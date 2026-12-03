@@ -22,7 +22,8 @@ module.exports = app => {
   router.post('/evidence', controller.evidence.upload);
   router.post('/evidence/categories', controller.evidence.createCategory);
   router.post('/evidence/categories/:categoryId/move', controller.evidence.moveCategory);
-router.post('/evidence/categories/:categoryId', controller.evidence.updateCategory);
+  router.post('/evidence/categories/:categoryId/delete', controller.evidence.deleteCategory);
+  router.post('/evidence/categories/:categoryId', controller.evidence.updateCategory);
   router.get('/evidence/:evidenceId/download', controller.evidence.download);
   router.post('/evidence/:evidenceId/review', controller.evidence.review);
   router.post('/evidence/:evidenceId/metadata', controller.evidence.updateMetadata);
