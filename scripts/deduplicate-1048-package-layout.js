@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { Pool } = require('pg');
@@ -23,8 +24,9 @@ function argument(name, fallback = null) {
 }
 
 function folderCode(branchCode, prefix) {
-  const slug = prefix.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toUpperCase();
-  return `SUBJ-1048-${branchCode}-${slug || 'ROOT'}`.slice(0, 40);
+  const branch = branchCode.replace(/^BRANCH-/, '');
+  const digest = crypto.createHash('sha256').update(prefix).digest('hex').slice(0, 10).toUpperCase();
+  return `S1048-${branch}-${digest}`;
 }
 
 async function getStorage(pool) {
