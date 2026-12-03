@@ -7,11 +7,6 @@ const {
   inheritedReferenceScope,
   visibleFolderChildren,
 } = require('../lib/evidenceVirtualFolders');
-const {
-  memberMatchesPrefix,
-  packageMemberContext,
-} = require('../lib/evidencePackageFolders');
-
 function safeReturnTo(value, fallback = '/evidence') {
   const target = String(value || '');
   return target.startsWith('/evidence') && !target.startsWith('//') ? target : fallback;
@@ -43,87 +38,36 @@ class EvidenceController extends Controller {
       : '';
     const search = String(this.ctx.query.search || '');
     const status = String(this.ctx.query.status || '');
-    const categoryScope = selectedCategory ? 'direct' : 'subtree';
-    const uncategorizedMode = String(this.ctx.query.uncategorized || '') === '1' && !selectedCategory;
     const childCategories = visibleFolderChildren(categories, selectedCategory?.id || null);
     const selectedPath = selectedCategory
       ? String(selectedCategory.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean)
       : [];
     const categoryPath = selectedPath.map(id => categories.find(category => category.id === id)).filter(Boolean);
-    const result = uncategorizedMode
-      ? await this.ctx.service.evidence.list(project.id, {
-        ...this.ctx.query,
-        categoryId: '',
-        categoryScope: 'direct',
-        rootOnly: true,
-        fileOnly: true,
-        year: '',
-        period: '',
-      })
-      : selectedCategory
-        ? await this.ctx.service.evidence.list(project.id, {
-          ...this.ctx.query,
-          categoryId: selectedCategory.id,
-          categoryScope,
-          rootOnly: false,
-          fileOnly: true,
-          year,
-          period,
-        })
-        : { rows: [], total: 0, page: 1, pageSize: 20, pageCount: 1 };
-    const folders = selectedCategory && categoryIsPeriodic && !period
-      ? await this.ctx.service.evidence.folders(
-        project.id,
-        selectedCategory.id,
-        year,
-        categoryScope
-      )
-      : [];
+    const result = await this.ctx.service.evidence.list(project.id, {
+      ...this.ctx.query,
+      categoryId: selectedCategory?.id || '',
+      rootOnly: !selectedCategory,
+      fileOnly: true,
+      year,
+      period,
+    });
     const selectedReferenceScope = inheritedReferenceScope(categories, selectedCategory?.id || null);
     const selectedCategoryView = selectedCategory ? {
       ...selectedCategory,
       effective_reference_visibility: selectedReferenceScope.visibility,
       effective_reference_cloud_center_ids: selectedReferenceScope.cloudCenterIds,
     } : null;
-    const allChildCategories = visibleFolderChildren(categories, selectedCategory?.id || null).map(category => ({
+    const allChildCategories = childCategories.map(category => ({
       ...category,
       effective_reference_visibility: inheritedReferenceScope(categories, category.id).visibility,
       effective_reference_cloud_center_ids: inheritedReferenceScope(categories, category.id).cloudCenterIds,
     }));
-    const packageContext = packageMemberContext(categories, selectedCategory?.id || null);
-    const allPackageMembers = packageContext
-      ? await this.ctx.service.evidence.packageMembers(
-        project.id,
-        packageContext.packageVersionId,
-        ''
-      )
-      : [];
-    const packageMembers = allPackageMembers.filter(member => {
-      if (!memberMatchesPrefix(member.relative_path, packageContext?.prefix)) return false;
-      const suffix = packageContext?.prefix
-        ? member.relative_path.replace(/\\/g, '/').slice(packageContext.prefix.length).replace(/^\/+/, '')
-        : member.relative_path.replace(/\\/g, '/');
-      return !suffix.includes('/');
-    });
-    const searchedPackageMembers = search
-      ? packageMembers.filter(member =>
-        `${member.relative_path} ${member.source_path}`
-          .toLowerCase().includes(search.toLowerCase()))
-      : packageMembers;
-    const packageMemberCounts = {};
-    for (const child of allChildCategories) {
-      const childContext = packageMemberContext(categories, child.id);
-      if (!childContext) continue;
-      packageMemberCounts[child.id] = allPackageMembers.filter(member =>
-        memberMatchesPrefix(member.relative_path, childContext.prefix)).length;
-    }
     await this.ctx.render('evidence/index', {
       title: `证据材料 · ${project.name}`,
       project,
       ...result,
       filters: {
-        search, status, categoryId: selectedCategory?.id || '', year, period, scope: categoryScope,
-        uncategorized: uncategorizedMode ? '1' : '',
+        search, status, categoryId: selectedCategory?.id || '', year, period,
       },
       categories,
       evidenceCenters: centerResult.rows,
@@ -134,11 +78,7 @@ class EvidenceController extends Controller {
       inheritedReferenceScope: selectedReferenceScope,
       selectedYear: year,
       selectedPeriod: period,
-      folders,
-      packageMembers: searchedPackageMembers,
-      packageMemberCounts,
-      uncategorizedMode,
-      browseMode: selectedCategory || uncategorizedMode ? 'records' : 'categories',
+      browseMode: selectedCategory ? 'records' : 'categories',
       listMode: true,
       canContribute: this.ctx.service.evidence.canContribute(project.id),
       canReview: this.ctx.service.evidence.canReview(project.id),
@@ -163,7 +103,6 @@ class EvidenceController extends Controller {
     const result = await this.ctx.service.evidence.list(project.id, {
       ...this.ctx.query,
       categoryId: selectedCategory?.id || '',
-      categoryScope: String(this.ctx.query.scope || '') === 'direct' ? 'direct' : 'subtree',
       fileOnly: true,
       status: 'pending_review',
     });
@@ -177,7 +116,6 @@ class EvidenceController extends Controller {
         categoryId: selectedCategory?.id || '',
         year: '',
         period: '',
-        scope: 'subtree',
       },
       categories,
       evidenceCenters: centerResult.rows,
@@ -187,7 +125,6 @@ class EvidenceController extends Controller {
       childCategories: [],
       selectedYear: '',
       selectedPeriod: '',
-      folders: [],
       browseMode: 'records',
       listMode: true,
       canContribute: this.ctx.service.evidence.canContribute(project.id),

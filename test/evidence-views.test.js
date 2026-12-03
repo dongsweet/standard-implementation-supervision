@@ -11,12 +11,11 @@ test('shows folder controls, child directories, and evidence list on every libra
   const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
   const controller = fs.readFileSync(path.join(__dirname, '../app/controller/evidence.js'), 'utf8');
   assert.match(view, /证据目录/);
-  assert.match(controller, /const categoryScope = selectedCategory \? 'direct' : 'subtree'/);
-  assert.match(controller, /: \{ rows: \[\], total: 0, page: 1, pageSize: 20, pageCount: 1 \}/);
-  assert.match(controller, /uncategorizedMode/);
-  assert.doesNotMatch(view, /if \(inboxMode \|\| selectedCategory \|\| uncategorizedMode\)/);
+  assert.match(controller, /rootOnly: !selectedCategory/);
+  assert.doesNotMatch(controller, /categoryScope|query\.scope/);
+  assert.doesNotMatch(view, /uncategorizedMode/);
   assert.match(view, /<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0 evidence-table">/);
-  assert.match(view, /href="\/evidence\?uncategorized=1"/);
+  assert.doesNotMatch(view, /href="\/evidence\?uncategorized=1"/);
   assert.match(view, /categoryPath\.forEach/);
   assert.match(view, /当前：/);
   assert.match(view, /const virtualFolderLabel = category =>/);
@@ -26,7 +25,9 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /个目录/);
   assert.match(view, /证据目录/);
   assert.match(view, /childCategories\.forEach/);
-  assert.match(view, /folders\.forEach/);
+  assert.doesNotMatch(view, /folders\.forEach/);
+  assert.match(view, /直属 <%= category\.direct_total %> 项/);
+  assert.match(view, /子树共 <%= category\.total %> 项/);
   assert.match(view, /evidence-folder-card/);
   assert.match(view, /evidence-table/);
   assert.match(view, /\.evidence-table td:last-child \{ width:16rem; min-width:16rem; \}/);
@@ -41,11 +42,10 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.doesNotMatch(view, /browseMode === 'subcategories'/);
   assert.doesNotMatch(view, /browseMode === 'years' \|\| browseMode === 'periods'/);
   assert.doesNotMatch(view, /id="evidenceCategoryModal"/);
-  assert.match(controller, /const result = uncategorizedMode/);
-  assert.match(controller, /: \{ rows: \[\], total: 0, page: 1, pageSize: 20, pageCount: 1 \}/);
-  assert.match(controller, /rootOnly: true/);
+  assert.match(controller, /const result = await this\.ctx\.service\.evidence\.list/);
+  assert.match(controller, /rootOnly: !selectedCategory/);
   assert.match(controller, /fileOnly: true/);
-  assert.match(controller, /categoryIsPeriodic && !period/);
+  assert.doesNotMatch(controller, /packageMembers|packageMemberContext/);
 });
 
 test('exposes the evidence library without the construction placeholder', () => {

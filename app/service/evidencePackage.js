@@ -32,20 +32,6 @@ class EvidencePackageService extends Service {
     };
   }
 
-  async packageSuggestions(projectId, descriptorId) {
-    return this.repository.packageSuggestions(projectId, descriptorId);
-  }
-
-  async linkDescriptor(projectId, descriptorId, packageVersionId, actorId) {
-    try {
-      return await this.repository.linkDescriptor({
-        projectId, descriptorId, packageVersionId, actorId,
-      });
-    } catch (error) {
-      if (error.code === 'PACKAGE_NOT_AVAILABLE') this.ctx.throw(409, error.message);
-      throw error;
-    }
-  }
 }
 
 module.exports = EvidencePackageService;

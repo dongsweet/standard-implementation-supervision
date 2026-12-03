@@ -256,13 +256,9 @@ class AnswerEvidenceDescriptorRepository {
     if (!answerIds.length) return [];
     const result = await this.pool.query(`
       SELECT d.id, d.answer_id, d.value, d.state,
-             l.evidence_id, l.evidence_version_id, l.package_version_id, l.evidence_category_id,
+             l.evidence_id, l.evidence_version_id, l.evidence_category_id,
              e.name AS evidence_name, e.evidence_kind, e.topic, e.status AS evidence_status,
              v.original_filename,
-             pv.name AS package_name, pv.file_count AS package_file_count,
-             pv.total_bytes AS package_total_bytes, pv.package_kind,
-             pkg.id AS package_id, cc.name AS package_branch_name,
-             mapped_package_folder.id AS package_directory_id,
              fc.name AS folder_name, fc.code AS folder_code,
              fc.reference_visibility AS folder_visibility,
              COALESCE((
@@ -275,24 +271,6 @@ class AnswerEvidenceDescriptorRepository {
       LEFT JOIN descriptor_evidence_links l ON l.descriptor_id = d.id
       LEFT JOIN evidence_materials e ON e.id = l.evidence_id
       LEFT JOIN evidence_versions v ON v.id = l.evidence_version_id
-      LEFT JOIN evidence_package_versions pv ON pv.id = l.package_version_id
-      LEFT JOIN evidence_packages pkg ON pkg.id = pv.package_id
-      LEFT JOIN cloud_centers cc ON cc.id = pkg.cloud_center_id
-      LEFT JOIN LATERAL (
-        SELECT c.id
-        FROM evidence_categories c
-        WHERE l.package_version_id IS NOT NULL
-          AND c.project_id = d.project_id
-          AND (
-            c.reference_package_version_id = l.package_version_id
-            OR (
-              c.subject_id = pkg.subject_id
-              AND c.reference_cloud_center_ids @> jsonb_build_array(pkg.cloud_center_id::text)
-            )
-          )
-        ORDER BY (c.reference_package_version_id = l.package_version_id) DESC, c.sort_order, c.id
-        LIMIT 1
-      ) mapped_package_folder ON true
       LEFT JOIN evidence_categories fc ON fc.id = l.evidence_category_id
       LEFT JOIN cloud_centers fcc ON fcc.id = fc.reference_cloud_center_id
       WHERE d.project_id = $1 AND d.answer_id = ANY($2::uuid[]) AND d.is_active = true
@@ -336,6 +314,14 @@ class AnswerEvidenceDescriptorRepository {
         WHERE e.project_id = $1 AND e.id = $2 AND e.evidence_kind = 'file'
           AND e.candidate_eligible = true
           AND e.status IN ('pending_review', 'active')
+          AND NOT EXISTS (
+            WITH RECURSIVE category_path AS (
+              SELECT id,parent_id,is_virtual FROM evidence_categories WHERE id=e.category_id
+              UNION ALL
+              SELECT parent.id,parent.parent_id,parent.is_virtual
+              FROM evidence_categories parent JOIN category_path child ON child.parent_id=parent.id
+            ) SELECT 1 FROM category_path WHERE is_virtual
+          )
         FOR UPDATE OF e`, [ projectId, evidenceId ]);
       if (!evidence.rowCount) {
         const error = new Error('证据不存在、未审核或尚未上传文件');

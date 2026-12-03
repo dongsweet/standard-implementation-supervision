@@ -128,13 +128,10 @@ test('keeps database structure migration separate from 1048 project data', () =>
   assert.doesNotMatch(migration, /3703f947-1f3e-41fb-844f-217be9f06d44/);
   assert.doesNotMatch(migration, /SUBJ-1048|BRANCH-FZ|BRANCH-XJ|BRANCH-TY/);
   assert.doesNotMatch(migration, /防伪标签|f11fbc1b|bbd772ba/);
-  assert.match(repository, /ref_version\.file_count AS reference_package_file_count/);
   assert.match(view, /selectedCategory\.reference_package_id/);
   assert.doesNotMatch(view, /const categoryHref/);
   assert.match(view, /href="<%= categoryUrl\(category\.id\) %>"/);
-  assert.match(view, /category\.reference_package_file_count/);
-  assert.match(view, /分支：<%= folderBranchLabel\(category\) %>/);
-  assert.match(view, /暂缺正式包/);
+  assert.doesNotMatch(view, /reference_package_file_count|暂缺正式包|packageMemberCounts/);
   assert.match(view, /folderChildSummary/);
   assert.match(view, /childSummary\.virtual %> 个虚拟目录/);
   assert.match(view, /childSummary\.regular %> 个子目录/);

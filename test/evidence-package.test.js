@@ -32,22 +32,20 @@ test('legacy package routes redirect into the unified evidence directory', () =>
   assert.doesNotMatch(evidenceView, /const categoryHref/);
   assert.doesNotMatch(evidenceView, />证据事项<\/a>/);
   assert.match(evidenceView, /下载目录内容/);
-  assert.match(evidenceView, /packageMembers/);
-  assert.match(evidenceView, /member\.relative_path\.split\('\/'\)\.pop\(\)/);
-  assert.match(evidenceView, /selectedCategory\?\.is_virtual \? '<虚拟目录> · 分支：' \+ folderBranchLabel/);
-  assert.match(evidenceView, /periodLabel\(member\.evidence_period\)/);
+  assert.doesNotMatch(evidenceView, /packageMembers|packageMemberCounts/);
+  assert.doesNotMatch(evidenceView, /member\.relative_path\.split/);
   assert.doesNotMatch(evidenceView, /归档目录包/);
-  assert.match(descriptorView, /descriptor\.package_directory_id/);
-  assert.match(descriptorView, /尚未归入目录/);
+  assert.doesNotMatch(descriptorView, /descriptor\.package_directory_id|linkedPackage/);
+  assert.match(descriptorView, /descriptor\.evidence_category_id/);
 });
 
 test('virtual directory breadcrumbs remain visible with branch attributes', () => {
   const controller = fs.readFileSync(path.join(root, 'app/controller/evidence.js'), 'utf8');
   const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
   assert.doesNotMatch(controller, /filter\(category => !category\.is_virtual\)/);
-  assert.match(view, /category\.is_virtual.*&lt;虚拟目录&gt;/s);
-  assert.match(view, /分支：<%= folderBranchLabel\(category\) %>/);
-  assert.match(view, /当前：.*&lt;虚拟目录&gt; · 分支：/s);
+  assert.match(view, /const virtualFolderLabel = category =>/);
+  assert.match(view, /virtualFolderLabel\(category\)/);
+  assert.match(view, /return branch === '公共' \? '<虚拟目录>' : `分支：\$\{branch\}`/);
 });
 
 test('package members have an explicit non-candidate system marker', () => {
@@ -66,13 +64,13 @@ test('package members have an explicit non-candidate system marker', () => {
   assert.doesNotMatch(view, /查看所属包/);
 });
 
-test('descriptor linking supports a pinned package version as a distinct target', () => {
+test('package models remain import provenance and archive download only', () => {
   const repository = fs.readFileSync(path.join(root, 'app/repository/evidencePackage.js'), 'utf8');
   const service = fs.readFileSync(path.join(root, 'app/service/answerEvidenceDescriptors.js'), 'utf8');
+  const evidenceService = fs.readFileSync(path.join(root, 'app/service/evidence.js'), 'utf8');
   const router = fs.readFileSync(path.join(root, 'app/router.js'), 'utf8');
-  assert.match(repository, /packageSuggestions/);
-  assert.match(repository, /package_version_id/);
-  assert.match(repository, /package:.*id/s);
-  assert.match(service, /package:/);
+  assert.doesNotMatch(repository, /packageSuggestions|linkDescriptor/);
+  assert.doesNotMatch(service, /package:|packageSuggestions|linkDescriptor/);
+  assert.doesNotMatch(evidenceService, /listPackageMembers|packageMembers/);
   assert.match(router, /\/evidence\/packages\/:packageId\/download/);
 });

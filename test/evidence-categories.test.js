@@ -51,31 +51,22 @@ test('lists every project category including categories with zero evidence', asy
   assert.equal(rows[0].total, 0);
 });
 
-test('lists evidence folder totals by category and time period', async () => {
-  const calls = [];
+test('directory cards expose direct and subtree totals separately', async () => {
   const repository = new EvidenceRepository({
-    async query(sql, values = []) {
-      const statement = String(sql).replace(/\s+/g, ' ').trim();
-      calls.push({ statement, values });
+    async query() {
       return {
-        rows: [
-          { folder_key: '2026', folder_label: '2026', total: 10, pending_count: 10, active_count: 0 },
-          { folder_key: 'baseline', folder_label: 'baseline', total: 2, pending_count: 2, active_count: 0 },
-        ],
+        rows: [ {
+          direct_total: 1, direct_active_count: 0, direct_pending_count: 1,
+          direct_size_bytes: 100, total: 259, active_count: 0, pending_count: 259,
+          size_bytes: 1000, child_count: 1,
+        } ],
       };
     },
   });
-  const folders = await repository.listFolders({
-    projectId: 'project-1', categoryId: 'category-1',
-  });
-  assert.equal(folders.length, 2);
-  assert.match(calls[0].statement, /WITH RECURSIVE scoped AS/);
-  assert.match(calls[0].statement, /WHERE project_id = \$1 AND id = \$2/);
-  assert.match(calls[0].values[0], /project/);
-  assert.match(calls[0].statement, /GROUP BY CASE WHEN COALESCE\(e\.evidence_period, 'baseline'\)/);
-  assert.match(calls[0].statement, /ORDER BY CASE WHEN \(CASE WHEN COALESCE\(e\.evidence_period, 'baseline'\)/);
-  assert.doesNotMatch(calls[0].statement, /GROUP BY folder_key/);
-  assert.deepEqual(calls[0].values, [ 'project-1', 'category-1' ]);
+  const rows = await repository.listCategories('project-1');
+  assert.equal(rows[0].direct_total, 1);
+  assert.equal(rows[0].total, 259);
+  assert.equal(rows[0].child_count, 1);
 });
 
 test('library root lists only evidence directly under the root, not categorized evidence', async () => {
@@ -97,7 +88,7 @@ test('library root lists only evidence directly under the root, not categorized 
   assert.equal(result.total, 4284);
 });
 
-test('category listing defaults to the whole subtree and supports direct-only scope', async () => {
+test('category listing always queries only direct category files', async () => {
   const statements = [];
   const repository = new EvidenceRepository({
     async query(sql, values = []) {
@@ -108,14 +99,9 @@ test('category listing defaults to the whole subtree and supports direct-only sc
     },
   });
   await repository.list({ projectId: 'project-1', categoryId: 'category-parent' });
-  assert.match(statements[0].statement, /WITH RECURSIVE scoped AS/);
-  assert.match(statements[0].statement, /e\.category_id IN/);
-  statements.length = 0;
-  await repository.list({
-    projectId: 'project-1', categoryId: 'category-parent', categoryScope: 'direct',
-  });
   assert.match(statements[0].statement, /e\.category_id = \$2/);
   assert.doesNotMatch(statements[0].statement, /WITH RECURSIVE scoped AS/);
+  assert.deepEqual(statements[0].values, [ 'project-1', 'category-parent' ]);
 });
 
 test('filters evidence by category, year, and exact evidence period', async () => {
@@ -147,7 +133,7 @@ test('filters evidence by project category id instead of free-text category', as
     },
   });
   await repository.list({
-    projectId: 'project-1', categoryId: 'category-6', categoryScope: 'direct',
+    projectId: 'project-1', categoryId: 'category-6',
     page: 1, pageSize: 20,
   });
   assert.match(calls[0].statement, /e\.category_id = \$2/);

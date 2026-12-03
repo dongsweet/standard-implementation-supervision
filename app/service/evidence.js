@@ -74,7 +74,6 @@ class EvidenceService extends Service {
       search: String(query.search || '').trim().slice(0, 200),
       status: String(query.status || '').trim(),
       categoryId: String(query.categoryId || '').trim(),
-      categoryScope: String(query.scope || '') === 'direct' ? 'direct' : 'subtree',
       rootOnly: query.rootOnly === true,
       fileOnly: query.fileOnly === true,
       year: String(query.year || '').trim(),
@@ -87,22 +86,6 @@ class EvidenceService extends Service {
   async categories(projectId) {
     this.requireRead(projectId);
     return this.repository.listCategories(projectId);
-  }
-
-  async packageMembers(projectId, packageVersionId, search = '') {
-    this.requireRead(projectId);
-    if (!packageVersionId) return [];
-    return this.repository.listPackageMembers({
-      projectId,
-      packageVersionId,
-      search: String(search || '').trim().slice(0, 200),
-    });
-  }
-
-  async folders(projectId, categoryId, year = '', categoryScope = 'subtree') {
-    this.requireRead(projectId);
-    if (!categoryId) return [];
-    return this.repository.listFolders({ projectId, categoryId, year, categoryScope });
   }
 
 

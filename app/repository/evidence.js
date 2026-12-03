@@ -8,7 +8,7 @@ class EvidenceRepository {
   }
 
   async list({
-    projectId, search = '', status = '', categoryId = '', categoryScope = 'subtree',
+    projectId, search = '', status = '', categoryId = '',
     rootOnly = false, fileOnly = false, period = '', year = '', page = 1, pageSize = 20,
   }) {
     const predicates = [ 'e.project_id = $1' ];
@@ -22,22 +22,7 @@ class EvidenceRepository {
       predicates.push('e.category_id IS NULL');
     } else if (categoryId) {
       values.push(categoryId);
-      const categoryParameter = values.length;
-      if (categoryScope === 'direct') {
-        predicates.push(`e.category_id = $${categoryParameter}`);
-      } else {
-        predicates.push(`e.category_id IN (
-          WITH RECURSIVE scoped AS (
-            SELECT id FROM evidence_categories
-            WHERE project_id = $1 AND id = $${categoryParameter}
-            UNION ALL
-            SELECT child.id FROM evidence_categories child
-            JOIN scoped parent ON child.parent_id = parent.id
-            WHERE child.project_id = $1
-          )
-          SELECT id FROM scoped
-        )`);
-      }
+      predicates.push(`e.category_id = $${values.length}`);
     }
     if (/^20\d{2}$/.test(year)) {
       values.push(year);
@@ -87,14 +72,7 @@ class EvidenceRepository {
              au.display_name AS approved_by_name,
              (SELECT count(*)::integer FROM answer_evidence ae WHERE ae.evidence_id = e.id) AS answer_ref_count,
              (SELECT count(*)::integer FROM result_evidence re WHERE re.evidence_id = e.id) AS result_ref_count,
-             (SELECT count(*)::integer FROM evidence_versions ev WHERE ev.evidence_id = e.id) AS version_count,
-             (SELECT p.id
-              FROM evidence_package_members pm
-              JOIN evidence_package_versions pv ON pv.id = pm.package_version_id
-              JOIN evidence_packages p ON p.id = pv.package_id
-              WHERE pm.source_evidence_id = e.id
-              ORDER BY pv.is_current DESC, pv.version_no DESC
-              LIMIT 1) AS package_id
+             (SELECT count(*)::integer FROM evidence_versions ev WHERE ev.evidence_id = e.id) AS version_count
       FROM evidence_materials e
       LEFT JOIN evidence_categories ec ON ec.id = e.category_id
       LEFT JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
@@ -168,9 +146,6 @@ class EvidenceRepository {
              c.reference_package_version_id, c.reference_aliases,
              ref_pkg.id AS reference_package_id,
              ref_pkg.state AS reference_package_state,
-             ref_version.name AS reference_package_name,
-             ref_version.file_count AS reference_package_file_count,
-             ref_version.total_bytes AS reference_package_total_bytes,
              tree.root_id, tree.path_ids, tree.path_names,
              COALESCE(st.total, 0)::integer AS total,
              COALESCE(st.active_count, 0)::integer AS active_count,
@@ -191,77 +166,6 @@ class EvidenceRepository {
       LEFT JOIN direct_size ds ON ds.category_id = c.id
       WHERE c.project_id = $1
       ORDER BY tree.path_order, tree.path_ids, c.name`, [ projectId ]);
-    return result.rows;
-  }
-
-  async listPackageMembers({ projectId, packageVersionId, search = '' }) {
-    const values = [ projectId, packageVersionId ];
-    let searchClause = '';
-    if (search) {
-      values.push(`%${search}%`);
-      searchClause = 'AND (member.relative_path ILIKE $3 OR member.source_path ILIKE $3)';
-    }
-    const result = await this.pool.query(`
-      SELECT member.id, member.relative_path, member.size_bytes, member.sha256,
-             member.source_path, member.source_evidence_id,
-             evidence.evidence_period,
-             evidence.updated_at, evidence.created_at,
-             users.display_name AS created_by_name
-      FROM evidence_package_versions version
-      JOIN evidence_packages package ON package.id = version.package_id
-      JOIN evidence_package_members member
-        ON member.package_version_id = version.id
-      LEFT JOIN evidence_materials evidence ON evidence.id = member.source_evidence_id
-      LEFT JOIN users ON users.id = evidence.created_by
-      WHERE package.project_id = $1 AND version.id = $2
-        ${searchClause}
-      ORDER BY member.relative_path`, values);
-    return result.rows;
-  }
-
-  async listFolders({ projectId, categoryId, categoryScope = 'subtree', year = '' }) {
-    const values = [ projectId, categoryId ];
-    let memberClause = `WITH RECURSIVE scoped AS (
-      SELECT id FROM evidence_categories
-      WHERE project_id = $1 AND id = $2
-      UNION ALL
-      SELECT child.id FROM evidence_categories child
-      JOIN scoped parent ON child.parent_id = parent.id
-      WHERE child.project_id = $1
-    )
-    SELECT e.* FROM evidence_materials e JOIN scoped s ON s.id = e.category_id
-    `;
-    if (categoryScope === 'direct') {
-      values[1] = categoryId;
-      memberClause = 'SELECT e.* FROM evidence_materials e WHERE e.project_id = $1 AND e.category_id = $2';
-    }
-    const predicates = [ 'e.project_id = $1' ];
-    let keyExpression;
-    let labelExpression;
-    if (/^20\d{2}$/.test(year)) {
-      values.push(year);
-      predicates.push(`e.evidence_period LIKE $3 || '%' AND e.evidence_period <> 'baseline'`);
-      keyExpression = 'e.evidence_period';
-      labelExpression = 'e.evidence_period';
-    } else {
-      keyExpression = `CASE WHEN COALESCE(e.evidence_period, 'baseline') = 'baseline' THEN 'baseline'
-        ELSE left(e.evidence_period, 4) END`;
-      labelExpression = keyExpression;
-    }
-    const result = await this.pool.query(`
-      SELECT ${keyExpression} AS folder_key,
-             ${labelExpression} AS folder_label,
-             count(e.id)::integer AS total,
-             count(e.id) FILTER (WHERE e.status = 'pending_review')::integer AS pending_count,
-             count(e.id) FILTER (WHERE e.status = 'active')::integer AS active_count,
-             COALESCE(sum(b.size_bytes), 0)::bigint AS size_bytes
-      FROM (${memberClause}) e
-      LEFT JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
-      LEFT JOIN evidence_blobs b ON b.id = v.blob_id
-      WHERE ${predicates.slice(1).join(' AND ') || 'TRUE'}
-      GROUP BY ${keyExpression}
-      ORDER BY CASE WHEN (${keyExpression}) = 'baseline' THEN 1 ELSE 0 END,
-               (${keyExpression}) DESC`, values);
     return result.rows;
   }
 
@@ -506,11 +410,9 @@ class EvidenceRepository {
   async listOptions(projectId, search = '', limit = 100) {
     const values = [ projectId ];
     let fileSearch = '';
-    let packageSearch = '';
     if (search) {
       values.push(`%${search}%`);
       fileSearch = 'AND (e.name ILIKE $2 OR COALESCE(e.topic, \'\') ILIKE $2 OR COALESCE(v.original_filename, \'\') ILIKE $2)';
-      packageSearch = 'AND (pv.name ILIKE $2 OR s.name ILIKE $2 OR cc.name ILIKE $2)';
     }
     values.push(limit);
     const result = await this.pool.query(`
@@ -544,18 +446,6 @@ class EvidenceRepository {
           )
           ${fileSearch}
         UNION ALL
-        SELECT p.id, s.name || ' · ' || cc.name || ' · 文件夹包',
-               s.category_id, ec.name, s.category, s.category,
-               p.cloud_center_id, pv.id, pv.name, pv.total_bytes,
-               'application/zip', 'active', 'package'::text, pv.id, NULL::uuid, s.name
-        FROM evidence_packages p
-        JOIN evidence_subjects s ON s.id = p.subject_id
-        JOIN cloud_centers cc ON cc.id = p.cloud_center_id
-        JOIN evidence_package_versions pv ON pv.package_id = p.id AND pv.is_current = true
-        LEFT JOIN evidence_categories ec ON ec.id = s.category_id
-        WHERE p.project_id = $1 AND p.state = 'ready'
-          ${packageSearch}
-        UNION ALL
         SELECT c.id, (CASE WHEN c.reference_visibility = 'branch' THEN '【特有·' || COALESCE(cc.name, '分支') || '】' ELSE '【公共】' END) || c.name,
                c.id, c.name, c.name, NULL, c.reference_cloud_center_id, NULL,
                c.name, NULL, 'application/x-directory', 'active', 'folder'::text, NULL, c.id, c.name
@@ -577,10 +467,7 @@ class EvidenceRepository {
       LIMIT $${values.length}`, values);
     return result.rows.map(row => ({
       ...row,
-      select_value: row.target_type === 'package'
-        ? `package:${row.package_version_id}`
-        : row.target_type === 'folder' ? `folder:${row.folder_category_id}`
-        : row.id,
+      select_value: row.target_type === 'folder' ? `folder:${row.folder_category_id}` : row.id,
     }));
   }
 
@@ -626,7 +513,16 @@ class EvidenceRepository {
         FROM evidence_materials e
         JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
         WHERE e.id = $1 AND e.project_id = $2 AND e.evidence_kind = 'file' AND e.status = 'active'
+          AND e.candidate_eligible = true
           AND (e.effective_to IS NULL OR e.effective_to >= CURRENT_DATE)
+          AND NOT EXISTS (
+            WITH RECURSIVE category_path AS (
+              SELECT id,parent_id,is_virtual FROM evidence_categories WHERE id=e.category_id
+              UNION ALL
+              SELECT parent.id,parent.parent_id,parent.is_virtual
+              FROM evidence_categories parent JOIN category_path child ON child.parent_id=parent.id
+            ) SELECT 1 FROM category_path WHERE is_virtual
+          )
         FOR UPDATE OF e`, [ evidenceId, projectId ]);
       if (!evidence.rowCount) {
         const error = new Error('证据不存在、未审核或已过期');
