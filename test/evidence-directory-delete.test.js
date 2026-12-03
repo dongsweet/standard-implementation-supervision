@@ -14,8 +14,8 @@ test('evidence directory deletion is exposed beside save and guarded server-side
   const service = fs.readFileSync(path.join(root, 'app/service/evidence.js'), 'utf8');
   const repository = fs.readFileSync(path.join(root, 'app/repository/evidence.js'), 'utf8');
 
+  assert.match(view, /id="deleteCategoryForm"/);
   assert.match(view, /data-confirm="确认删除当前目录/);
-  assert.match(view, /formaction="\/evidence\/categories\/<%= selectedCategory\.id %>\/delete"/);
   assert.match(view, /删除目录<\/button>\s*<button class="btn btn-sm btn-primary" type="submit">保存目录设置/);
   assert.match(router, /categories\/:categoryId\/delete/);
   assert.match(controller, /async deleteCategory/);

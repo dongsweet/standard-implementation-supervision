@@ -331,9 +331,13 @@ const categoryUsable = category => {
           </div>
         </section>
         <div class="evidence-folder-editor-actions">
-          <button class="btn btn-sm btn-outline-danger" type="submit" formaction="/evidence/categories/<%= selectedCategory.id %>/delete" formmethod="post" data-confirm="确认删除当前目录？仅空目录且未被证据引用时才能删除。" data-confirm-title="删除目录">删除目录</button>
+          <button class="btn btn-sm btn-outline-danger" type="submit" form="deleteCategoryForm">删除目录</button>
           <button class="btn btn-sm btn-primary" type="submit">保存目录设置</button>
         </div>
+      </form>
+      <form id="deleteCategoryForm" method="post" action="/evidence/categories/<%= selectedCategory.id %>/delete" data-confirm="确认删除当前目录？仅空目录且未被证据引用时才能删除。" data-confirm-title="删除目录">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <input type="hidden" name="returnTo" value="<%= returnUrl %>">
       </form>
     </div>
   </div>
