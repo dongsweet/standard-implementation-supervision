@@ -204,6 +204,7 @@ class EvidenceRepository {
     const result = await this.pool.query(`
       SELECT member.id, member.relative_path, member.size_bytes, member.sha256,
              member.source_path, member.source_evidence_id,
+             evidence.evidence_period,
              evidence.updated_at, evidence.created_at,
              users.display_name AS created_by_name
       FROM evidence_categories category

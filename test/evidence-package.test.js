@@ -34,6 +34,8 @@ test('legacy package routes redirect into the unified evidence directory', () =>
   assert.match(evidenceView, /下载目录内容/);
   assert.match(evidenceView, /packageMembers/);
   assert.match(evidenceView, /member\.relative_path\.split\('\/'\)\.pop\(\)/);
+  assert.match(evidenceView, /selectedCategory\?\.is_virtual \? '<虚拟目录> · 分支：' \+ folderBranchLabel/);
+  assert.match(evidenceView, /periodLabel\(member\.evidence_period\)/);
   assert.doesNotMatch(evidenceView, /归档目录包/);
   assert.match(descriptorView, /descriptor\.package_directory_id/);
   assert.match(descriptorView, /尚未归入目录/);

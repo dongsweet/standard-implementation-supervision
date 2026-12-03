@@ -432,7 +432,7 @@ const categoryUsable = category => {
         <strong><%= member.relative_path.split('/').pop() %></strong>
         <div class="small text-secondary"><%= member.relative_path %></div>
       </td>
-      <td><span class="badge text-bg-light border"><%= selectedCategory?.name || '目录内容' %></span></td>
+      <td><span class="badge text-bg-light border"><%= selectedCategory?.is_virtual ? '<虚拟目录> · 分支：' + folderBranchLabel(selectedCategory) : selectedCategory?.name || '目录内容' %></span><div class="small text-secondary mt-1"><%= periodLabel(member.evidence_period) %></div></td>
       <td><span class="badge text-bg-success">有效</span></td>
       <td><div class="small"><%= formatBytes(member.size_bytes) %></div><code class="small"><%= member.sha256.slice(0, 16) %>…</code></td>
       <td><span class="small">目录内容</span></td>
