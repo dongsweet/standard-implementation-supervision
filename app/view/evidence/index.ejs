@@ -52,6 +52,10 @@ const folderUrl = folder => folder.folder_key === 'baseline'
     : yearUrl(folder.folder_key);
 const categoryOptions = categories.slice();
 const virtualFolderItems = typeof virtualContainers === 'undefined' ? [] : virtualContainers;
+const parentReferenceScope = typeof inheritedReferenceScope === 'undefined'
+  ? { visibility: 'public', cloudCenterIds: [] }
+  : inheritedReferenceScope;
+const parentReferenceCenterIds = new Set(parentReferenceScope.cloudCenterIds || []);
 const categoryOptionLabel = category => {
   const byId = new Map(categories.map(item => [ item.id, item ]));
   const path = (category.path_ids || [ category.id ])
@@ -162,27 +166,33 @@ const categoryUsable = category => {
           </div>
         </section>
         <section class="evidence-folder-editor-section">
-          <div class="evidence-folder-editor-heading"><strong>引用规则</strong><span>决定该目录能否作为应答证据</span></div>
+          <div class="evidence-folder-editor-heading"><strong>适用范围</strong><span>指定该目录及其内容属于哪个分支</span></div>
+          <div class="row g-3">
+            <div class="col-lg-4">
+              <label class="form-label" for="newFolderReferenceVisibility">分支归属</label>
+              <select class="form-select form-select-sm" id="newFolderReferenceVisibility" name="referenceVisibility" data-folder-visibility>
+                <option value="public" <%= parentReferenceScope.visibility === 'public' ? 'selected' : '' %>>公共</option>
+                <option value="branch" <%= parentReferenceScope.visibility === 'branch' ? 'selected' : '' %>>指定分支</option>
+              </select>
+            </div>
+            <div class="col-lg-8" data-folder-branch-settings <%= parentReferenceScope.visibility === 'branch' ? '' : 'hidden' %>>
+              <label class="form-label">适用分支机构</label>
+              <div class="evidence-folder-choice-grid">
+                <% (evidenceCenters || []).forEach(center => { %>
+                  <label class="form-check"><input class="form-check-input" type="checkbox" name="referenceCloudCenterIds" value="<%= center.id %>" <%= parentReferenceCenterIds.has(center.id) ? 'checked' : '' %>><span class="form-check-label"><%= center.name %></span></label>
+                <% }) %>
+              </div>
+              <div class="form-text">容器会把这个分支范围传递给内部子目录。</div>
+            </div>
+          </div>
+        </section>
+        <section class="evidence-folder-editor-section">
+          <div class="evidence-folder-editor-heading"><strong>最终证据引用</strong><span>决定该目录能否直接关联到应答</span></div>
           <div class="form-check form-switch mb-3">
             <input class="form-check-input" type="checkbox" role="switch" id="newFolderReferenceable" name="isReferenceable" value="on" data-folder-referenceable>
             <label class="form-check-label" for="newFolderReferenceable">可作为最终证据</label>
           </div>
           <div class="row g-3" data-folder-reference-settings hidden>
-            <div class="col-lg-4">
-              <label class="form-label" for="newFolderReferenceVisibility">引用范围</label>
-              <select class="form-select form-select-sm" id="newFolderReferenceVisibility" name="referenceVisibility" data-folder-visibility>
-                <option value="public">公共</option>
-                <option value="branch">分支特有</option>
-              </select>
-            </div>
-            <div class="col-lg-8" data-folder-branch-settings hidden>
-              <label class="form-label">适用分支机构</label>
-              <div class="evidence-folder-choice-grid">
-                <% (evidenceCenters || []).forEach(center => { %>
-                  <label class="form-check"><input class="form-check-input" type="checkbox" name="referenceCloudCenterIds" value="<%= center.id %>"><span class="form-check-label"><%= center.name %></span></label>
-                <% }) %>
-              </div>
-            </div>
             <div class="col-12">
               <label class="form-label" for="newFolderReferenceAliases">匹配别名</label>
               <input class="form-control form-control-sm" id="newFolderReferenceAliases" name="referenceAliases" placeholder="可填写原目录编号或常用简称，例如：1048">
@@ -240,28 +250,34 @@ const categoryUsable = category => {
           </div>
         </section>
         <section class="evidence-folder-editor-section">
-          <div class="evidence-folder-editor-heading"><strong>引用规则</strong><span>决定该目录能否作为应答证据</span></div>
-          <div class="form-check form-switch mb-3">
-            <input class="form-check-input" type="checkbox" role="switch" id="editFolderReferenceable" name="isReferenceable" value="on" data-folder-referenceable <%= selectedCategory.is_referenceable ? 'checked' : '' %>>
-            <label class="form-check-label" for="editFolderReferenceable">可作为最终证据</label>
-          </div>
-          <div class="row g-3" data-folder-reference-settings <%= selectedCategory.is_referenceable ? '' : 'hidden' %>>
+          <div class="evidence-folder-editor-heading"><strong>适用范围</strong><span>指定该目录及其内容属于哪个分支</span></div>
+          <% const selectedCenterIds = Array.isArray(selectedCategory.reference_cloud_center_ids) ? selectedCategory.reference_cloud_center_ids : (selectedCategory.reference_cloud_center_id ? [ selectedCategory.reference_cloud_center_id ] : []); %>
+          <div class="row g-3">
             <div class="col-lg-4">
-              <label class="form-label" for="editFolderReferenceVisibility">引用范围</label>
+              <label class="form-label" for="editFolderReferenceVisibility">分支归属</label>
               <select class="form-select form-select-sm" id="editFolderReferenceVisibility" name="referenceVisibility" data-folder-visibility>
                 <option value="public" <%= selectedCategory.reference_visibility === 'public' ? 'selected' : '' %>>公共</option>
-                <option value="branch" <%= selectedCategory.reference_visibility === 'branch' ? 'selected' : '' %>>分支特有</option>
+                <option value="branch" <%= selectedCategory.reference_visibility === 'branch' ? 'selected' : '' %>>指定分支</option>
               </select>
             </div>
             <div class="col-lg-8" data-folder-branch-settings <%= selectedCategory.reference_visibility === 'branch' ? '' : 'hidden' %>>
               <label class="form-label">适用分支机构</label>
               <div class="evidence-folder-choice-grid">
-                <% const selectedCenterIds = Array.isArray(selectedCategory.reference_cloud_center_ids) ? selectedCategory.reference_cloud_center_ids : (selectedCategory.reference_cloud_center_id ? [ selectedCategory.reference_cloud_center_id ] : []); %>
                 <% (evidenceCenters || []).forEach(center => { %>
                   <label class="form-check"><input class="form-check-input" type="checkbox" name="referenceCloudCenterIds" value="<%= center.id %>" <%= selectedCenterIds.includes(center.id) ? 'checked' : '' %>><span class="form-check-label"><%= center.name %></span></label>
                 <% }) %>
               </div>
+              <div class="form-text">容器会把这个分支范围传递给内部子目录。</div>
             </div>
+          </div>
+        </section>
+        <section class="evidence-folder-editor-section">
+          <div class="evidence-folder-editor-heading"><strong>最终证据引用</strong><span>决定该目录能否直接关联到应答</span></div>
+          <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" role="switch" id="editFolderReferenceable" name="isReferenceable" value="on" data-folder-referenceable <%= selectedCategory.is_referenceable ? 'checked' : '' %>>
+            <label class="form-check-label" for="editFolderReferenceable">可作为最终证据</label>
+          </div>
+          <div class="row g-3" data-folder-reference-settings <%= selectedCategory.is_referenceable ? '' : 'hidden' %>>
             <div class="col-12">
               <label class="form-label" for="editFolderReferenceAliases">匹配别名</label>
               <input class="form-control form-control-sm" id="editFolderReferenceAliases" name="referenceAliases" value="<%= Array.isArray(selectedCategory.reference_aliases) ? selectedCategory.reference_aliases.join('，') : '' %>" placeholder="可填写原目录编号或常用简称，例如：1048">
@@ -485,8 +501,12 @@ const categoryUsable = category => {
         descriptionField.classList.toggle('col-lg-7', !isVirtual);
         descriptionField.classList.toggle('col-12', isVirtual);
       }
-      if (referenceSettings) referenceSettings.hidden = isVirtual || !referenceable?.checked;
-      if (branchSettings) branchSettings.hidden = visibility?.value !== 'branch';
+      if (referenceSettings) referenceSettings.hidden = !referenceable?.checked;
+      const branchSelected = visibility?.value === 'branch';
+      if (branchSettings) branchSettings.hidden = !branchSelected;
+      if (!branchSelected) {
+        form.querySelectorAll('input[name="referenceCloudCenterIds"]').forEach(input => { input.checked = false; });
+      }
     };
     virtual?.addEventListener('change', sync);
     referenceable?.addEventListener('change', sync);

@@ -17,7 +17,10 @@ const {
   hasRole,
 } = require('../lib/authorization');
 const { normalizeFolderPeriodicity, validatePeriodName } = require('../lib/evidenceFolderPeriodicity');
-const { internalVirtualContainerName } = require('../lib/evidenceVirtualFolders');
+const {
+  inheritedReferenceScope,
+  internalVirtualContainerName,
+} = require('../lib/evidenceVirtualFolders');
 
 const FILE_STATUSES = new Set([ 'pending_review', 'active', 'rejected' ]);
 const CONFIDENTIALITY = new Set([ 'public', 'internal', 'confidential' ]);
@@ -119,9 +122,9 @@ class EvidenceService extends Service {
     if (!name) this.ctx.throw(400, '请填写分类名称');
     if (isVirtual && !parentId) this.ctx.throw(400, '虚拟容器必须放在一个已有文件夹中');
     if (code && !/^[A-Z0-9-]{1,40}$/.test(code)) this.ctx.throw(400, '分类编码只能使用字母、数字和短横线');
-    if (!['public', 'branch'].includes(referenceVisibility)) this.ctx.throw(400, '无效的证据引用范围');
-    if (isReferenceable && referenceVisibility === 'branch' && !referenceCloudCenterIds.length) this.ctx.throw(400, '分支特有目录必须选择分支机构');
-    if (isReferenceable && referenceVisibility === 'public' && referenceCloudCenterIds.length) this.ctx.throw(400, '公共目录不能绑定分支机构');
+    if (!['public', 'branch'].includes(referenceVisibility)) this.ctx.throw(400, '无效的证据适用范围');
+    if (referenceVisibility === 'branch' && !referenceCloudCenterIds.length) this.ctx.throw(400, '分支专属目录必须选择分支机构');
+    if (referenceVisibility === 'public' && referenceCloudCenterIds.length) this.ctx.throw(400, '公共目录不能绑定分支机构');
     return {
       parentId,
       name,
@@ -150,6 +153,12 @@ class EvidenceService extends Service {
       parent = await this.repository.findCategory(projectId, category.parentId);
       if (!parent) this.ctx.throw(400, '父分类不存在或不属于当前项目');
       if (!parent.is_active) this.ctx.throw(400, '父分类已停用，不能新增子分类');
+      const parentScope = inheritedReferenceScope(existing, category.parentId);
+      if (parentScope.visibility === 'branch') {
+        category.referenceVisibility = 'branch';
+        category.referenceCloudCenterIds = [ ...parentScope.cloudCenterIds ];
+        category.referenceCloudCenterId = parentScope.cloudCenterIds[0] || null;
+      }
       if (category.isVirtual && category.isReferenceable) this.ctx.throw(400, '虚拟文件夹不能作为引用目标');
       if (category.isReferenceable) {
         const parentNode = existing.find(item => item.id === category.parentId);
@@ -170,7 +179,7 @@ class EvidenceService extends Service {
         }
       }
     }
-    if (category.isReferenceable && category.referenceVisibility === 'branch'
+    if (category.referenceVisibility === 'branch'
       && !(await Promise.all(category.referenceCloudCenterIds.map(id => this.repository.cloudCenterBelongsToProject(projectId, id)))).every(Boolean)) {
       this.ctx.throw(400, '分支机构不属于当前项目');
     }
@@ -189,9 +198,9 @@ class EvidenceService extends Service {
         contentPeriodicity: category.contentPeriodicity,
         isVirtual: category.isVirtual,
         isReferenceable: category.isReferenceable,
-        referenceVisibility: category.isReferenceable ? category.referenceVisibility : 'public',
-        referenceCloudCenterId: category.isReferenceable ? category.referenceCloudCenterId : null,
-        referenceCloudCenterIds: category.isReferenceable ? category.referenceCloudCenterIds : [],
+        referenceVisibility: category.referenceVisibility,
+        referenceCloudCenterId: category.referenceCloudCenterId,
+        referenceCloudCenterIds: category.referenceCloudCenterIds,
         referencePackageVersionId: category.referencePackageVersionId,
         referenceAliases: category.referenceAliases,
         actorId,
@@ -247,7 +256,7 @@ class EvidenceService extends Service {
         }
       }
     }
-    if (category.isReferenceable && category.referenceVisibility === 'branch'
+    if (category.referenceVisibility === 'branch'
       && !(await Promise.all(category.referenceCloudCenterIds.map(id => this.repository.cloudCenterBelongsToProject(projectId, id)))).every(Boolean)) {
       this.ctx.throw(400, '分支机构不属于当前项目');
     }
@@ -265,11 +274,12 @@ class EvidenceService extends Service {
         contentPeriodicity: category.contentPeriodicity,
         isVirtual: category.isVirtual,
         isReferenceable: category.isReferenceable,
-        referenceVisibility: category.isReferenceable ? category.referenceVisibility : 'public',
-        referenceCloudCenterId: category.isReferenceable ? category.referenceCloudCenterId : null,
-        referenceCloudCenterIds: category.isReferenceable ? category.referenceCloudCenterIds : [],
+        referenceVisibility: category.referenceVisibility,
+        referenceCloudCenterId: category.referenceCloudCenterId,
+        referenceCloudCenterIds: category.referenceCloudCenterIds,
         referencePackageVersionId: category.referencePackageVersionId,
         referenceAliases: category.referenceAliases,
+        propagateReferenceScope: category.isVirtual,
         actorId: this.ctx.session.userId,
       });
     } catch (error) {

@@ -9,6 +9,7 @@ const root = path.join(__dirname, '..');
 const { validatePeriodName } = require('../app/lib/evidenceFolderPeriodicity');
 const {
   directVirtualContainers,
+  inheritedReferenceScope,
   internalVirtualContainerName,
   visibleFolderChildren,
 } = require('../app/lib/evidenceVirtualFolders');
@@ -25,7 +26,7 @@ test('unified evidence folders persist referenceability and branch/public marker
   assert.match(repository, /reference_package_version_id/);
   assert.match(repository, /target_type, target\.package_version_id/);
   assert.match(view, /可作为最终证据/);
-  assert.match(view, /分支特有/);
+  assert.match(view, /指定分支/);
   assert.match(view, /公共/);
 });
 
@@ -69,6 +70,38 @@ test('virtual containers have internal names and remain manageable without a tec
   assert.match(view, /透明容器中还没有子目录/);
   assert.match(service, /internalVirtualContainerName/);
   assert.match(service, /虚拟容器不能直接存放文件/);
+});
+
+test('virtual container branch scope remains editable and is inherited by descendants', () => {
+  const categories = [
+    {
+      id: 'root', parent_id: null, path_ids: [ 'root' ], is_virtual: false,
+      reference_visibility: 'public', reference_cloud_center_ids: [],
+    },
+    {
+      id: 'virtual', parent_id: 'root', path_ids: [ 'root', 'virtual' ], is_virtual: true,
+      reference_visibility: 'branch', reference_cloud_center_ids: [ 'center-xj', 'center-fz' ],
+    },
+    {
+      id: 'child', parent_id: 'virtual', path_ids: [ 'root', 'virtual', 'child' ], is_virtual: false,
+      reference_visibility: 'public', reference_cloud_center_ids: [],
+    },
+  ];
+  assert.deepEqual(inheritedReferenceScope(categories, 'child'), {
+    visibility: 'branch',
+    cloudCenterIds: [ 'center-xj', 'center-fz' ],
+  });
+  const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
+  const service = fs.readFileSync(path.join(root, 'app/service/evidence.js'), 'utf8');
+  const repository = fs.readFileSync(path.join(root, 'app/repository/evidence.js'), 'utf8');
+  assert.match(view, /适用范围/);
+  assert.match(view, /分支归属/);
+  assert.match(view, /data-folder-reference-settings/);
+  assert.doesNotMatch(view, /referenceSettings\.hidden = isVirtual/);
+  assert.match(service, /parentScope\.visibility === 'branch'/);
+  assert.match(service, /referenceVisibility: category\.referenceVisibility/);
+  assert.match(repository, /propagateReferenceScope/);
+  assert.match(repository, /reference_cloud_center_ids = \$5::jsonb/);
 });
 
 test('validates periodic folder member names at the configured granularity', () => {

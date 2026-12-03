@@ -3,7 +3,11 @@
 const Controller = require('egg').Controller;
 const { appendNotice } = require('../lib/redirectNotice');
 const { categoryPathLabel } = require('../lib/evidenceCategoryTree');
-const { directVirtualContainers, visibleFolderChildren } = require('../lib/evidenceVirtualFolders');
+const {
+  directVirtualContainers,
+  inheritedReferenceScope,
+  visibleFolderChildren,
+} = require('../lib/evidenceVirtualFolders');
 
 function safeReturnTo(value, fallback = '/evidence') {
   const target = String(value || '');
@@ -74,6 +78,7 @@ class EvidenceController extends Controller {
       categoryPath,
       childCategories,
       virtualContainers,
+      inheritedReferenceScope: inheritedReferenceScope(categories, selectedCategory?.id || null),
       selectedYear: year,
       selectedPeriod: period,
       folders,

@@ -309,7 +309,7 @@ class EvidenceRepository {
     projectId, categoryId, name, description, sortOrder, isActive,
     isPeriodic, contentPeriodicity = 'none', isVirtual = false, isReferenceable = false, referenceVisibility = 'public',
     referenceCloudCenterId = null, referencePackageVersionId = null, referenceAliases = [],
-    referenceCloudCenterIds = [], actorId,
+    referenceCloudCenterIds = [], propagateReferenceScope = false, actorId,
   }) {
     const client = await this.pool.connect();
     try {
@@ -332,8 +332,28 @@ class EvidenceRepository {
           UPDATE evidence_materials
           SET category = $3, updated_at = now()
           WHERE project_id = $1 AND category_id = $2`, [ projectId, categoryId, name ]);
+        if (propagateReferenceScope) {
+          await client.query(`
+            WITH RECURSIVE subtree AS (
+              SELECT id FROM evidence_categories WHERE project_id = $1 AND parent_id = $2
+              UNION ALL
+              SELECT child.id FROM evidence_categories child
+              JOIN subtree parent ON child.parent_id = parent.id
+              WHERE child.project_id = $1
+            )
+            UPDATE evidence_categories
+            SET reference_visibility = $3,
+                reference_cloud_center_id = $4,
+                reference_cloud_center_ids = $5::jsonb,
+                updated_at = now()
+            WHERE project_id = $1 AND id IN (SELECT id FROM subtree)`, [
+            projectId, categoryId, referenceVisibility, referenceCloudCenterId,
+            JSON.stringify(referenceCloudCenterIds),
+          ]);
+        }
         await this.recordAudit(client, actorId, 'update_category', categoryId, {
-          projectId, name, isActive, isPeriodic,
+          projectId, name, isActive, isPeriodic, referenceVisibility,
+          referenceCloudCenterIds, propagatedReferenceScope: propagateReferenceScope,
         });
       }
       await client.query('COMMIT');
