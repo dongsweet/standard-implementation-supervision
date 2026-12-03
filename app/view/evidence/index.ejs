@@ -389,9 +389,11 @@ const categoryUsable = category => {
           <div class="p-3 d-flex align-items-start gap-3">
             <span class="evidence-folder-icon <%= category.is_virtual ? 'is-transparent' : '' %>" aria-hidden="true"></span>
             <div class="min-w-0 flex-grow-1">
-              <div class="fw-semibold text-truncate"><% if (category.is_virtual) { %>分支：<%= folderBranchLabel(category) %><% } else { %><%= category.name %><% } %></div>
+              <div class="fw-semibold text-truncate"><% if (category.reference_package_version_id) { %>分支：<%= folderBranchLabel(category) %><% } else { %><%= category.name %><% } %></div>
               <% if (category.reference_package_file_count) { %>
                 <div class="evidence-folder-meta mt-1"><%= category.reference_package_file_count %> 个文件 · <%= formatBytes(category.reference_package_total_bytes) %></div>
+              <% } else if (typeof packageMemberCounts !== 'undefined' && Object.prototype.hasOwnProperty.call(packageMemberCounts, category.id)) { %>
+                <div class="evidence-folder-meta mt-1"><%= packageMemberCounts[category.id] %> 个文件 · 包内目录</div>
               <% } else if (category.is_virtual) { %>
                 <div class="evidence-folder-meta mt-1">暂缺正式包</div>
               <% } else { %>

@@ -194,8 +194,8 @@ class EvidenceRepository {
     return result.rows;
   }
 
-  async listPackageMembers({ projectId, categoryId, search = '' }) {
-    const values = [ projectId, categoryId ];
+  async listPackageMembers({ projectId, packageVersionId, search = '' }) {
+    const values = [ projectId, packageVersionId ];
     let searchClause = '';
     if (search) {
       values.push(`%${search}%`);
@@ -207,14 +207,15 @@ class EvidenceRepository {
              evidence.evidence_period,
              evidence.updated_at, evidence.created_at,
              users.display_name AS created_by_name
-      FROM evidence_categories category
+      FROM evidence_package_versions version
+      JOIN evidence_packages package ON package.id = version.package_id
       JOIN evidence_package_members member
-        ON member.package_version_id = category.reference_package_version_id
+        ON member.package_version_id = version.id
       LEFT JOIN evidence_materials evidence ON evidence.id = member.source_evidence_id
       LEFT JOIN users ON users.id = evidence.created_by
-      WHERE category.project_id = $1 AND category.id = $2
+      WHERE package.project_id = $1 AND version.id = $2
         ${searchClause}
-      ORDER BY member.ordinal`, values);
+      ORDER BY member.relative_path`, values);
     return result.rows;
   }
 

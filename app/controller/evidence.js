@@ -7,6 +7,10 @@ const {
   inheritedReferenceScope,
   visibleFolderChildren,
 } = require('../lib/evidenceVirtualFolders');
+const {
+  memberMatchesPrefix,
+  packageMemberContext,
+} = require('../lib/evidencePackageFolders');
 
 function safeReturnTo(value, fallback = '/evidence') {
   const target = String(value || '');
@@ -62,9 +66,28 @@ class EvidenceController extends Controller {
         categoryScope
       )
       : [];
-    const packageMembers = selectedCategory?.reference_package_version_id
-      ? await this.ctx.service.evidence.packageMembers(project.id, selectedCategory.id, search)
+    const packageContext = packageMemberContext(categories, selectedCategory?.id || null);
+    const allPackageMembers = packageContext
+      ? await this.ctx.service.evidence.packageMembers(
+        project.id,
+        packageContext.packageVersionId,
+        ''
+      )
       : [];
+    const packageMembers = allPackageMembers.filter(member =>
+      memberMatchesPrefix(member.relative_path, packageContext?.prefix));
+    const searchedPackageMembers = search
+      ? packageMembers.filter(member =>
+        `${member.relative_path} ${member.source_path}`
+          .toLowerCase().includes(search.toLowerCase()))
+      : packageMembers;
+    const packageMemberCounts = {};
+    for (const child of childCategories) {
+      const childContext = packageMemberContext(categories, child.id);
+      if (!childContext) continue;
+      packageMemberCounts[child.id] = allPackageMembers.filter(member =>
+        memberMatchesPrefix(member.relative_path, childContext.prefix)).length;
+    }
     await this.ctx.render('evidence/index', {
       title: `证据材料 · ${project.name}`,
       project,
@@ -82,7 +105,8 @@ class EvidenceController extends Controller {
       selectedYear: year,
       selectedPeriod: period,
       folders,
-      packageMembers,
+      packageMembers: searchedPackageMembers,
+      packageMemberCounts,
       browseMode: selectedCategory ? 'records' : 'categories',
       listMode: true,
       canContribute: this.ctx.service.evidence.canContribute(project.id),
