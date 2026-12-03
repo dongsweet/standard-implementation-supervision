@@ -176,11 +176,11 @@ async function main() {
                is_active,is_periodic,content_periodicity,is_virtual,is_referenceable,
                reference_visibility,reference_cloud_center_id,reference_cloud_center_ids,
                reference_package_version_id,reference_aliases,updated_at)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,true,false,'none',true,false,'public',NULL,'[]'::jsonb,NULL,'[]'::jsonb,now())
+            VALUES ($1,$2,$3,$4,$5,$6,$7,true,false,'none',false,false,'public',NULL,'[]'::jsonb,NULL,'[]'::jsonb,now())
             ON CONFLICT (project_id,code) DO UPDATE SET
               parent_id=EXCLUDED.parent_id,subject_id=EXCLUDED.subject_id,name=EXCLUDED.name,
               description=EXCLUDED.description,sort_order=EXCLUDED.sort_order,
-              is_virtual=true,is_referenceable=false,reference_visibility='public',
+              is_virtual=false,is_referenceable=false,reference_visibility='public',
               reference_cloud_center_id=NULL,reference_cloud_center_ids='[]'::jsonb,
               reference_package_version_id=NULL,updated_at=now()
             RETURNING id`, [

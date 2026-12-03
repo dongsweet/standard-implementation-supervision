@@ -36,6 +36,16 @@ test('matches only members in the selected package folder subtree', () => {
   assert.equal(memberMatchesPrefix('服务器/a.jpg', ''), true);
 });
 
+test('only branch slots are virtual while original package directories remain actual folders', () => {
+  const script = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../scripts/deduplicate-1048-package-layout.js'),
+    'utf8'
+  );
+  assert.match(script, /is_active,is_periodic,content_periodicity,is_virtual,is_referenceable/);
+  assert.match(script, /true,false,'none',false,false,'public'/);
+  assert.match(script, /is_virtual=false,is_referenceable=false/);
+});
+
 test('package child directories inherit the branch marker from their ancestor', () => {
   const tree = [
     { id: 'subject', path_ids: [ 'subject' ], reference_visibility: 'public', reference_cloud_center_ids: [] },
