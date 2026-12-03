@@ -442,6 +442,12 @@ const categoryUsable = category => {
             <form method="post" action="/evidence/<%= row.id %>/review"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>"><input type="hidden" name="status" value="active"><button class="btn btn-sm btn-success" type="submit">通过</button></form>
             <form method="post" action="/evidence/<%= row.id %>/review" data-confirm="确认驳回这项证据？"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>"><input type="hidden" name="status" value="rejected"><button class="btn btn-sm btn-outline-danger" type="submit">驳回</button></form>
           <% } %>
+          <% if (canReview && isFile && row.status !== 'archived') { %>
+            <form method="post" action="/evidence/<%= row.id %>/archive" data-confirm="归档后保留文件、来源和版本，但不再作为候选。确认归档？" data-confirm-title="归档证据"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>"><button class="btn btn-sm btn-outline-secondary" type="submit">归档</button></form>
+          <% } %>
+          <% if (canReview && isFile && ['rejected', 'archived'].includes(row.status)) { %>
+            <form method="post" action="/evidence/<%= row.id %>/delete" data-confirm="确认永久删除这条证据？数据库记录和无引用对象存储文件都会删除，原始来源目录不会被修改。" data-confirm-title="删除证据"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>"><button class="btn btn-sm btn-danger" type="submit">删除</button></form>
+          <% } %>
         </div>
       </td>
     </tr>

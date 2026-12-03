@@ -25,6 +25,8 @@ module.exports = app => {
   router.post('/evidence/categories/:categoryId/delete', controller.evidence.deleteCategory);
   router.post('/evidence/categories/:categoryId', controller.evidence.updateCategory);
   router.get('/evidence/:evidenceId/download', controller.evidence.download);
+  router.post('/evidence/:evidenceId/archive', controller.evidence.archive);
+  router.post('/evidence/:evidenceId/delete', controller.evidence.deleteEvidence);
   router.post('/evidence/:evidenceId/review', controller.evidence.review);
   router.post('/evidence/:evidenceId/metadata', controller.evidence.updateMetadata);
   router.get('/api/evidence/options', controller.evidence.options);

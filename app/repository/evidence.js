@@ -691,6 +691,153 @@ class EvidenceRepository {
     }
   }
 
+  async archiveEvidence({ projectId, evidenceId, actorId }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const current = await client.query(`
+        SELECT id, name, status, evidence_kind, candidate_eligible
+        FROM evidence_materials
+        WHERE id = $1 AND project_id = $2
+        FOR UPDATE`, [ evidenceId, projectId ]);
+      if (!current.rowCount || current.rows[0].evidence_kind !== 'file') {
+        const error = new Error('证据不存在');
+        error.code = 'EVIDENCE_NOT_FOUND';
+        throw error;
+      }
+      if (current.rows[0].status === 'archived') {
+        await client.query('COMMIT');
+        return { ...current.rows[0], alreadyArchived: true };
+      }
+      const result = await client.query(`
+        UPDATE evidence_materials
+        SET status = 'archived', candidate_eligible = false, updated_at = now()
+        WHERE id = $1 AND project_id = $2
+        RETURNING *`, [ evidenceId, projectId ]);
+      await this.recordAudit(client, actorId, 'archive', evidenceId, {
+        previousStatus: current.rows[0].status,
+        status: 'archived',
+        preservedBlob: true,
+      });
+      await client.query('COMMIT');
+      return result.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async deleteRejectedEvidence({ projectId, evidenceId, actorId }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const current = await client.query(`
+        SELECT e.id, e.name, e.code, e.status, e.evidence_kind, e.candidate_eligible,
+               e.content_hash, e.import_source_paths
+        FROM evidence_materials e
+        WHERE e.id = $1 AND e.project_id = $2
+        FOR UPDATE`, [ evidenceId, projectId ]);
+      if (!current.rowCount || current.rows[0].evidence_kind !== 'file') {
+        const error = new Error('证据不存在');
+        error.code = 'EVIDENCE_NOT_FOUND';
+        throw error;
+      }
+      const evidence = current.rows[0];
+      if (!['rejected', 'archived'].includes(evidence.status)) {
+        const error = new Error('只有已驳回或已归档的证据可以删除');
+        error.code = 'EVIDENCE_DELETE_STATUS';
+        throw error;
+      }
+      const references = await client.query(`
+        SELECT
+          (SELECT count(*)::integer FROM evidence_package_members WHERE source_evidence_id = $1) AS package_source_count,
+          (SELECT count(*)::integer FROM answer_evidence WHERE evidence_id = $1) AS answer_count,
+          (SELECT count(*)::integer FROM result_evidence WHERE evidence_id = $1) AS result_count,
+          (SELECT count(*)::integer FROM descriptor_evidence_links
+           WHERE evidence_id = $1
+              OR evidence_version_id IN (SELECT id FROM evidence_versions WHERE evidence_id = $1)) AS descriptor_count`, [
+        evidenceId,
+      ]);
+      const refs = references.rows[0];
+      if (Number(refs.package_source_count) || Number(refs.answer_count)
+        || Number(refs.result_count) || Number(refs.descriptor_count)) {
+        const error = new Error('证据仍被包来源、应答、检查结果或证据描述引用，不能删除');
+        error.code = 'EVIDENCE_DELETE_REFERENCED';
+        error.details = refs;
+        throw error;
+      }
+      const blobs = await client.query(`
+        SELECT DISTINCT b.*
+        FROM evidence_versions v
+        JOIN evidence_blobs b ON b.id = v.blob_id
+        WHERE v.evidence_id = $1`, [ evidenceId ]);
+      await client.query('DELETE FROM evidence_materials WHERE id = $1 AND project_id = $2', [
+        evidenceId, projectId,
+      ]);
+      const blobIds = blobs.rows.map(blob => blob.id);
+      let orphanBlobs = [];
+      if (blobIds.length) {
+        const cleanup = await client.query(`
+          SELECT b.*
+          FROM evidence_blobs b
+          WHERE b.id = ANY($1::uuid[])
+            AND NOT EXISTS (SELECT 1 FROM evidence_versions v WHERE v.blob_id = b.id)
+            AND NOT EXISTS (SELECT 1 FROM evidence_package_members m WHERE m.blob_id = b.id)
+            AND NOT EXISTS (
+              SELECT 1 FROM evidence_package_versions pv
+              WHERE pv.archive_storage_key = b.storage_key
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM evidence_materials e
+              WHERE e.storage_key = b.storage_key
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM standard_import_jobs j
+              WHERE j.storage_key = b.storage_key OR j.comparison_storage_key = b.storage_key
+            )
+          FOR UPDATE`, [ blobIds ]);
+        orphanBlobs = cleanup.rows;
+        if (orphanBlobs.length) {
+          await client.query('DELETE FROM evidence_blobs WHERE id = ANY($1::uuid[])', [
+            orphanBlobs.map(blob => blob.id),
+          ]);
+        }
+      }
+      await this.recordAudit(client, actorId, 'delete', evidenceId, {
+        name: evidence.name,
+        code: evidence.code,
+        previousStatus: evidence.status,
+        sha256: evidence.content_hash,
+        sourcePaths: evidence.import_source_paths || [],
+        orphanObjects: orphanBlobs.map(blob => ({
+          blobId: blob.id,
+          storageDriver: blob.storage_driver,
+          storageBucket: blob.storage_bucket,
+          storageKey: blob.storage_key,
+          sha256: blob.sha256,
+          sizeBytes: Number(blob.size_bytes),
+        })),
+      });
+      await client.query('COMMIT');
+      return { evidence, orphanBlobs };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async recordEvidenceObjectCleanup({ evidenceId, actorId, results }) {
+    await this.recordAudit(this.pool, actorId, 'delete_object_cleanup', evidenceId, {
+      results,
+      deletedCount: results.filter(item => item.deleted).length,
+      failedCount: results.filter(item => !item.deleted).length,
+    });
+  }
+
   async updateMetadata({ projectId, evidenceId, cloudCenterId, categoryId, category, topic, evidencePeriod, description, confidentiality, effectiveFrom, effectiveTo, candidateEligible = true, actorId }) {
     const result = await this.pool.query(`
       UPDATE evidence_materials

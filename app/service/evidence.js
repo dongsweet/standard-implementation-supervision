@@ -469,6 +469,57 @@ class EvidenceService extends Service {
     }
   }
 
+  async archiveEvidence(projectId, evidenceId, actorId) {
+    this.requireReview(projectId);
+    try {
+      return await this.repository.archiveEvidence({ projectId, evidenceId, actorId });
+    } catch (error) {
+      if (error.code === 'EVIDENCE_NOT_FOUND') this.ctx.throw(404, error.message);
+      throw error;
+    }
+  }
+
+  async deleteRejectedEvidence(projectId, evidenceId, actorId) {
+    this.requireReview(projectId);
+    let deleted;
+    try {
+      deleted = await this.repository.deleteRejectedEvidence({ projectId, evidenceId, actorId });
+    } catch (error) {
+      if (error.code === 'EVIDENCE_NOT_FOUND') this.ctx.throw(404, error.message);
+      if (error.code === 'EVIDENCE_DELETE_STATUS') this.ctx.throw(409, error.message);
+      if (error.code === 'EVIDENCE_DELETE_REFERENCED') this.ctx.throw(409, error.message);
+      throw error;
+    }
+    const objectResults = [];
+    for (const blob of deleted.orphanBlobs) {
+      try {
+        const storage = await this.ctx.service.storage.createProvider({
+          driver: blob.storage_driver,
+          s3Bucket: blob.storage_bucket || undefined,
+        });
+        await storage.remove(blob.storage_key);
+        objectResults.push({ blobId: blob.id, storageKey: blob.storage_key, deleted: true });
+      } catch (error) {
+        objectResults.push({
+          blobId: blob.id,
+          storageKey: blob.storage_key,
+          deleted: false,
+          error: error.message,
+        });
+      }
+    }
+    await this.repository.recordEvidenceObjectCleanup({
+      evidenceId,
+      actorId,
+      results: objectResults,
+    });
+    return {
+      evidence: deleted.evidence,
+      objectResults,
+      objectFailures: objectResults.filter(item => !item.deleted),
+    };
+  }
+
   async updateMetadata(projectId, evidenceId, payload, actorId) {
     this.requireReview(projectId);
     const metadata = this.normalizeMetadata(payload, '占位名称');

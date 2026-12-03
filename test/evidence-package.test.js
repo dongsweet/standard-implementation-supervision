@@ -60,7 +60,7 @@ test('package members have an explicit non-candidate system marker', () => {
   assert.match(descriptorRepo, /e\.candidate_eligible = true/g);
   assert.match(evidenceRepo, /e\.candidate_eligible = true/);
   assert.match(matchRepo, /e\.candidate_eligible = true/);
-  assert.match(view, /包成员/);
+  assert.match(view, /目录成员/);
   assert.doesNotMatch(view, /查看所属包/);
 });
 

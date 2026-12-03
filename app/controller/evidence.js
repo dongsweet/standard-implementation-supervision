@@ -270,6 +270,62 @@ class EvidenceController extends Controller {
     this.ctx.redirect(appendNotice(safeReturnTo(this.ctx.request.body?.returnTo), '证据信息已更新'));
   }
 
+  async archive() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const body = this.ctx.request.body || {};
+    try {
+      const evidence = await this.ctx.service.evidence.archiveEvidence(
+        project.id,
+        this.ctx.params.evidenceId,
+        this.ctx.session.userId
+      );
+      this.ctx.redirect(appendNotice(safeReturnTo(body.returnTo), '证据已归档'));
+    } catch (error) {
+      if (error.status === 400 || error.status === 404 || error.status === 409) {
+        this.ctx.redirect(appendNotice(
+          safeReturnTo(body.returnTo),
+          '证据归档失败：' + error.message,
+          { kind: 'modal' }
+        ));
+        return;
+      }
+      throw error;
+    }
+  }
+
+  async deleteEvidence() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const body = this.ctx.request.body || {};
+    try {
+      const result = await this.ctx.service.evidence.deleteRejectedEvidence(
+        project.id,
+        this.ctx.params.evidenceId,
+        this.ctx.session.userId
+      );
+      const objectFailures = result.objectFailures || [];
+      const message = objectFailures.length
+        ? `证据已删除；${objectFailures.length} 个对象存储文件清理失败，请检查存储服务`
+        : '证据已删除，对象存储文件已清理';
+      this.ctx.redirect(appendNotice(
+        safeReturnTo(body.returnTo),
+        message,
+        objectFailures.length ? { kind: 'toast' } : undefined,
+      ));
+    } catch (error) {
+      if (error.status === 400 || error.status === 404 || error.status === 409) {
+        this.ctx.redirect(appendNotice(
+          safeReturnTo(body.returnTo),
+          '证据删除失败：' + error.message,
+          { kind: 'modal' }
+        ));
+        return;
+      }
+      throw error;
+    }
+  }
+
   async download() {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');
