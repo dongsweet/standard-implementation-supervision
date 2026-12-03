@@ -76,6 +76,14 @@ const categoryUsable = category => {
   .evidence-actions .btn { flex:0 0 auto; white-space:nowrap; }
   .evidence-source-list { display:grid; gap:.2rem; margin:0; padding:0; list-style:none; }
   .evidence-source-path { line-height:1.35; overflow-wrap:anywhere; }
+  .evidence-folder-editor-panel { padding:1rem; background:var(--bs-tertiary-bg); }
+  .evidence-folder-editor-section { padding:1rem; margin-bottom:.75rem; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); }
+  .evidence-folder-editor-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:.25rem .75rem; margin-bottom:.75rem; }
+  .evidence-folder-editor-heading span { font-size:.8rem; color:var(--bs-secondary-color); }
+  .evidence-folder-choice-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); gap:.5rem; }
+  .evidence-folder-choice-grid .form-check { display:flex; align-items:center; gap:.5rem; padding:.5rem .6rem; margin:0; border:1px solid var(--bs-border-color); border-radius:.375rem; }
+  .evidence-folder-choice-grid .form-check-input { margin:0; flex:0 0 auto; }
+  .evidence-folder-editor-actions { display:flex; justify-content:flex-end; padding-top:.25rem; }
   @media (max-width:1199.98px) {
     .evidence-table { min-width:78rem; }
     .evidence-table th:last-child, .evidence-table td:last-child { width:15rem; min-width:15rem; }
@@ -120,43 +128,158 @@ const categoryUsable = category => {
   <% } %>
   <% if (!inboxMode && canReview) { %>
   <div class="collapse" id="evidenceFolderCreatePanel">
-    <div class="border-top p-3">
-      <form method="post" action="/evidence/categories" class="row g-2 align-items-end">
+    <div class="border-top evidence-folder-editor-panel">
+      <form method="post" action="/evidence/categories" data-folder-editor>
         <input type="hidden" name="_csrf" value="<%= csrf %>">
         <input type="hidden" name="parentId" value="<%= selectedCategory?.id || '' %>">
         <input type="hidden" name="returnTo" value="<%= returnUrl %>">
-        <div class="col-md-4"><label class="form-label small mb-1" for="evidenceFolderName">目录名称</label><input class="form-control form-control-sm" id="evidenceFolderName" name="name" maxlength="200" placeholder="例如：运维制度、研发制度"><div class="form-text">虚拟容器可留空，页面不显示其名称</div></div>
-        <div class="col-md-5"><label class="form-label small mb-1" for="evidenceFolderDescription">说明</label><input class="form-control form-control-sm" id="evidenceFolderDescription" name="description" maxlength="1000"></div>
-        <% if (!selectedCategory) { %><div class="col-md-2"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="newRootCategoryPeriodic" name="isPeriodic" value="on"><label class="form-check-label small" for="newRootCategoryPeriodic">按周期归档</label></div></div><% } %>
-        <div class="col-md-3"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="newFolderReferenceable" name="isReferenceable" value="on"><label class="form-check-label small" for="newFolderReferenceable">可作为最终证据</label></div></div>
-        <div class="col-md-3"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="newFolderVirtual" name="isVirtual" value="on"><label class="form-check-label small" for="newFolderVirtual">虚拟容器</label></div></div>
-        <div class="col-md-3"><select class="form-select form-select-sm" name="referenceVisibility" aria-label="新目录引用范围"><option value="public">公共</option><option value="branch">分支特有</option></select></div>
-        <div class="col-md-3"><select class="form-select form-select-sm" name="referenceCloudCenterIds" multiple aria-label="新目录分支"><% (evidenceCenters || []).forEach(center => { %><option value="<%= center.id %>"><%= center.name %></option><% }) %></select><div class="form-text">可多选；留空表示公共</div></div>
-        <div class="col-md-3"><select class="form-select form-select-sm" name="contentPeriodicity" aria-label="成员命名周期"><option value="none">成员无固定周期</option><option value="monthly">一月</option><option value="quarterly">一季度</option><option value="half_yearly">半年</option><option value="yearly">一年</option></select></div>
-        <div class="col-md-6 small text-secondary">周期目录内直接文件和子文件夹命名为 YYYYMM 或 YYYYMMDD。季度按 01/04/07/10，半年按 01/07，年度按 01 标记。</div>
-        <div class="col-md-3"><input class="form-control form-control-sm" name="referenceAliases" placeholder="匹配别名，如 1048"></div>
-        <div class="col-md-3"><button class="btn btn-sm btn-primary w-100" type="submit">创建目录</button></div>
+        <section class="evidence-folder-editor-section">
+          <div class="evidence-folder-editor-heading"><strong>基本信息</strong><span>目录名称和用途说明</span></div>
+          <div class="row g-3">
+            <div class="col-lg-5">
+              <label class="form-label" for="evidenceFolderName">目录名称</label>
+              <input class="form-control form-control-sm" id="evidenceFolderName" name="name" maxlength="200" placeholder="例如：制度规范、运行维护记录">
+            </div>
+            <div class="col-lg-7">
+              <label class="form-label" for="evidenceFolderDescription">说明</label>
+              <input class="form-control form-control-sm" id="evidenceFolderDescription" name="description" maxlength="1000" placeholder="说明该目录收纳什么材料">
+            </div>
+            <div class="col-12">
+              <div class="d-flex flex-wrap gap-4">
+                <% if (!selectedCategory) { %>
+                  <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="newRootCategoryPeriodic" name="isPeriodic" value="on"><label class="form-check-label" for="newRootCategoryPeriodic">按周期归档</label></div>
+                <% } %>
+                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="newFolderVirtual" name="isVirtual" value="on" data-folder-virtual><label class="form-check-label" for="newFolderVirtual">虚拟容器</label></div>
+              </div>
+              <div class="form-text">虚拟容器只用于继承周期和分支等属性，不作为最终证据引用。</div>
+            </div>
+          </div>
+        </section>
+        <section class="evidence-folder-editor-section">
+          <div class="evidence-folder-editor-heading"><strong>引用规则</strong><span>决定该目录能否作为应答证据</span></div>
+          <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" role="switch" id="newFolderReferenceable" name="isReferenceable" value="on" data-folder-referenceable>
+            <label class="form-check-label" for="newFolderReferenceable">可作为最终证据</label>
+          </div>
+          <div class="row g-3" data-folder-reference-settings hidden>
+            <div class="col-lg-4">
+              <label class="form-label" for="newFolderReferenceVisibility">引用范围</label>
+              <select class="form-select form-select-sm" id="newFolderReferenceVisibility" name="referenceVisibility" data-folder-visibility>
+                <option value="public">公共</option>
+                <option value="branch">分支特有</option>
+              </select>
+            </div>
+            <div class="col-lg-8" data-folder-branch-settings hidden>
+              <label class="form-label">适用分支机构</label>
+              <div class="evidence-folder-choice-grid">
+                <% (evidenceCenters || []).forEach(center => { %>
+                  <label class="form-check"><input class="form-check-input" type="checkbox" name="referenceCloudCenterIds" value="<%= center.id %>"><span class="form-check-label"><%= center.name %></span></label>
+                <% }) %>
+              </div>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="newFolderReferenceAliases">匹配别名</label>
+              <input class="form-control form-control-sm" id="newFolderReferenceAliases" name="referenceAliases" placeholder="可填写原目录编号或常用简称，例如：1048">
+              <div class="form-text">多个别名用逗号或换行分隔，用于应答中的证据名称匹配。</div>
+            </div>
+          </div>
+        </section>
+        <section class="evidence-folder-editor-section">
+          <div class="evidence-folder-editor-heading"><strong>成员规则</strong><span>控制目录内文件和子目录的命名方式</span></div>
+          <div class="row g-3 align-items-end">
+            <div class="col-lg-4">
+              <label class="form-label" for="newFolderContentPeriodicity">成员周期</label>
+              <select class="form-select form-select-sm" id="newFolderContentPeriodicity" name="contentPeriodicity">
+                <option value="none">不限制</option>
+                <option value="monthly">按月</option>
+                <option value="quarterly">按季度</option>
+                <option value="half_yearly">按半年</option>
+                <option value="yearly">按年</option>
+              </select>
+            </div>
+            <div class="col-lg-8"><div class="form-text mb-2">启用后，直接成员名称必须为 YYYYMM 或 YYYYMMDD；季度按 01/04/07/10，半年按 01/07，年度按 01。</div></div>
+          </div>
+        </section>
+        <div class="evidence-folder-editor-actions"><button class="btn btn-sm btn-primary" type="submit">创建目录</button></div>
       </form>
     </div>
   </div>
   <% if (selectedCategory) { %>
   <div class="collapse" id="evidenceFolderEditPanel">
-    <div class="border-top p-3">
-      <form method="post" action="/evidence/categories/<%= selectedCategory.id %>" class="row g-2 align-items-end">
+    <div class="border-top evidence-folder-editor-panel">
+      <form method="post" action="/evidence/categories/<%= selectedCategory.id %>" data-folder-editor>
         <input type="hidden" name="_csrf" value="<%= csrf %>">
         <input type="hidden" name="returnTo" value="<%= returnUrl %>">
-        <div class="col-md-4"><label class="form-label small mb-1" for="editEvidenceFolderName">目录名称</label><input class="form-control form-control-sm" id="editEvidenceFolderName" name="name" maxlength="200" value="<%= selectedCategory.name %>" required></div>
-        <div class="col-md-4"><label class="form-label small mb-1" for="editEvidenceFolderDescription">说明</label><input class="form-control form-control-sm" id="editEvidenceFolderDescription" name="description" maxlength="1000" value="<%= selectedCategory.description || '' %>"></div>
-        <% if (!selectedCategory.parent_id) { %><div class="col-md-2"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editEvidenceFolderPeriodic" name="isPeriodic" value="on" <%= selectedCategory.is_periodic ? 'checked' : '' %>><label class="form-check-label small" for="editEvidenceFolderPeriodic">按周期归档</label></div></div><% } %>
-        <div class="col-md-1"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editEvidenceFolderActive" name="isActive" value="on" <%= selectedCategory.is_active ? 'checked' : '' %>><label class="form-check-label small" for="editEvidenceFolderActive">启用</label></div></div>
-        <div class="col-md-3"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editFolderReferenceable" name="isReferenceable" value="on" <%= selectedCategory.is_referenceable ? 'checked' : '' %>><label class="form-check-label small" for="editFolderReferenceable">可作为最终证据</label></div></div>
-        <div class="col-md-3"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editFolderVirtual" name="isVirtual" value="on" <%= selectedCategory.is_virtual ? 'checked' : '' %>><label class="form-check-label small" for="editFolderVirtual">虚拟容器</label></div></div>
-        <div class="col-md-2"><select class="form-select form-select-sm" name="referenceVisibility" aria-label="目录引用范围"><option value="public" <%= selectedCategory.reference_visibility === 'public' ? 'selected' : '' %>>公共</option><option value="branch" <%= selectedCategory.reference_visibility === 'branch' ? 'selected' : '' %>>分支特有</option></select></div>
-        <div class="col-md-3"><select class="form-select form-select-sm" name="referenceCloudCenterIds" multiple aria-label="目录分支"><% (evidenceCenters || []).forEach(center => { const selectedIds = Array.isArray(selectedCategory.reference_cloud_center_ids) ? selectedCategory.reference_cloud_center_ids : (selectedCategory.reference_cloud_center_id ? [ selectedCategory.reference_cloud_center_id ] : []); %><option value="<%= center.id %>" <%= selectedIds.includes(center.id) ? 'selected' : '' %>><%= center.name %></option><% }) %></select><div class="form-text">可多选；留空表示公共</div></div>
-        <div class="col-md-3"><select class="form-select form-select-sm" name="contentPeriodicity" aria-label="成员命名周期"><option value="none" <%= selectedCategory.content_periodicity === 'none' ? 'selected' : '' %>>成员无固定周期</option><option value="monthly" <%= selectedCategory.content_periodicity === 'monthly' ? 'selected' : '' %>>一月</option><option value="quarterly" <%= selectedCategory.content_periodicity === 'quarterly' ? 'selected' : '' %>>一季度</option><option value="half_yearly" <%= selectedCategory.content_periodicity === 'half_yearly' ? 'selected' : '' %>>半年</option><option value="yearly" <%= selectedCategory.content_periodicity === 'yearly' ? 'selected' : '' %>>一年</option></select></div>
-        <div class="col-md-6 small text-secondary">直接成员名称必须为 YYYYMM 或 YYYYMMDD；季度按 01/04/07/10，半年按 01/07，年度按 01 标记。</div>
-        <div class="col-md-3"><input class="form-control form-control-sm" name="referenceAliases" value="<%= Array.isArray(selectedCategory.reference_aliases) ? selectedCategory.reference_aliases.join('，') : '' %>" placeholder="匹配别名，如 1048"></div>
-        <div class="col-md-1"><button class="btn btn-sm btn-primary w-100" type="submit">保存</button></div>
+        <section class="evidence-folder-editor-section">
+          <div class="evidence-folder-editor-heading"><strong>基本信息</strong><span>目录名称和用途说明</span></div>
+          <div class="row g-3">
+            <div class="col-lg-5">
+              <label class="form-label" for="editEvidenceFolderName">目录名称</label>
+              <input class="form-control form-control-sm" id="editEvidenceFolderName" name="name" maxlength="200" value="<%= selectedCategory.name %>" required>
+            </div>
+            <div class="col-lg-7">
+              <label class="form-label" for="editEvidenceFolderDescription">说明</label>
+              <input class="form-control form-control-sm" id="editEvidenceFolderDescription" name="description" maxlength="1000" value="<%= selectedCategory.description || '' %>">
+            </div>
+            <div class="col-12">
+              <div class="d-flex flex-wrap gap-4">
+                <% if (!selectedCategory.parent_id) { %>
+                  <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editEvidenceFolderPeriodic" name="isPeriodic" value="on" <%= selectedCategory.is_periodic ? 'checked' : '' %>><label class="form-check-label" for="editEvidenceFolderPeriodic">按周期归档</label></div>
+                <% } %>
+                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editFolderVirtual" name="isVirtual" value="on" data-folder-virtual <%= selectedCategory.is_virtual ? 'checked' : '' %>><label class="form-check-label" for="editFolderVirtual">虚拟容器</label></div>
+                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editEvidenceFolderActive" name="isActive" value="on" <%= selectedCategory.is_active ? 'checked' : '' %>><label class="form-check-label" for="editEvidenceFolderActive">启用</label></div>
+              </div>
+              <div class="form-text">虚拟容器只用于继承周期和分支等属性，不作为最终证据引用。</div>
+            </div>
+          </div>
+        </section>
+        <section class="evidence-folder-editor-section">
+          <div class="evidence-folder-editor-heading"><strong>引用规则</strong><span>决定该目录能否作为应答证据</span></div>
+          <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" role="switch" id="editFolderReferenceable" name="isReferenceable" value="on" data-folder-referenceable <%= selectedCategory.is_referenceable ? 'checked' : '' %>>
+            <label class="form-check-label" for="editFolderReferenceable">可作为最终证据</label>
+          </div>
+          <div class="row g-3" data-folder-reference-settings <%= selectedCategory.is_referenceable ? '' : 'hidden' %>>
+            <div class="col-lg-4">
+              <label class="form-label" for="editFolderReferenceVisibility">引用范围</label>
+              <select class="form-select form-select-sm" id="editFolderReferenceVisibility" name="referenceVisibility" data-folder-visibility>
+                <option value="public" <%= selectedCategory.reference_visibility === 'public' ? 'selected' : '' %>>公共</option>
+                <option value="branch" <%= selectedCategory.reference_visibility === 'branch' ? 'selected' : '' %>>分支特有</option>
+              </select>
+            </div>
+            <div class="col-lg-8" data-folder-branch-settings <%= selectedCategory.reference_visibility === 'branch' ? '' : 'hidden' %>>
+              <label class="form-label">适用分支机构</label>
+              <div class="evidence-folder-choice-grid">
+                <% const selectedCenterIds = Array.isArray(selectedCategory.reference_cloud_center_ids) ? selectedCategory.reference_cloud_center_ids : (selectedCategory.reference_cloud_center_id ? [ selectedCategory.reference_cloud_center_id ] : []); %>
+                <% (evidenceCenters || []).forEach(center => { %>
+                  <label class="form-check"><input class="form-check-input" type="checkbox" name="referenceCloudCenterIds" value="<%= center.id %>" <%= selectedCenterIds.includes(center.id) ? 'checked' : '' %>><span class="form-check-label"><%= center.name %></span></label>
+                <% }) %>
+              </div>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="editFolderReferenceAliases">匹配别名</label>
+              <input class="form-control form-control-sm" id="editFolderReferenceAliases" name="referenceAliases" value="<%= Array.isArray(selectedCategory.reference_aliases) ? selectedCategory.reference_aliases.join('，') : '' %>" placeholder="可填写原目录编号或常用简称，例如：1048">
+              <div class="form-text">多个别名用逗号或换行分隔，用于应答中的证据名称匹配。</div>
+            </div>
+          </div>
+        </section>
+        <section class="evidence-folder-editor-section">
+          <div class="evidence-folder-editor-heading"><strong>成员规则</strong><span>控制目录内文件和子目录的命名方式</span></div>
+          <div class="row g-3 align-items-end">
+            <div class="col-lg-4">
+              <label class="form-label" for="editFolderContentPeriodicity">成员周期</label>
+              <select class="form-select form-select-sm" id="editFolderContentPeriodicity" name="contentPeriodicity">
+                <option value="none" <%= selectedCategory.content_periodicity === 'none' ? 'selected' : '' %>>不限制</option>
+                <option value="monthly" <%= selectedCategory.content_periodicity === 'monthly' ? 'selected' : '' %>>按月</option>
+                <option value="quarterly" <%= selectedCategory.content_periodicity === 'quarterly' ? 'selected' : '' %>>按季度</option>
+                <option value="half_yearly" <%= selectedCategory.content_periodicity === 'half_yearly' ? 'selected' : '' %>>按半年</option>
+                <option value="yearly" <%= selectedCategory.content_periodicity === 'yearly' ? 'selected' : '' %>>按年</option>
+              </select>
+            </div>
+            <div class="col-lg-8"><div class="form-text mb-2">启用后，直接成员名称必须为 YYYYMM 或 YYYYMMDD；季度按 01/04/07/10，半年按 01/07，年度按 01。</div></div>
+          </div>
+        </section>
+        <div class="evidence-folder-editor-actions"><button class="btn btn-sm btn-primary" type="submit">保存目录设置</button></div>
       </form>
     </div>
   </div>
@@ -311,3 +434,26 @@ const categoryUsable = category => {
   </form>
 </div></div></div>
 <% }) } %>
+<script>
+(() => {
+  document.querySelectorAll('[data-folder-editor]').forEach(form => {
+    const referenceable = form.querySelector('[data-folder-referenceable]');
+    const virtual = form.querySelector('[data-folder-virtual]');
+    const referenceSettings = form.querySelector('[data-folder-reference-settings]');
+    const visibility = form.querySelector('[data-folder-visibility]');
+    const branchSettings = form.querySelector('[data-folder-branch-settings]');
+    const sync = () => {
+      if (referenceSettings) referenceSettings.hidden = !referenceable?.checked;
+      if (branchSettings) branchSettings.hidden = visibility?.value !== 'branch';
+    };
+    virtual?.addEventListener('change', () => {
+      if (!virtual.checked || !referenceable) return;
+      referenceable.checked = false;
+      sync();
+    });
+    referenceable?.addEventListener('change', sync);
+    visibility?.addEventListener('change', sync);
+    sync();
+  });
+})();
+</script>
