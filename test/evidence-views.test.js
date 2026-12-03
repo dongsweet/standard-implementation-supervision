@@ -14,7 +14,7 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /categoryPath\.forEach/);
   assert.match(view, /当前：<%= selectedCategory \? selectedCategoryLabel : '证据库' %>/);
   assert.match(view, /个目录/);
-  assert.match(view, /证据分类目录/);
+  assert.match(view, /证据目录/);
   assert.match(view, /childCategories\.forEach/);
   assert.match(view, /folders\.forEach/);
   assert.match(view, /evidence-folder-card/);

@@ -51,7 +51,6 @@ const folderUrl = folder => folder.folder_key === 'baseline'
       + '&period=' + encodeURIComponent(folder.folder_key)
     : yearUrl(folder.folder_key);
 const categoryOptions = categories.slice();
-const virtualFolderItems = typeof virtualContainers === 'undefined' ? [] : virtualContainers;
 const parentReferenceScope = typeof inheritedReferenceScope === 'undefined'
   ? { visibility: 'public', cloudCenterIds: [] }
   : inheritedReferenceScope;
@@ -111,10 +110,10 @@ const categoryUsable = category => {
       <% if (!inboxMode && !selectedCategory) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence/packages">证据事项</a><% } %>
       <% if (!inboxMode && canReview) { %>
         <% if (selectedCategory) { %>
-          <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建子分类</button>
+          <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建子目录</button>
           <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderEditPanel" aria-expanded="false" aria-controls="evidenceFolderEditPanel">编辑当前目录</button>
         <% } else { %>
-          <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建一级分类</button>
+          <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建一级目录</button>
         <% } %>
         <a class="btn btn-sm btn-outline-secondary" href="/evidence/inbox">待审核</a>
         <a class="btn btn-sm btn-outline-secondary" href="/evidence/duplicates">重复治理</a>
@@ -159,9 +158,9 @@ const categoryUsable = category => {
                 <% if (!selectedCategory) { %>
                   <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="newRootCategoryPeriodic" name="isPeriodic" value="on"><label class="form-check-label" for="newRootCategoryPeriodic">按周期归档</label></div>
                 <% } %>
-                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="newFolderVirtual" name="isVirtual" value="on" data-folder-virtual><label class="form-check-label" for="newFolderVirtual">虚拟容器</label></div>
+                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="newFolderVirtual" name="isVirtual" value="on" data-folder-virtual><label class="form-check-label" for="newFolderVirtual">虚拟目录</label></div>
               </div>
-              <div class="form-text">虚拟容器无需填写名称，只用于继承周期和分支等属性，不作为最终证据引用。</div>
+              <div class="form-text">虚拟目录无需填写名称，只用于继承周期和分支等属性，不作为最终证据引用。</div>
             </div>
           </div>
         </section>
@@ -182,7 +181,7 @@ const categoryUsable = category => {
                   <label class="form-check"><input class="form-check-input" type="checkbox" name="referenceCloudCenterIds" value="<%= center.id %>" <%= parentReferenceCenterIds.has(center.id) ? 'checked' : '' %>><span class="form-check-label"><%= center.name %></span></label>
                 <% }) %>
               </div>
-              <div class="form-text">容器会把这个分支范围传递给内部子目录。</div>
+              <div class="form-text">该目录会把这个分支范围传递给内部子目录。</div>
             </div>
           </div>
         </section>
@@ -243,10 +242,10 @@ const categoryUsable = category => {
                 <% if (!selectedCategory.parent_id) { %>
                   <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editEvidenceFolderPeriodic" name="isPeriodic" value="on" <%= selectedCategory.is_periodic ? 'checked' : '' %>><label class="form-check-label" for="editEvidenceFolderPeriodic">按周期归档</label></div>
                 <% } %>
-                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editFolderVirtual" name="isVirtual" value="on" data-folder-virtual <%= selectedCategory.is_virtual ? 'checked' : '' %>><label class="form-check-label" for="editFolderVirtual">虚拟容器</label></div>
+                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editFolderVirtual" name="isVirtual" value="on" data-folder-virtual <%= selectedCategory.is_virtual ? 'checked' : '' %>><label class="form-check-label" for="editFolderVirtual">虚拟目录</label></div>
                 <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editEvidenceFolderActive" name="isActive" value="on" <%= selectedCategory.is_active ? 'checked' : '' %>><label class="form-check-label" for="editEvidenceFolderActive">启用</label></div>
               </div>
-              <div class="form-text">虚拟容器无需填写名称，只用于继承周期和分支等属性，不作为最终证据引用。</div>
+              <div class="form-text">虚拟目录无需填写名称，只用于继承周期和分支等属性，不作为最终证据引用。</div>
             </div>
           </div>
         </section>
@@ -268,7 +267,7 @@ const categoryUsable = category => {
                   <label class="form-check"><input class="form-check-input" type="checkbox" name="referenceCloudCenterIds" value="<%= center.id %>" <%= selectedCenterIds.includes(center.id) ? 'checked' : '' %>><span class="form-check-label"><%= center.name %></span></label>
                 <% }) %>
               </div>
-              <div class="form-text">容器会把这个分支范围传递给内部子目录。</div>
+              <div class="form-text">该目录会把这个分支范围传递给内部子目录。</div>
             </div>
           </div>
         </section>
@@ -314,24 +313,16 @@ const categoryUsable = category => {
   <% if (filters.categoryId) { %><input type="hidden" name="categoryId" value="<%= filters.categoryId %>"><% } %>
   <% if (filters.year) { %><input type="hidden" name="year" value="<%= filters.year %>"><% } %>
   <% if (filters.period) { %><input type="hidden" name="period" value="<%= filters.period %>"><% } %>
-  <div class="col-lg-7"><label class="form-label small mb-1">查找</label><input class="form-control form-control-sm" name="search" value="<%= filters.search %>" placeholder="名称、编号、分类、主题或原始文件名"></div>
+  <div class="col-lg-7"><label class="form-label small mb-1">查找</label><input class="form-control form-control-sm" name="search" value="<%= filters.search %>" placeholder="名称、编号、目录、主题或原始文件名"></div>
   <% if (!inboxMode) { %><div class="col-lg-3"><label class="form-label small mb-1">状态</label><select class="form-select form-select-sm" name="status"><option value="">全部状态</option><% Object.entries(statusLabels).forEach(([value, label]) => { %><option value="<%= value %>" <%= filters.status === value ? 'selected' : '' %>><%= label %></option><% }) %></select></div><% } %>
   <div class="col-lg-2 d-flex gap-2"><button class="btn btn-sm btn-primary" type="submit">筛选</button><a class="btn btn-sm btn-outline-secondary" href="<%= returnTo %>">重置</a></div>
 </form></div></div>
 
-<% if (!inboxMode && selectedCategory?.is_virtual && !virtualFolderItems.length && !childCategories.length && !folders.length) { %>
-<div class="card mb-3">
-  <div class="card-body d-flex flex-wrap align-items-center gap-2">
-    <div><strong>透明容器中还没有子目录</strong></div>
-    <% if (canReview) { %><button class="btn btn-sm btn-primary ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建子目录</button><% } %>
-  </div>
-</div>
-<% } %>
-<% if (!inboxMode && (browseMode === 'categories' || virtualFolderItems.length || childCategories.length || folders.length)) { %>
+<% if (!inboxMode && (browseMode === 'categories' || childCategories.length || folders.length)) { %>
 <div class="mb-3">
   <div class="d-flex align-items-center gap-2 mb-2">
-    <h2 class="h6 mb-0"><%= browseMode === 'categories' ? '证据分类目录' : '子目录' %></h2>
-    <span class="badge text-bg-light border"><%= browseMode === 'categories' ? categories.filter(category => !category.parent_id).length : virtualFolderItems.length + childCategories.length + folders.length %></span>
+    <h2 class="h6 mb-0"><%= browseMode === 'categories' ? '证据目录' : '子目录' %></h2>
+    <span class="badge text-bg-light border"><%= browseMode === 'categories' ? categories.filter(category => !category.parent_id).length : childCategories.length + folders.length %></span>
   </div>
   <div class="evidence-folder-grid">
     <% if (browseMode === 'categories') { %>
@@ -342,35 +333,21 @@ const categoryUsable = category => {
             <div class="min-w-0 flex-grow-1">
               <div class="fw-semibold text-truncate"><%= category.code %> · <%= category.name %></div>
               <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
-              <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.is_referenceable) { %> · <span class="text-primary">可引用 · <%= category.reference_visibility === 'branch' ? '特有' : '公共' %></span><% } else if (category.is_periodic) { %> · 周期目录<% } else { %> · 直接浏览<% } %><% if (category.content_periodicity && category.content_periodicity !== 'none') { %> · 成员周期：<%= ({ monthly: '一月', quarterly: '一季度', half_yearly: '半年', yearly: '一年' })[category.content_periodicity] %><% } %><% if (category.child_count) { %> · <%= category.child_count %> 个子分类<% } %></div>
+              <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.is_referenceable) { %> · <span class="text-primary">可引用 · <%= category.reference_visibility === 'branch' ? '指定分支' : '公共' %></span><% } else if (category.is_periodic) { %> · 周期目录<% } else { %> · 直接浏览<% } %><% if (category.content_periodicity && category.content_periodicity !== 'none') { %> · 成员周期：<%= ({ monthly: '一月', quarterly: '一季度', half_yearly: '半年', yearly: '一年' })[category.content_periodicity] %><% } %><% if (category.child_count) { %> · <%= category.child_count %> 个子目录<% } %></div>
             </div>
             <span class="text-secondary" aria-hidden="true">›</span>
           </div>
         </a>
       <% }) %>
     <% } else { %>
-      <% virtualFolderItems.forEach(container => { const centerIds = Array.isArray(container.reference_cloud_center_ids) ? container.reference_cloud_center_ids : []; const centerNames = centerIds.map(id => (evidenceCenters || []).find(center => center.id === id)?.name).filter(Boolean); %>
-        <a class="evidence-folder-card" href="<%= categoryUrl(container.id) %>" aria-label="进入透明容器">
-          <div class="p-3 d-flex align-items-start gap-3">
-            <span class="evidence-folder-icon is-transparent" aria-hidden="true"></span>
-            <div class="min-w-0 flex-grow-1">
-              <div class="fw-semibold"><span class="badge text-bg-primary me-1">透明容器</span>隐藏名称</div>
-              <div class="evidence-folder-meta mt-1"><%= container.total %> 项<% if (container.pending_count) { %> · 待审核 <%= container.pending_count %><% } %></div>
-              <div class="evidence-folder-meta"><%= container.reference_visibility === 'branch' ? `分支范围：${centerNames.join('、') || '待指定'}` : '公共范围' %><% if (container.content_periodicity && container.content_periodicity !== 'none') { %> · 成员周期：<%= ({ monthly: '一月', quarterly: '一季度', half_yearly: '半年', yearly: '一年' })[container.content_periodicity] %><% } %></div>
-              <div class="evidence-folder-meta">进入后可继续创建子目录或上传证据</div>
-            </div>
-            <span class="text-secondary" aria-hidden="true">›</span>
-          </div>
-        </a>
-      <% }) %>
       <% childCategories.forEach(category => { %>
         <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>">
           <div class="p-3 d-flex align-items-start gap-3">
-            <span class="evidence-folder-icon" aria-hidden="true"></span>
+            <span class="evidence-folder-icon <%= category.is_virtual ? 'is-transparent' : '' %>" aria-hidden="true"></span>
             <div class="min-w-0 flex-grow-1">
-              <div class="fw-semibold text-truncate"><%= category.name %></div>
+              <div class="fw-semibold text-truncate"><%= category.is_virtual ? '目录' : category.name %></div>
               <div class="evidence-folder-meta mt-1"><%= category.total %> 项<% if (category.pending_count) { %> · 待审核 <%= category.pending_count %><% } %></div>
-              <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.is_referenceable) { %> · <span class="text-primary">可引用 · <%= category.reference_visibility === 'branch' ? '特有' : '公共' %></span><% } %><% if (category.content_periodicity && category.content_periodicity !== 'none') { %> · 成员周期：<%= ({ monthly: '一月', quarterly: '一季度', half_yearly: '半年', yearly: '一年' })[category.content_periodicity] %><% } %><% if (category.child_count) { %> · <%= category.child_count %> 个子分类<% } %></div>
+              <div class="evidence-folder-meta"><%= formatBytes(category.size_bytes) %><% if (category.is_referenceable) { %> · <span class="text-primary">可引用 · <%= category.reference_visibility === 'branch' ? '指定分支' : '公共' %></span><% } %><% if (category.content_periodicity && category.content_periodicity !== 'none') { %> · 成员周期：<%= ({ monthly: '一月', quarterly: '一季度', half_yearly: '半年', yearly: '一年' })[category.content_periodicity] %><% } %><% if (category.child_count) { %> · <%= category.child_count %> 个子目录<% } %></div>
             </div>
             <span class="text-secondary" aria-hidden="true">›</span>
           </div>
@@ -395,7 +372,7 @@ const categoryUsable = category => {
 <% } %>
 
 <div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0 evidence-table">
-  <thead><tr><th>证据名称</th><th>分类与周期</th><th>状态</th><th>文件</th><th>引用</th><th>更新</th><th>操作</th></tr></thead>
+  <thead><tr><th>证据名称</th><th>目录与周期</th><th>状态</th><th>文件</th><th>引用</th><th>更新</th><th>操作</th></tr></thead>
   <tbody>
   <% rows.forEach(row => {
     const isFile = row.evidence_kind === 'file' && row.current_version_id;
@@ -418,7 +395,7 @@ const categoryUsable = category => {
           <% if (row.cloud_center_name) { %><span class="badge text-bg-light ms-1"><%= row.cloud_center_name %></span><% } %>
         </div>
       </td>
-      <td><% if (row.category_name) { %><span class="badge text-bg-light border"><%= row.category_code %> · <%= row.category_name %></span><% } else { %><span class="text-secondary"><%= row.category || '未分类' %></span><% } %><div class="small text-secondary mt-1"><%= periodLabel(row.evidence_period) %></div><% if (row.topic) { %><div class="small text-secondary"><%= row.topic %></div><% } %></td>
+      <td><% if (row.category_name) { %><span class="badge text-bg-light border"><%= row.category_code %> · <%= row.category_name %></span><% } else { %><span class="text-secondary"><%= row.category || '未归入目录' %></span><% } %><div class="small text-secondary mt-1"><%= periodLabel(row.evidence_period) %></div><% if (row.topic) { %><div class="small text-secondary"><%= row.topic %></div><% } %></td>
       <td><span class="badge <%= statusClasses[row.status] || 'text-bg-secondary' %>"><%= statusLabels[row.status] || row.status %></span><% if (row.effective_to) { %><div class="small text-secondary mt-1">有效至 <%= row.effective_to %></div><% } %><% if (row.status === 'active' && row.approved_by_name) { %><div class="small text-secondary"><%= row.approved_by_name %> 审核</div><% } %></td>
       <td><% if (isFile) { %><div class="small text-secondary mb-1">原始来源<% if (originalSources.length > 1) { %> · <%= originalSources.length %> 处<% } %></div><% if (originalSources.length) { %><ol class="small evidence-source-list"><% originalSources.forEach(source => { %><li class="evidence-source-path"><%= source %></li><% }) %></ol><% } else { %><div class="small text-warning">原始来源待补充</div><% } %><div class="small text-secondary mt-1"><%= formatBytes(row.size_bytes) %> · v<%= row.version_no %></div><% } else { %><span class="text-secondary small">历史导入的名称记录，尚无附件</span><% } %></td>
       <td><span class="small">应答 <%= row.answer_ref_count %> · 检查 <%= row.result_ref_count %></span><% if (row.version_count > 1) { %><div class="small text-secondary"><%= row.version_count %> 个版本</div><% } %></td>
@@ -450,7 +427,7 @@ const categoryUsable = category => {
       <div class="col-md-4"><label class="form-label" for="evidenceConfidentiality">敏感级别</label><select class="form-select" id="evidenceConfidentiality" name="confidentiality"><option value="internal">内部</option><option value="confidential">机密</option><option value="public">公开</option></select></div>
       <div class="col-md-8"><label class="form-label" for="evidenceName">证据名称</label><input class="form-control" id="evidenceName" name="name" maxlength="500" required></div>
       <div class="col-md-4"><label class="form-label" for="evidenceCode">证据编号</label><input class="form-control" id="evidenceCode" name="code" maxlength="100"></div>
-      <div class="col-md-6"><label class="form-label" for="evidenceCategory">分类</label><select class="form-select" id="evidenceCategory" name="categoryId" required><option value="">请选择分类</option><% categoryOptions.filter(categoryUsable).forEach(category => { %><option value="<%= category.id %>" <%= filters.categoryId === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %></option><% }) %></select></div>
+      <div class="col-md-6"><label class="form-label" for="evidenceCategory">目录</label><select class="form-select" id="evidenceCategory" name="categoryId" required><option value="">请选择目录</option><% categoryOptions.filter(categoryUsable).forEach(category => { %><option value="<%= category.id %>" <%= filters.categoryId === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %></option><% }) %></select></div>
       <div class="col-md-6"><label class="form-label" for="evidenceTopic">业务主题</label><input class="form-control" id="evidenceTopic" name="topic" maxlength="500"></div>
       <div class="col-md-6"><label class="form-label" for="evidencePeriod">证据周期</label><input class="form-control" id="evidencePeriod" name="period" maxlength="20" placeholder="baseline、2026、2026-06 或 2026-Q2" value="<%= filters.period || (filters.year ? filters.year : 'baseline') %>"><div class="form-text">baseline 表示无明确周期；周期的年、月、季度会根据此字段形成目录。</div></div>
       <div class="col-12"><label class="form-label" for="evidenceDescription">说明</label><textarea class="form-control" id="evidenceDescription" name="description" rows="3" maxlength="2000"></textarea></div>
@@ -467,7 +444,7 @@ const categoryUsable = category => {
   <form method="post" action="/evidence/<%= row.id %>/metadata"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>">
     <div class="modal-header"><h2 class="modal-title fs-5">维护证据信息</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
     <div class="modal-body"><div class="row g-3">
-      <div class="col-md-6"><label class="form-label">分类</label><select class="form-select" name="categoryId" required><option value="">请选择分类</option><% categoryOptions.filter(category => categoryUsable(category) || category.id === row.category_id).forEach(category => { %><option value="<%= category.id %>" <%= row.category_id === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %></option><% }) %></select></div>
+      <div class="col-md-6"><label class="form-label">目录</label><select class="form-select" name="categoryId" required><option value="">请选择目录</option><% categoryOptions.filter(category => categoryUsable(category) || category.id === row.category_id).forEach(category => { %><option value="<%= category.id %>" <%= row.category_id === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %></option><% }) %></select></div>
       <div class="col-md-6"><label class="form-label">业务主题</label><input class="form-control" name="topic" maxlength="500" value="<%= row.topic || '' %>"></div>
       <div class="col-md-6"><label class="form-label">证据周期</label><input class="form-control" name="period" maxlength="20" value="<%= row.evidence_period || 'baseline' %>" placeholder="baseline、2026、2026-06 或 2026-Q2"></div>
       <div class="col-12"><label class="form-label">说明</label><textarea class="form-control" name="description" rows="3" maxlength="2000"><%= row.description || '' %></textarea></div>

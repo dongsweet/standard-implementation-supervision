@@ -119,9 +119,9 @@ class EvidenceService extends Service {
     const referenceAliases = String(payload.referenceAliases || '')
       .split(/[\r\n,，;；]+/).map(item => item.trim()).filter(Boolean).slice(0, 20);
     const parentId = String(payload.parentId || '').trim() || null;
-    if (!name) this.ctx.throw(400, '请填写分类名称');
-    if (isVirtual && !parentId) this.ctx.throw(400, '虚拟容器必须放在一个已有文件夹中');
-    if (code && !/^[A-Z0-9-]{1,40}$/.test(code)) this.ctx.throw(400, '分类编码只能使用字母、数字和短横线');
+    if (!name) this.ctx.throw(400, '请填写目录名称');
+    if (isVirtual && !parentId) this.ctx.throw(400, '虚拟目录必须放在一个已有目录中');
+    if (code && !/^[A-Z0-9-]{1,40}$/.test(code)) this.ctx.throw(400, '目录编码只能使用字母、数字和短横线');
     if (!['public', 'branch'].includes(referenceVisibility)) this.ctx.throw(400, '无效的证据适用范围');
     if (referenceVisibility === 'branch' && !referenceCloudCenterIds.length) this.ctx.throw(400, '分支专属目录必须选择分支机构');
     if (referenceVisibility === 'public' && referenceCloudCenterIds.length) this.ctx.throw(400, '公共目录不能绑定分支机构');
@@ -151,20 +151,20 @@ class EvidenceService extends Service {
     let parent = null;
     if (category.parentId) {
       parent = await this.repository.findCategory(projectId, category.parentId);
-      if (!parent) this.ctx.throw(400, '父分类不存在或不属于当前项目');
-      if (!parent.is_active) this.ctx.throw(400, '父分类已停用，不能新增子分类');
+      if (!parent) this.ctx.throw(400, '父目录不存在或不属于当前项目');
+      if (!parent.is_active) this.ctx.throw(400, '父目录已停用，不能新增子目录');
       const parentScope = inheritedReferenceScope(existing, category.parentId);
       if (parentScope.visibility === 'branch') {
         category.referenceVisibility = 'branch';
         category.referenceCloudCenterIds = [ ...parentScope.cloudCenterIds ];
         category.referenceCloudCenterId = parentScope.cloudCenterIds[0] || null;
       }
-      if (category.isVirtual && category.isReferenceable) this.ctx.throw(400, '虚拟文件夹不能作为引用目标');
+      if (category.isVirtual && category.isReferenceable) this.ctx.throw(400, '虚拟目录不能作为最终证据');
       if (category.isReferenceable) {
         const parentNode = existing.find(item => item.id === category.parentId);
         const ancestorIds = String(parentNode?.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean);
         if (ancestorIds.some(id => existing.find(item => item.id === id)?.is_virtual)) {
-          this.ctx.throw(409, '虚拟文件夹及其子树不能设置为可引用');
+          this.ctx.throw(409, '虚拟目录及其子目录不能设置为最终证据');
         }
       }
       if (category.isReferenceable && parent.is_referenceable) {
@@ -206,7 +206,7 @@ class EvidenceService extends Service {
         actorId,
       });
     } catch (error) {
-      if (error.code === '23505') this.ctx.throw(409, '分类名称或编码已存在');
+      if (error.code === '23505') this.ctx.throw(409, '目录名称或编码已存在');
       throw error;
     }
   }
@@ -214,30 +214,30 @@ class EvidenceService extends Service {
   async updateCategory(projectId, categoryId, payload) {
     this.requireReview(projectId);
     const existing = await this.repository.findCategory(projectId, categoryId);
-    if (!existing) this.ctx.throw(404, '证据分类不存在');
+    if (!existing) this.ctx.throw(404, '证据目录不存在');
     const category = this.normalizeCategory(payload, { existing });
-    if (category.isVirtual && category.isReferenceable) this.ctx.throw(400, '虚拟文件夹不能作为引用目标');
+    if (category.isVirtual && category.isReferenceable) this.ctx.throw(400, '虚拟目录不能作为最终证据');
     if (category.isReferenceable) {
       const categories = await this.repository.listCategories(projectId);
       const categoryNode = categories.find(item => item.id === categoryId);
       const pathIds = String(categoryNode?.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean);
       const ancestors = pathIds.slice(0, -1).map(id => categories.find(item => item.id === id)).filter(Boolean);
       if (category.isVirtual || ancestors.some(item => item.is_virtual)) {
-        this.ctx.throw(409, '虚拟文件夹及其子树不能设置为可引用');
+        this.ctx.throw(409, '虚拟目录及其子目录不能设置为最终证据');
       }
       if (ancestors.some(item => item.is_referenceable)) {
-        this.ctx.throw(409, '可引用文件夹内部的子目录只作为成员，不能再次单独标记为可引用');
+        this.ctx.throw(409, '最终证据目录内部的子目录只作为成员，不能再次单独标记为最终证据');
       }
       const descendantIds = new Set(categoryDescendantIds(categories, categoryId));
       if (categories.some(item => descendantIds.has(item.id) && item.id !== categoryId && item.is_referenceable)) {
-        this.ctx.throw(409, '该目录下已有可引用文件夹，请先解除子目录的引用标记');
+        this.ctx.throw(409, '该目录下已有最终证据目录，请先解除子目录的引用标记');
       }
     }
     if (category.isVirtual) {
       const categories = await this.repository.listCategories(projectId);
       const descendantIds = new Set(categoryDescendantIds(categories, categoryId));
       if (categories.some(item => descendantIds.has(item.id) && item.id !== categoryId && item.is_referenceable)) {
-        this.ctx.throw(409, '该目录包含可引用文件夹，不能直接改为虚拟容器');
+        this.ctx.throw(409, '该目录包含最终证据目录，不能直接改为虚拟目录');
       }
     }
     if (category.contentPeriodicity !== 'none') {
@@ -283,7 +283,7 @@ class EvidenceService extends Service {
         actorId: this.ctx.session.userId,
       });
     } catch (error) {
-      if (error.code === '23505') this.ctx.throw(409, '分类名称已存在');
+      if (error.code === '23505') this.ctx.throw(409, '目录名称已存在');
       throw error;
     }
   }
@@ -293,30 +293,30 @@ class EvidenceService extends Service {
     const normalizedParentId = String(parentId || '').trim() || null;
     const categories = await this.repository.listCategories(projectId);
     const current = categories.find(category => category.id === categoryId);
-    if (!current) this.ctx.throw(404, '证据分类不存在');
+    if (!current) this.ctx.throw(404, '证据目录不存在');
     if (!current.parent_id && normalizedParentId) {
-      this.ctx.throw(409, '一级分类不能移动到其他分类下');
+      this.ctx.throw(409, '一级目录不能移动到其他目录下');
     }
     if (normalizedParentId) {
       const parent = categories.find(category => category.id === normalizedParentId);
-      if (!parent) this.ctx.throw(400, '目标父分类不存在或不属于当前项目');
+      if (!parent) this.ctx.throw(400, '目标父目录不存在或不属于当前项目');
       if (!categoryMoveIsValid(categories, categoryId, normalizedParentId, current.root_id)) {
-        this.ctx.throw(409, '分类不能移动到自身、子分类或其他一级分类下');
+        this.ctx.throw(409, '目录不能移动到自身、子目录或其他一级目录下');
       }
     }
     const movingIds = categoryDescendantIds(categories, categoryId);
     if (!normalizedParentId && movingIds.length > 1) {
-      this.ctx.throw(409, '包含子分类的分类不能直接提升为一级分类');
+      this.ctx.throw(409, '包含子目录的目录不能直接提升为一级目录');
     }
     try {
       const result = await this.repository.moveCategory({
         projectId, categoryId, parentId: normalizedParentId, actorId,
       });
-      if (!result) this.ctx.throw(404, '证据分类不存在');
+      if (!result) this.ctx.throw(404, '证据目录不存在');
       return result;
     } catch (error) {
       if (error.code === 'INVALID_CATEGORY_MOVE') this.ctx.throw(409, error.message);
-      if (error.code === '23505') this.ctx.throw(409, '同级分类名称已存在');
+      if (error.code === '23505') this.ctx.throw(409, '同级目录名称已存在');
       throw error;
     }
   }
@@ -411,7 +411,7 @@ class EvidenceService extends Service {
     const effectiveFrom = value(payload.effectiveFrom) || null;
     const effectiveTo = value(payload.effectiveTo) || null;
     if (name.length > 500) this.ctx.throw(400, '证据名称不能超过500个字符');
-    if (!categoryId) this.ctx.throw(400, '请选择证据分类');
+    if (!categoryId) this.ctx.throw(400, '请选择证据目录');
     if (code && code.length > 100) this.ctx.throw(400, '证据编号不能超过100个字符');
     if (topic && topic.length > 500) this.ctx.throw(400, '证据主题不能超过500个字符');
     if (description && description.length > 2000) this.ctx.throw(400, '证据说明不能超过2000个字符');
@@ -436,13 +436,13 @@ class EvidenceService extends Service {
   async requireCategory(projectId, categoryId) {
     if (!categoryId) return null;
     const category = await this.repository.findCategory(projectId, categoryId);
-    if (!category || !category.is_active) this.ctx.throw(400, '证据分类不存在或已停用');
+    if (!category || !category.is_active) this.ctx.throw(400, '证据目录不存在或已停用');
     const categories = await this.repository.listCategories(projectId);
     const treeCategory = categories.find(item => item.id === categoryId);
-    if (!treeCategory) this.ctx.throw(400, '证据分类不存在或已停用');
-    if (treeCategory.is_virtual) this.ctx.throw(400, '虚拟容器不能直接存放文件，请选择其中的子目录');
+    if (!treeCategory) this.ctx.throw(400, '证据目录不存在或已停用');
+    if (treeCategory.is_virtual) this.ctx.throw(400, '虚拟目录不能直接存放文件，请选择其中的子目录');
     if (!categoryPathIsUsable(categories, categoryId)) {
-      this.ctx.throw(400, '证据分类或其上级分类已停用');
+      this.ctx.throw(400, '证据目录或其上级目录已停用');
     }
     return {
       ...category,

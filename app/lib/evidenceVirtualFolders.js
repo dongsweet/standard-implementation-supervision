@@ -22,30 +22,12 @@ function inheritedReferenceScope(categories, categoryId) {
     : { visibility: 'public', cloudCenterIds: [] };
 }
 
-function directVirtualContainers(categories, parentId = null) {
-  return (categories || []).filter(item => item.is_virtual && (item.parent_id || null) === (parentId || null));
-}
-
 function visibleFolderChildren(categories, parentId = null) {
-  const children = (categories || []).filter(item => (item.parent_id || null) === (parentId || null));
-  const visible = [];
-  for (const child of children) {
-    if (child.is_virtual) visible.push(...visibleFolderChildren(categories, child.id));
-    else visible.push(child);
-  }
-  return visible;
-}
-
-function nearestVisibleFolder(categories, category) {
-  let current = category;
-  while (current?.is_virtual) current = categories.find(item => item.id === current.parent_id) || null;
-  return current;
+  return (categories || []).filter(item => (item.parent_id || null) === (parentId || null));
 }
 
 module.exports = {
-  directVirtualContainers,
   inheritedReferenceScope,
   internalVirtualContainerName,
   visibleFolderChildren,
-  nearestVisibleFolder,
 };

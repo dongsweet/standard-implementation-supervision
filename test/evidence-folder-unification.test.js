@@ -8,7 +8,6 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const { validatePeriodName } = require('../app/lib/evidenceFolderPeriodicity');
 const {
-  directVirtualContainers,
   inheritedReferenceScope,
   internalVirtualContainerName,
   visibleFolderChildren,
@@ -39,7 +38,7 @@ test('folder targets are available to descriptor matching and hide their member 
   assert.match(descriptorRepository, /category_path/);
   assert.match(matchRepository, /folder_category_id/);
   assert.match(matchRepository, /category_path/);
-  assert.match(descriptorView, /证据文件夹/);
+  assert.match(descriptorView, />目录</);
   assert.match(fs.readFileSync(path.join(root, 'app/lib/evidenceVirtualFolders.js'), 'utf8'), /visibleFolderChildren/);
 });
 
@@ -55,21 +54,17 @@ test('virtual containers have internal names and remain manageable without a tec
     { id: 'visible-child', parent_id: 'virtual', is_virtual: false },
     { id: 'normal-child', parent_id: 'root', is_virtual: false },
   ];
-  assert.deepEqual(directVirtualContainers(categories, 'root').map(item => item.id), [ 'virtual' ]);
-  assert.deepEqual(visibleFolderChildren(categories, 'root').map(item => item.id), [ 'visible-child', 'normal-child' ]);
+  assert.deepEqual(visibleFolderChildren(categories, 'root').map(item => item.id), [ 'virtual', 'normal-child' ]);
 
   const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
   const controller = fs.readFileSync(path.join(root, 'app/controller/evidence.js'), 'utf8');
   const service = fs.readFileSync(path.join(root, 'app/service/evidence.js'), 'utf8');
   assert.match(view, /data-folder-name-field/);
-  assert.match(view, /透明容器/);
-  assert.match(view, /隐藏名称/);
-  assert.match(controller, /virtualContainers/);
-  assert.match(controller, /category\.is_virtual/);
-  assert.match(controller, /evidence\?categoryId=/);
-  assert.match(view, /透明容器中还没有子目录/);
+  assert.doesNotMatch(view, /透明容器|隐藏名称|虚拟容器中还没有子目录/);
+  assert.match(view, /category\.is_virtual \? 'is-transparent'/);
+  assert.doesNotMatch(controller, /virtualContainers|透明容器/);
   assert.match(service, /internalVirtualContainerName/);
-  assert.match(service, /虚拟容器不能直接存放文件/);
+  assert.match(service, /虚拟目录不能直接存放文件/);
 });
 
 test('virtual container branch scope remains editable and is inherited by descendants', () => {

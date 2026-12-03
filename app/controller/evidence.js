@@ -4,7 +4,6 @@ const Controller = require('egg').Controller;
 const { appendNotice } = require('../lib/redirectNotice');
 const { categoryPathLabel } = require('../lib/evidenceCategoryTree');
 const {
-  directVirtualContainers,
   inheritedReferenceScope,
   visibleFolderChildren,
 } = require('../lib/evidenceVirtualFolders');
@@ -42,7 +41,6 @@ class EvidenceController extends Controller {
     const status = String(this.ctx.query.status || '');
     const categoryScope = 'subtree';
     const childCategories = visibleFolderChildren(categories, selectedCategory?.id || null);
-    const virtualContainers = directVirtualContainers(categories, selectedCategory?.id || null);
     const selectedPath = selectedCategory
       ? String(selectedCategory.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean)
       : [];
@@ -74,10 +72,9 @@ class EvidenceController extends Controller {
       categories,
       evidenceCenters: centerResult.rows,
       selectedCategory,
-      selectedCategoryLabel: selectedCategory?.is_virtual ? '透明容器' : categoryPathLabel(selectedCategory),
+      selectedCategoryLabel: selectedCategory?.is_virtual ? '目录' : categoryPathLabel(selectedCategory),
       categoryPath,
       childCategories,
-      virtualContainers,
       inheritedReferenceScope: inheritedReferenceScope(categories, selectedCategory?.id || null),
       selectedYear: year,
       selectedPeriod: period,
@@ -188,11 +185,7 @@ class EvidenceController extends Controller {
         body,
         this.ctx.session.userId
       );
-      const message = category.is_virtual ? '透明容器已创建' : '目录已创建';
-      const target = category.is_virtual
-        ? `/evidence?categoryId=${encodeURIComponent(category.id)}`
-        : safeReturnTo(body.returnTo);
-      this.ctx.redirect(appendNotice(target, message));
+      this.ctx.redirect(appendNotice(safeReturnTo(body.returnTo), '目录已创建'));
     } catch (error) {
       if (error.status === 400 || error.status === 409) {
         this.ctx.redirect(appendNotice(
@@ -239,7 +232,7 @@ class EvidenceController extends Controller {
       this.ctx.request.body?.parentId,
       this.ctx.session.userId
     );
-    this.ctx.redirect(appendNotice('/evidence', '证据分类层级已调整'));
+    this.ctx.redirect(appendNotice('/evidence', '证据目录层级已调整'));
   }
 
   async updateMetadata() {
