@@ -74,6 +74,11 @@ const folderPeriodicityLabel = category => ({
   half_yearly: '按半年',
   yearly: '按年',
 })[category.content_periodicity] || '不限制';
+const virtualFolderLabel = category => {
+  if (!category?.is_virtual) return '';
+  const branch = folderBranchLabel(category);
+  return branch === '公共' ? '<虚拟目录>' : `分支：${branch}`;
+};
 const folderChildSummary = category => {
   const children = categories.filter(item => item.parent_id === category.id);
   return {
@@ -158,18 +163,17 @@ const categoryUsable = category => {
       <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="/evidence">证据库</a></li>
         <% if (uncategorizedMode) { %><li class="breadcrumb-item active" aria-current="page">未分类</li><% } %>
-        <% categoryPath.forEach((category, index) => { %><li class="breadcrumb-item <%= index === categoryPath.length - 1 && !selectedYear && !selectedPeriod ? 'active' : '' %>" <%= index === categoryPath.length - 1 && !selectedYear && !selectedPeriod ? 'aria-current="page"' : '' %>><a href="<%= categoryUrl(category.id) %>"><% if (category.is_virtual) { %><span class="text-secondary">&lt;虚拟目录&gt;</span><span class="text-secondary"> · 分支：<%= folderBranchLabel(category) %></span><% } else { %><%= index === 0 ? category.code + ' · ' : '' %><%= category.name %><% } %></a></li><% }) %>
+        <% categoryPath.forEach((category, index) => { %><li class="breadcrumb-item <%= index === categoryPath.length - 1 && !selectedYear && !selectedPeriod ? 'active' : '' %>" <%= index === categoryPath.length - 1 && !selectedYear && !selectedPeriod ? 'aria-current="page"' : '' %>><a href="<%= categoryUrl(category.id) %>"><% if (category.is_virtual) { %><span class="<%= folderBranchLabel(category) === '公共' ? 'text-secondary' : '' %>"><%= virtualFolderLabel(category) %></span><% } else { %><%= index === 0 ? category.code + ' · ' : '' %><%= category.name %><% } %></a></li><% }) %>
         <% if (selectedCategory && selectedYear) { %><li class="breadcrumb-item"><a href="<%= yearUrl(selectedYear) %>"><%= selectedYear %> 年</a></li><% } %>
         <% if (selectedCategory && selectedPeriod) { %><li class="breadcrumb-item active" aria-current="page"><%= periodLabel(selectedPeriod) %></li><% } %>
       </ol>
     </nav>
-    <span class="small text-secondary ms-auto">当前：<% if (selectedCategory?.is_virtual) { %><span class="text-secondary">&lt;虚拟目录&gt; · 分支：<%= folderBranchLabel(selectedCategory) %></span><% } else { %><%= selectedCategory ? selectedCategoryLabel : '证据库' %><% } %></span>
+    <span class="small text-secondary ms-auto">当前：<% if (selectedCategory?.is_virtual) { %><span class="<%= folderBranchLabel(selectedCategory) === '公共' ? 'text-secondary' : '' %>"><%= virtualFolderLabel(selectedCategory) %></span><% } else { %><%= selectedCategory ? selectedCategoryLabel : '证据库' %><% } %></span>
   </div>
   <% if (selectedCategory) { %>
   <div class="border-top px-3 py-2 evidence-directory-properties">
     <div class="d-flex flex-wrap align-items-center gap-2">
-      <% if (selectedCategory.is_virtual) { %><span class="text-secondary fw-semibold">&lt;虚拟目录&gt;</span><% } else { %><strong><%= selectedCategory.name %></strong><% } %>
-      <span class="badge text-bg-light border">分支：<%= folderBranchLabel(selectedCategory) %></span>
+      <% if (selectedCategory.is_virtual) { %><span class="<%= folderBranchLabel(selectedCategory) === '公共' ? 'text-secondary fw-semibold' : 'fw-semibold' %>"><%= virtualFolderLabel(selectedCategory) %></span><% } else { %><strong><%= selectedCategory.name %></strong><span class="badge text-bg-light border ms-2">分支：<%= folderBranchLabel(selectedCategory) %></span><% } %>
       <span class="badge text-bg-light border">最终证据：<%= selectedCategory.is_referenceable ? '是' : '否' %></span>
       <span class="badge text-bg-light border">成员周期：<%= folderPeriodicityLabel(selectedCategory) %></span>
       <span class="badge text-bg-light border"><%= selectedCategory.reference_package_file_count || selectedCategory.total %> 项<% if (Number(selectedCategory.reference_package_total_bytes || selectedCategory.size_bytes)) { %> · <%= formatBytes(selectedCategory.reference_package_total_bytes || selectedCategory.size_bytes) %><% } %></span>
@@ -395,7 +399,7 @@ const categoryUsable = category => {
           <div class="p-3 d-flex align-items-start gap-3">
             <span class="evidence-folder-icon <%= category.is_virtual ? 'is-transparent' : '' %>" aria-hidden="true"></span>
             <div class="min-w-0 flex-grow-1">
-              <div class="fw-semibold text-truncate"><% if (category.reference_package_version_id) { %>分支：<%= folderBranchLabel(category) %><% } else { %><%= category.name %><% } %></div>
+              <div class="fw-semibold text-truncate"><% if (category.is_virtual) { %><span class="<%= folderBranchLabel(category) === '公共' ? 'text-secondary' : '' %>"><%= virtualFolderLabel(category) %></span><% } else { %><%= category.name %><% } %></div>
               <% if (category.reference_package_file_count) { %>
                 <div class="evidence-folder-meta mt-1"><%= category.reference_package_file_count %> 个文件 · <%= formatBytes(category.reference_package_total_bytes) %></div>
               <% } else if (typeof packageMemberCounts !== 'undefined' && Object.prototype.hasOwnProperty.call(packageMemberCounts, category.id)) { %>
@@ -440,7 +444,7 @@ const categoryUsable = category => {
         <strong><%= member.relative_path.split('/').pop() %></strong>
         <div class="small text-secondary"><%= member.relative_path %></div>
       </td>
-      <td><span class="badge text-bg-light border"><%= selectedCategory?.is_virtual ? '<虚拟目录> · 分支：' + folderBranchLabel(selectedCategory) : selectedCategory?.name || '目录内容' %></span><div class="small text-secondary mt-1"><%= periodLabel(member.evidence_period) %></div></td>
+      <td><span class="badge text-bg-light border"><%= selectedCategory?.is_virtual ? virtualFolderLabel(selectedCategory) : selectedCategory?.name || '目录内容' %></span><div class="small text-secondary mt-1"><%= periodLabel(member.evidence_period) %></div></td>
       <td><span class="badge text-bg-success">有效</span></td>
       <td><div class="small"><%= formatBytes(member.size_bytes) %></div><code class="small"><%= member.sha256.slice(0, 16) %>…</code></td>
       <td><span class="small">目录内容</span></td>

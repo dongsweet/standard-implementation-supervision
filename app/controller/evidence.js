@@ -80,6 +80,11 @@ class EvidenceController extends Controller {
       )
       : [];
     const selectedReferenceScope = inheritedReferenceScope(categories, selectedCategory?.id || null);
+    const selectedCategoryView = selectedCategory ? {
+      ...selectedCategory,
+      effective_reference_visibility: selectedReferenceScope.visibility,
+      effective_reference_cloud_center_ids: selectedReferenceScope.cloudCenterIds,
+    } : null;
     const allChildCategories = visibleFolderChildren(categories, selectedCategory?.id || null).map(category => ({
       ...category,
       effective_reference_visibility: inheritedReferenceScope(categories, category.id).visibility,
@@ -122,7 +127,7 @@ class EvidenceController extends Controller {
       },
       categories,
       evidenceCenters: centerResult.rows,
-      selectedCategory,
+      selectedCategory: selectedCategoryView,
       selectedCategoryLabel: selectedCategory?.is_virtual ? '<虚拟目录>' : categoryPathLabel(selectedCategory),
       categoryPath,
       childCategories: allChildCategories,

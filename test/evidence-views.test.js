@@ -19,9 +19,10 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /href="\/evidence\?uncategorized=1"/);
   assert.match(view, /categoryPath\.forEach/);
   assert.match(view, /当前：/);
-  assert.match(view, /&lt;虚拟目录&gt;/);
+  assert.match(view, /const virtualFolderLabel = category =>/);
+  assert.match(view, /return branch === '公共' \? '<虚拟目录>' : `分支：\$\{branch\}`/);
+  assert.match(view, /category\.is_virtual[\s\S]*virtualFolderLabel\(category\)/);
   assert.match(view, /evidence-directory-properties/);
-  assert.match(view, /分支：<%= folderBranchLabel\(selectedCategory\) %>/);
   assert.match(view, /个目录/);
   assert.match(view, /证据目录/);
   assert.match(view, /childCategories\.forEach/);
