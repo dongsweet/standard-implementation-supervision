@@ -97,6 +97,7 @@ test('virtual container branch scope remains editable and is inherited by descen
   assert.match(view, /适用范围/);
   assert.match(view, /分支归属/);
   assert.match(view, /data-folder-reference-settings/);
+  assert.match(view, /action="\/evidence\/categories\/<%= selectedCategory\.id %>"[\s\S]*?name="parentId" value="<%= selectedCategory\.parent_id \|\| '' %>"/);
   assert.doesNotMatch(view, /referenceSettings\.hidden = isVirtual/);
   assert.match(service, /parentScope\.visibility === 'branch'/);
   assert.match(service, /referenceVisibility: category\.referenceVisibility/);

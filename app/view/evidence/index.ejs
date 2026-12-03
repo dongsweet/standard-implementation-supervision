@@ -225,6 +225,7 @@ const categoryUsable = category => {
     <div class="border-top evidence-folder-editor-panel">
       <form method="post" action="/evidence/categories/<%= selectedCategory.id %>" data-folder-editor>
         <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <input type="hidden" name="parentId" value="<%= selectedCategory.parent_id || '' %>">
         <input type="hidden" name="returnTo" value="<%= returnUrl %>">
         <section class="evidence-folder-editor-section">
           <div class="evidence-folder-editor-heading"><strong>基本信息</strong><span>目录名称和用途说明</span></div>
