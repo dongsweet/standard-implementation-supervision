@@ -248,7 +248,7 @@ async function main() {
       for (const pkg of plan.packages) {
         for (const member of pkg.members) {
           const record = checked.byCode.get(member.evidenceCode);
-          const paths = [ ...new Set([ ...(record.import_source_paths || []), member.sourcePath ]) ];
+          const paths = [ ...new Set([ member.sourcePath, ...(record.import_source_paths || []) ]) ];
           await client.query(`
             UPDATE evidence_materials SET import_source_paths=$3::jsonb,updated_at=now()
             WHERE id=$1 AND project_id=$2`, [ record.id, PROJECT_ID, JSON.stringify(paths) ]);
