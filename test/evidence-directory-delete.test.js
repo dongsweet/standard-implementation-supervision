@@ -19,6 +19,8 @@ test('evidence directory deletion is exposed beside save and guarded server-side
   assert.match(view, /删除目录<\/button>\s*<button class="btn btn-sm btn-primary" type="submit">保存目录设置/);
   assert.match(router, /categories\/:categoryId\/delete/);
   assert.match(controller, /async deleteCategory/);
+  assert.match(controller, /deleted\.parent_id/);
+  assert.match(controller, /evidence\?categoryId=/);
   assert.match(service, /async deleteCategory/);
   assert.match(repository, /async deleteEmptyCategory/);
   assert.match(repository, /child_count/);

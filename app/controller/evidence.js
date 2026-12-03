@@ -228,12 +228,15 @@ class EvidenceController extends Controller {
     if (!project) this.ctx.throw(400, '请先选择项目');
     const body = this.ctx.request.body || {};
     try {
-      await this.ctx.service.evidence.deleteCategory(
+      const deleted = await this.ctx.service.evidence.deleteCategory(
         project.id,
         this.ctx.params.categoryId,
         this.ctx.session.userId,
       );
-      this.ctx.redirect(appendNotice(safeReturnTo(body.returnTo), '目录已删除'));
+      const target = deleted.parent_id
+        ? `/evidence?categoryId=${encodeURIComponent(deleted.parent_id)}`
+        : '/evidence';
+      this.ctx.redirect(appendNotice(target, '目录已删除'));
     } catch (error) {
       if (error.status === 400 || error.status === 409 || error.status === 404) {
         this.ctx.redirect(appendNotice(
