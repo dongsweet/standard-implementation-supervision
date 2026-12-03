@@ -19,6 +19,12 @@ test('defines evidence subjects, branch slots, package versions, sources, member
   assert.match(migration, /state IN \('ready','missing','superseded'\)/);
 });
 
+test('package members may retain metadata without storing each member as a blob', () => {
+  const migration = fs.readFileSync(path.join(root, 'db/migrations/057_package_members_without_blobs.js'), 'utf8');
+  assert.match(migration, /alterColumn\('evidence_package_members', 'blob_id', \{ notNull: false \}\)/);
+  assert.match(migration, /blob_id IS NULL/);
+});
+
 test('legacy package routes redirect into the unified evidence directory', () => {
   const controller = fs.readFileSync(path.join(root, 'app/controller/evidencePackage.js'), 'utf8');
   const repository = fs.readFileSync(path.join(root, 'app/repository/evidencePackage.js'), 'utf8');
