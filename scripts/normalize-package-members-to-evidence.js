@@ -156,7 +156,8 @@ function buildPlan(state) {
         throw new Error(`invalid package directory segment: ${segment}`);
       }
       relativeDirectory = relativeDirectory ? `${relativeDirectory}/${segment}` : segment;
-      const existingSiblings = categoriesByParent.get(parent.id) || new Map();
+      const parentKey = parent.id || parent.key;
+      const existingSiblings = categoriesByParent.get(parentKey) || new Map();
       let category = existingSiblings.get(segment);
       if (!category) {
         const pathKey = `${version.branch_category_id}:${relativeDirectory}`;
@@ -173,8 +174,8 @@ function buildPlan(state) {
             sortOrder: 100 + plannedCategories.size,
           };
           plannedCategories.set(pathKey, category);
-          if (!categoriesByParent.has(parent.id)) categoriesByParent.set(parent.id, new Map());
-          categoriesByParent.get(parent.id).set(segment, category);
+          if (!categoriesByParent.has(parentKey)) categoriesByParent.set(parentKey, new Map());
+          categoriesByParent.get(parentKey).set(segment, category);
         }
       } else if (category.is_virtual) {
         throw new Error(`package directory resolves to virtual category: ${segment}`);
@@ -378,6 +379,14 @@ async function applyPlan(pool, plan, actorId) {
         existing: plan.plannedMembers.length - created,
         categoriesCreated: plan.plannedCategories.length,
         packageLinksMigrated: plan.packageLinks.length,
+        packageLinkMigrations: plan.packageLinks.map(link => ({
+          descriptorId: link.descriptor_id,
+          packageVersionId: link.package_version_id,
+          branchCategoryId: link.branch_category_id,
+          branchCategoryName: link.branch_category_name,
+          targetCategoryId: link.folder_category_id,
+          targetCategoryName: link.folder_category_name,
+        })),
         blobPolicy: 'reuse_existing_blob',
       }),
     ]);
