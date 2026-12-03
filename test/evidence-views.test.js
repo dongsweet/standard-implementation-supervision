@@ -12,6 +12,9 @@ test('shows folder controls, child directories, and evidence list on every libra
   const controller = fs.readFileSync(path.join(__dirname, '../app/controller/evidence.js'), 'utf8');
   assert.match(view, /证据目录/);
   assert.match(controller, /const categoryScope = selectedCategory \? 'direct' : 'subtree'/);
+  assert.match(controller, /: \{ rows: \[\], total: 0, page: 1, pageSize: 20, pageCount: 1 \}/);
+  assert.match(controller, /uncategorizedMode/);
+  assert.match(view, /href="\/evidence\?uncategorized=1"/);
   assert.match(view, /categoryPath\.forEach/);
   assert.match(view, /当前：/);
   assert.match(view, /&lt;虚拟目录&gt;/);
@@ -35,8 +38,9 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.doesNotMatch(view, /browseMode === 'subcategories'/);
   assert.doesNotMatch(view, /browseMode === 'years' \|\| browseMode === 'periods'/);
   assert.doesNotMatch(view, /id="evidenceCategoryModal"/);
-  assert.match(controller, /const result = await this\.ctx\.service\.evidence\.list/);
-  assert.match(controller, /rootOnly: !selectedCategory/);
+  assert.match(controller, /const result = uncategorizedMode/);
+  assert.match(controller, /: \{ rows: \[\], total: 0, page: 1, pageSize: 20, pageCount: 1 \}/);
+  assert.match(controller, /rootOnly: true/);
   assert.match(controller, /fileOnly: true/);
   assert.match(controller, /categoryIsPeriodic && !period/);
 });

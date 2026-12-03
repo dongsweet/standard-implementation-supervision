@@ -44,20 +44,33 @@ class EvidenceController extends Controller {
     const search = String(this.ctx.query.search || '');
     const status = String(this.ctx.query.status || '');
     const categoryScope = selectedCategory ? 'direct' : 'subtree';
+    const uncategorizedMode = String(this.ctx.query.uncategorized || '') === '1' && !selectedCategory;
     const childCategories = visibleFolderChildren(categories, selectedCategory?.id || null);
     const selectedPath = selectedCategory
       ? String(selectedCategory.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean)
       : [];
     const categoryPath = selectedPath.map(id => categories.find(category => category.id === id)).filter(Boolean);
-    const result = await this.ctx.service.evidence.list(project.id, {
-      ...this.ctx.query,
-      categoryId: selectedCategory?.id || '',
-      categoryScope,
-      rootOnly: !selectedCategory,
-      fileOnly: true,
-      year,
-      period,
-    });
+    const result = uncategorizedMode
+      ? await this.ctx.service.evidence.list(project.id, {
+        ...this.ctx.query,
+        categoryId: '',
+        categoryScope: 'direct',
+        rootOnly: true,
+        fileOnly: true,
+        year: '',
+        period: '',
+      })
+      : selectedCategory
+        ? await this.ctx.service.evidence.list(project.id, {
+          ...this.ctx.query,
+          categoryId: selectedCategory.id,
+          categoryScope,
+          rootOnly: false,
+          fileOnly: true,
+          year,
+          period,
+        })
+        : { rows: [], total: 0, page: 1, pageSize: 20, pageCount: 1 };
     const folders = selectedCategory && categoryIsPeriodic && !period
       ? await this.ctx.service.evidence.folders(
         project.id,
@@ -105,6 +118,7 @@ class EvidenceController extends Controller {
       ...result,
       filters: {
         search, status, categoryId: selectedCategory?.id || '', year, period, scope: categoryScope,
+        uncategorized: uncategorizedMode ? '1' : '',
       },
       categories,
       evidenceCenters: centerResult.rows,
@@ -118,7 +132,8 @@ class EvidenceController extends Controller {
       folders,
       packageMembers: searchedPackageMembers,
       packageMemberCounts,
-      browseMode: selectedCategory ? 'records' : 'categories',
+      uncategorizedMode,
+      browseMode: selectedCategory || uncategorizedMode ? 'records' : 'categories',
       listMode: true,
       canContribute: this.ctx.service.evidence.canContribute(project.id),
       canReview: this.ctx.service.evidence.canReview(project.id),

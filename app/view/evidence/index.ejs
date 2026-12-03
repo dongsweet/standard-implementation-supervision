@@ -32,6 +32,7 @@ const filterUrl = overrides => {
     categoryId: filters.categoryId,
     year: filters.year,
     period: filters.period,
+    uncategorized: filters.uncategorized,
     ...overrides,
   };
   Object.entries(values).forEach(([key, value]) => {
@@ -131,10 +132,11 @@ const categoryUsable = category => {
     <div class="d-flex align-items-center gap-2 min-w-0">
       <span class="text-secondary"><%= inboxMode ? '集中处理新上传、范围和有效期异常的证据材料。' : '证据目录' %></span>
       <span class="badge text-bg-secondary"><%= total %> 项</span>
-      <% if (!inboxMode && !selectedCategory) { %><span class="badge text-bg-light border"><%= categories.filter(category => !category.parent_id).length %> 个目录</span><% } %>
+      <% if (!inboxMode && !selectedCategory && !uncategorizedMode) { %><span class="badge text-bg-light border"><%= categories.filter(category => !category.parent_id).length %> 个目录</span><% } %>
     </div>
     <div class="ms-auto d-flex flex-wrap gap-2">
-      <% if (!inboxMode && selectedCategory) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
+      <% if (!inboxMode && (selectedCategory || uncategorizedMode)) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
+      <% if (!inboxMode && !selectedCategory && canReview) { %><a class="btn btn-sm btn-outline-warning" href="/evidence?uncategorized=1">未分类</a><% } %>
       <% if (!inboxMode && selectedCategory?.reference_package_id) { %><a class="btn btn-sm btn-outline-primary" href="/evidence/packages/<%= selectedCategory.reference_package_id %>/download">下载目录内容</a><% } %>
       <% if (!inboxMode && canReview) { %>
         <% if (selectedCategory) { %>
@@ -155,6 +157,7 @@ const categoryUsable = category => {
     <nav class="evidence-breadcrumb" aria-label="证据目录">
       <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="/evidence">证据库</a></li>
+        <% if (uncategorizedMode) { %><li class="breadcrumb-item active" aria-current="page">未分类</li><% } %>
         <% categoryPath.forEach((category, index) => { %><li class="breadcrumb-item <%= index === categoryPath.length - 1 && !selectedYear && !selectedPeriod ? 'active' : '' %>" <%= index === categoryPath.length - 1 && !selectedYear && !selectedPeriod ? 'aria-current="page"' : '' %>><a href="<%= categoryUrl(category.id) %>"><% if (category.is_virtual) { %><span class="text-secondary">&lt;虚拟目录&gt;</span><span class="text-secondary"> · 分支：<%= folderBranchLabel(category) %></span><% } else { %><%= index === 0 ? category.code + ' · ' : '' %><%= category.name %><% } %></a></li><% }) %>
         <% if (selectedCategory && selectedYear) { %><li class="breadcrumb-item"><a href="<%= yearUrl(selectedYear) %>"><%= selectedYear %> 年</a></li><% } %>
         <% if (selectedCategory && selectedPeriod) { %><li class="breadcrumb-item active" aria-current="page"><%= periodLabel(selectedPeriod) %></li><% } %>
