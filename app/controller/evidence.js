@@ -44,7 +44,7 @@ class EvidenceController extends Controller {
     const selectedPath = selectedCategory
       ? String(selectedCategory.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean)
       : [];
-    const categoryPath = selectedPath.map(id => categories.find(category => category.id === id)).filter(Boolean).filter(category => !category.is_virtual);
+    const categoryPath = selectedPath.map(id => categories.find(category => category.id === id)).filter(Boolean);
     const result = await this.ctx.service.evidence.list(project.id, {
       ...this.ctx.query,
       categoryId: selectedCategory?.id || '',
@@ -62,6 +62,9 @@ class EvidenceController extends Controller {
         categoryScope
       )
       : [];
+    const packageMembers = selectedCategory?.reference_package_version_id
+      ? await this.ctx.service.evidence.packageMembers(project.id, selectedCategory.id, search)
+      : [];
     await this.ctx.render('evidence/index', {
       title: `证据材料 · ${project.name}`,
       project,
@@ -72,13 +75,14 @@ class EvidenceController extends Controller {
       categories,
       evidenceCenters: centerResult.rows,
       selectedCategory,
-      selectedCategoryLabel: selectedCategory?.is_virtual ? '目录' : categoryPathLabel(selectedCategory),
+      selectedCategoryLabel: selectedCategory?.is_virtual ? '<虚拟目录>' : categoryPathLabel(selectedCategory),
       categoryPath,
       childCategories,
       inheritedReferenceScope: inheritedReferenceScope(categories, selectedCategory?.id || null),
       selectedYear: year,
       selectedPeriod: period,
       folders,
+      packageMembers,
       browseMode: selectedCategory ? 'records' : 'categories',
       listMode: true,
       canContribute: this.ctx.service.evidence.canContribute(project.id),

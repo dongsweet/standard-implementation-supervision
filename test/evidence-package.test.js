@@ -32,8 +32,20 @@ test('legacy package routes redirect into the unified evidence directory', () =>
   assert.doesNotMatch(evidenceView, /const categoryHref/);
   assert.doesNotMatch(evidenceView, />证据事项<\/a>/);
   assert.match(evidenceView, /下载目录内容/);
+  assert.match(evidenceView, /packageMembers/);
+  assert.match(evidenceView, /member\.relative_path\.split\('\/'\)\.pop\(\)/);
+  assert.doesNotMatch(evidenceView, /归档目录包/);
   assert.match(descriptorView, /descriptor\.package_directory_id/);
   assert.match(descriptorView, /尚未归入目录/);
+});
+
+test('virtual directory breadcrumbs remain visible with branch attributes', () => {
+  const controller = fs.readFileSync(path.join(root, 'app/controller/evidence.js'), 'utf8');
+  const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
+  assert.doesNotMatch(controller, /filter\(category => !category\.is_virtual\)/);
+  assert.match(view, /category\.is_virtual.*&lt;虚拟目录&gt;/s);
+  assert.match(view, /分支：<%= folderBranchLabel\(category\) %>/);
+  assert.match(view, /当前：.*&lt;虚拟目录&gt; · 分支：/s);
 });
 
 test('package members have an explicit non-candidate system marker', () => {

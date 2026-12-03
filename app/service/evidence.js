@@ -89,6 +89,16 @@ class EvidenceService extends Service {
     return this.repository.listCategories(projectId);
   }
 
+  async packageMembers(projectId, categoryId, search = '') {
+    this.requireRead(projectId);
+    if (!categoryId) return [];
+    return this.repository.listPackageMembers({
+      projectId,
+      categoryId,
+      search: String(search || '').trim().slice(0, 200),
+    });
+  }
+
   async folders(projectId, categoryId, year = '', categoryScope = 'subtree') {
     this.requireRead(projectId);
     if (!categoryId) return [];

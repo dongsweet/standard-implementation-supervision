@@ -194,6 +194,29 @@ class EvidenceRepository {
     return result.rows;
   }
 
+  async listPackageMembers({ projectId, categoryId, search = '' }) {
+    const values = [ projectId, categoryId ];
+    let searchClause = '';
+    if (search) {
+      values.push(`%${search}%`);
+      searchClause = 'AND (member.relative_path ILIKE $3 OR member.source_path ILIKE $3)';
+    }
+    const result = await this.pool.query(`
+      SELECT member.id, member.relative_path, member.size_bytes, member.sha256,
+             member.source_path, member.source_evidence_id,
+             evidence.updated_at, evidence.created_at,
+             users.display_name AS created_by_name
+      FROM evidence_categories category
+      JOIN evidence_package_members member
+        ON member.package_version_id = category.reference_package_version_id
+      LEFT JOIN evidence_materials evidence ON evidence.id = member.source_evidence_id
+      LEFT JOIN users ON users.id = evidence.created_by
+      WHERE category.project_id = $1 AND category.id = $2
+        ${searchClause}
+      ORDER BY member.ordinal`, values);
+    return result.rows;
+  }
+
   async listFolders({ projectId, categoryId, categoryScope = 'subtree', year = '' }) {
     const values = [ projectId, categoryId ];
     let memberClause = `WITH RECURSIVE scoped AS (
