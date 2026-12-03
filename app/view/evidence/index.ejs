@@ -431,6 +431,7 @@ const categoryUsable = category => {
 </div>
 <% } %>
 
+<% if (inboxMode || selectedCategory || uncategorizedMode) { %>
 <div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0 evidence-table">
   <thead><tr><th>证据名称</th><th>目录与周期</th><th>状态</th><th>文件</th><th>引用</th><th>更新</th><th>操作</th></tr></thead>
   <tbody>
@@ -491,6 +492,7 @@ const categoryUsable = category => {
 </table></div>
 <% if (pageCount > 1) { %><div class="card-footer d-flex align-items-center"><span class="small text-secondary">第 <%= page %> / <%= pageCount %> 页</span><nav class="ms-auto"><ul class="pagination pagination-sm mb-0"><li class="page-item <%= page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page - 1 }) %>">上一页</a></li><li class="page-item <%= page >= pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page + 1 }) %>">下一页</a></li></ul></nav></div><% } %>
 </div>
+<% } %>
 
 <% if (canContribute) { %>
 <div class="modal fade" id="evidenceUploadModal" tabindex="-1" aria-labelledby="evidenceUploadTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
