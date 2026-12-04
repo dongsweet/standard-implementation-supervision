@@ -416,11 +416,7 @@ const categoryUsable = category => {
 <div class="evidence-bulk-bar" data-evidence-bulk-bar>
   <strong>批量操作</strong>
   <span class="text-secondary small">已选 <span class="evidence-bulk-count" data-evidence-selected-count>0</span> 项</span>
-  <select class="form-select form-select-sm" name="categoryId" form="evidenceBatchForm" style="width:min(24rem,100%)" aria-label="批量移动目标目录">
-    <option value="">移动到目录…</option>
-    <% categoryOptions.filter(categoryUsable).forEach(category => { %><option value="<%= category.id %>"><%= categoryOptionLabel(category) %></option><% }) %>
-  </select>
-  <button class="btn btn-sm btn-outline-primary" type="submit" form="evidenceBatchForm" formaction="/evidence/batch/move" data-batch-operation="move">批量移动</button>
+  <button class="btn btn-sm btn-outline-primary" type="button" data-evidence-move-open disabled>批量移动</button>
   <button class="btn btn-sm btn-outline-secondary" type="submit" form="evidenceBatchForm" formaction="/evidence/batch/archive" data-batch-operation="archive" data-batch-confirm="归档后保留文件、来源和版本，但不再作为候选。确认归档所选证据？" data-batch-confirm-title="批量归档">批量归档</button>
   <button class="btn btn-sm btn-danger" type="submit" form="evidenceBatchForm" formaction="/evidence/batch/delete" data-batch-operation="delete" data-batch-confirm="确认永久删除所选证据？仅已驳回或已归档且未被引用的证据可删除，数据库记录和无引用对象存储文件都会删除。原始来源目录不会被修改。" data-batch-confirm-title="批量删除">批量删除</button>
 </div>
@@ -520,6 +516,26 @@ const categoryUsable = category => {
 <% }) } %>
 
 <% if (canReview) { %>
+<div class="modal fade" id="evidenceMoveModal" tabindex="-1" aria-labelledby="evidenceMoveTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
+    <form method="post" action="/evidence/batch/move" id="evidenceMoveForm">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="returnTo" value="<%= returnUrl %>">
+      <div data-move-selected-ids></div>
+      <div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceMoveTitle">批量移动证据</h2><div class="small text-secondary">已选 <span data-move-selected-count>0</span> 项</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+      <div class="modal-body">
+        <label class="form-label" for="evidenceMoveSearch">查找目标目录</label>
+        <input class="form-control form-control-sm mb-2" id="evidenceMoveSearch" data-move-search placeholder="输入目录名称、编号或分支" autocomplete="off">
+        <label class="form-label" for="evidenceMoveCategory">目标目录</label>
+        <select class="form-select" id="evidenceMoveCategory" name="categoryId" size="12" required data-move-category>
+          <% categoryOptions.filter(categoryUsable).forEach(category => { %><option value="<%= category.id %>" data-move-label="<%= categoryOptionLabel(category) %>"><%= categoryOptionLabel(category) %></option><% }) %>
+        </select>
+        <div class="form-text">目标目录会决定移动后的分支范围和候选资格。虚拟目录中的文件不能单独引用。</div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">移动到所选目录</button></div>
+    </form>
+  </div></div>
+</div>
 <div class="modal fade" id="evidenceRenameModal" tabindex="-1" aria-labelledby="evidenceRenameTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
     <form method="post" id="evidenceRenameForm">
@@ -583,6 +599,8 @@ const categoryUsable = category => {
     document.querySelectorAll('[data-batch-operation]').forEach(button => {
       button.disabled = selected.length === 0;
     });
+    const moveButton = document.querySelector('[data-evidence-move-open]');
+    if (moveButton) moveButton.disabled = selected.length === 0;
   };
   selectAll?.addEventListener('change', () => {
     document.querySelectorAll('[data-evidence-select]').forEach(input => { input.checked = selectAll.checked; });
@@ -598,11 +616,6 @@ const categoryUsable = category => {
         window.showAppToast?.('请先选择证据');
         return;
       }
-      if (button.dataset.batchOperation === 'move' && !document.querySelector('[name="categoryId"][form="evidenceBatchForm"]')?.value) {
-        event.preventDefault();
-        window.showAppToast?.('请选择目标目录');
-        return;
-      }
       if (batchForm) {
         if (button.dataset.batchConfirm) {
           batchForm.dataset.confirm = button.dataset.batchConfirm;
@@ -612,6 +625,46 @@ const categoryUsable = category => {
           delete batchForm.dataset.confirmTitle;
         }
       }
+    });
+  });
+
+  const moveModalElement = document.getElementById('evidenceMoveModal');
+  const moveForm = document.getElementById('evidenceMoveForm');
+  const moveSearch = document.querySelector('[data-move-search]');
+  const moveCategory = document.querySelector('[data-move-category]');
+  const moveIds = document.querySelector('[data-move-selected-ids]');
+  const moveCount = document.querySelector('[data-move-selected-count]');
+  const moveOpen = document.querySelector('[data-evidence-move-open]');
+  document.querySelectorAll('[data-move-label]').forEach(option => {
+    option.dataset.searchText = option.dataset.moveLabel.normalize('NFKC').toLowerCase();
+  });
+  moveOpen?.addEventListener('click', () => {
+    const selected = selectedEvidence();
+    if (!selected.length) {
+      window.showAppToast?.('请先选择证据');
+      return;
+    }
+    if (!moveModalElement || !moveForm || !moveIds) return;
+    moveIds.replaceChildren(...selected.map(input => {
+      const hidden = document.createElement('input');
+      hidden.type = 'hidden';
+      hidden.name = 'evidenceIds';
+      hidden.value = input.value;
+      return hidden;
+    }));
+    if (moveCount) moveCount.textContent = String(selected.length);
+    if (moveSearch) moveSearch.value = '';
+    if (moveCategory) {
+      Array.from(moveCategory.options).forEach(option => { option.hidden = false; });
+      moveCategory.value = '';
+    }
+    bootstrap.Modal.getOrCreateInstance(moveModalElement).show();
+  });
+  moveSearch?.addEventListener('input', () => {
+    if (!moveCategory) return;
+    const query = moveSearch.value.normalize('NFKC').trim().toLowerCase();
+    Array.from(moveCategory.options).forEach(option => {
+      option.hidden = Boolean(query) && !option.dataset.searchText.includes(query);
     });
   });
   syncBatchSelection();

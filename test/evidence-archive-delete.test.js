@@ -246,7 +246,11 @@ test('exposes archive, delete, batch selection, move, and rename controls', () =
   assert.match(view, /name="evidenceIds"/);
   assert.match(view, /data-evidence-select-all/);
   assert.match(view, /data-evidence-selected-count/);
-  assert.match(view, /formaction="\/evidence\/batch\/move"/);
+  assert.match(view, /id="evidenceMoveModal"/);
+  assert.match(view, /action="\/evidence\/batch\/move"/);
+  assert.match(view, /data-evidence-move-open/);
+  assert.match(view, /data-move-search/);
+  assert.match(view, /data-move-category/);
   assert.match(view, /formaction="\/evidence\/batch\/archive"/);
   assert.match(view, /formaction="\/evidence\/batch\/delete"/);
   assert.match(view, /id="evidenceRenameModal"/);
