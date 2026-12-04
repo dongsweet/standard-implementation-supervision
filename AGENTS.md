@@ -19,6 +19,8 @@
 ## Evidence source provenance
 
 - Read `docs/evidence-source-collection-standard.md` before implementing or changing evidence collection, classification, deduplication, upload manifests, or source display.
+- This standard is also mandatory for evidence-package import, member normalization, and migration scripts. Reuse and move a confidently matched existing `STAGE-*` evidence record into its package-member directory; do not create a second `evidence_materials` row just to represent the same item in a directory. If the mapping is ambiguous, stop and report it for review.
+- A virtual directory may contain files and ordinary child directories. “Not referenceable” means only that files under a virtual-directory path are excluded from standalone evidence candidates; it does not prohibit storing, browsing, downloading, or preserving those files as package members.
 - Original-source paths must come from the source tree, never from a staging/output path.
 - Preserve both `first_seen_path` and every physical source occurrence. `first_seen_path` means the first deterministic scan result, not the filesystem creation time.
 - Once registered, `first_seen_path` must not be silently replaced by a later scan. Corrections require an explicit audit action.

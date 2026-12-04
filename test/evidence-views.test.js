@@ -76,6 +76,9 @@ test('exposes the evidence library without the construction placeholder', () => 
   assert.match(view, /accept="\.pdf,\.png,\.jpg,\.jpeg,\.webp,\.docx,\.xlsx,\.pptx,\.txt,\.csv"/);
   assert.match(view, /历史导入的名称记录，尚无附件/);
   assert.match(view, /action="\/evidence\/<%= row\.id %>\/review"/);
+  assert.match(view, /data-evidence-copy/);
+  assert.match(view, /id="evidenceCopyModal"/);
+  assert.match(view, /复用同一文件版本和底层存储内容/);
 });
 
 test('offers descriptor-level evidence linking and pinned-version unlink controls', () => {
@@ -98,6 +101,7 @@ test('registers evidence pages and answer-link APIs before generic application p
   assert.match(router, /router\.get\('\/evidence', controller\.evidence\.index\)/);
   assert.match(router, /router\.get\('\/evidence\/inbox', controller\.evidence\.inbox\)/);
   assert.match(router, /router\.get\('\/evidence\/duplicates', controller\.evidenceDuplicate\.index\)/);
+  assert.match(router, /router\.post\('\/evidence\/:evidenceId\/copy', controller\.evidence\.copyEvidence\)/);
   assert.match(router, /router\.post\('\/api\/answers\/:answerId\/evidence\/link'/);
   assert.match(router, /router\.get\('\/evidence\/:evidenceId\/download'/);
   assert.match(router, /router\.get\('\/api\/evidence\/categories'/);

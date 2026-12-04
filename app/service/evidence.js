@@ -556,6 +556,42 @@ class EvidenceService extends Service {
     }
   }
 
+  async copyEvidence(projectId, evidenceId, categoryId, actorId) {
+    this.requireReview(projectId);
+    const sourceId = String(evidenceId || '').trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sourceId)) {
+      this.ctx.throw(400, '证据编号无效');
+    }
+    const category = await this.requireCategory(projectId, String(categoryId || '').trim());
+    if (!category) this.ctx.throw(400, '请选择目标目录');
+    const categories = await this.repository.listCategories(projectId);
+    const scope = inheritedReferenceScope(categories, category.id);
+    const targetCloudCenterId = scope.visibility === 'branch'
+      && scope.cloudCenterIds.length === 1
+      ? scope.cloudCenterIds[0]
+      : null;
+    try {
+      return await this.repository.copyEvidence({
+        projectId,
+        evidenceId: sourceId,
+        categoryId: category.id,
+        category: category.name,
+        cloudCenterId: targetCloudCenterId,
+        evidencePeriod: category.is_periodic ? null : 'baseline',
+        candidateEligible: category.candidate_eligible !== false,
+        actorId,
+      });
+    } catch (error) {
+      if (error.code === 'EVIDENCE_NOT_FOUND') this.ctx.throw(404, error.message);
+      if (error.code === 'EVIDENCE_NOT_FILE') this.ctx.throw(409, error.message);
+      if (error.code === 'EVIDENCE_NO_VERSION') this.ctx.throw(409, error.message);
+      if ([ 'EVIDENCE_COPY_STATUS', 'EVIDENCE_COPY_SAME_CATEGORY', 'EVIDENCE_COPY_EXISTS' ].includes(error.code)) {
+        this.ctx.throw(409, error.message);
+      }
+      throw error;
+    }
+  }
+
   async batchRejectEvidence(projectId, evidenceIds, actorId) {
     this.requireReview(projectId);
     const ids = this.normalizeEvidenceIds(evidenceIds);

@@ -873,6 +873,128 @@ class EvidenceRepository {
     }
   }
 
+  async copyEvidence({ projectId, evidenceId, categoryId, category, cloudCenterId = null,
+    evidencePeriod = 'baseline', candidateEligible = true, actorId }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const source = await client.query(`
+        SELECT e.*, v.blob_id, v.original_filename
+        FROM evidence_materials e
+        JOIN evidence_versions v ON v.evidence_id=e.id AND v.is_current=true
+        WHERE e.id=$1 AND e.project_id=$2
+        FOR UPDATE OF e`, [ evidenceId, projectId ]);
+      if (!source.rowCount) {
+        const error = new Error('源证据不存在或没有当前文件版本');
+        error.code = 'EVIDENCE_NO_VERSION';
+        throw error;
+      }
+      const original = source.rows[0];
+      if (original.evidence_kind !== 'file') {
+        const error = new Error('只能复制文件证据');
+        error.code = 'EVIDENCE_NOT_FILE';
+        throw error;
+      }
+      if ([ 'archived', 'rejected' ].includes(original.status)) {
+        const error = new Error('已归档或已驳回的证据不能复制');
+        error.code = 'EVIDENCE_COPY_STATUS';
+        throw error;
+      }
+      const target = await client.query(`
+        SELECT id,name,is_active,is_virtual,content_periodicity
+        FROM evidence_categories WHERE id=$1 AND project_id=$2 FOR SHARE`, [ categoryId, projectId ]);
+      if (!target.rowCount || !target.rows[0].is_active) {
+        const error = new Error('目标目录不存在或已停用');
+        error.code = 'EVIDENCE_NOT_FOUND';
+        throw error;
+      }
+      if (original.category_id === categoryId) {
+        const error = new Error('源证据已经位于这个目录');
+        error.code = 'EVIDENCE_COPY_SAME_CATEGORY';
+        throw error;
+      }
+      const existingCopy = await client.query(`
+        SELECT id FROM evidence_materials
+        WHERE project_id=$1 AND category_id=$2 AND copied_from_evidence_id=$3
+        LIMIT 1`, [ projectId, categoryId, original.id ]);
+      if (existingCopy.rowCount) {
+        const error = new Error('该证据已添加到这个目录');
+        error.code = 'EVIDENCE_COPY_EXISTS';
+        throw error;
+      }
+      const metadata = {
+        ...(original.metadata || {}),
+        copyOperation: 'add_to_directory',
+      };
+      delete metadata.retiredAs;
+      delete metadata.replacedMaterialId;
+      delete metadata.packageMemberId;
+      delete metadata.packageId;
+      delete metadata.packageVersionId;
+      delete metadata.packageTreeSha256;
+      delete metadata.packageMemberPath;
+      delete metadata.sourceEvidenceId;
+      if (metadata.systemType === 'package_member') delete metadata.systemType;
+      const inserted = await client.query(`
+        INSERT INTO evidence_materials
+          (project_id,cloud_center_id,code,name,evidence_kind,category_id,category,
+           topic,evidence_period,description,confidentiality,effective_from,effective_to,
+           status,content_hash,storage_key,metadata,created_by,import_source_paths,
+           copied_from_evidence_id,
+           import_staged_path,candidate_eligible,updated_at)
+        VALUES ($1,$2,NULL,$3,'file',$4,$5,$6,$7,$8,$9,$10,$11,
+                'pending_review',$12,$13,$14::jsonb,$15,$16::jsonb,$18,NULL,$17,now())
+        RETURNING *`, [
+        projectId, cloudCenterId, original.name, categoryId, category, original.topic,
+        evidencePeriod === null ? original.evidence_period : evidencePeriod,
+        original.description, original.confidentiality, original.effective_from,
+        original.effective_to, original.content_hash, original.storage_key,
+        JSON.stringify(metadata), actorId || null,
+        JSON.stringify(original.import_source_paths || []), candidateEligible, original.id,
+      ]);
+      const copy = inserted.rows[0];
+      const version = await client.query(`
+        INSERT INTO evidence_versions
+          (evidence_id,blob_id,version_no,original_filename,uploaded_by,uploaded_at,
+           change_note,is_current)
+        SELECT $1,blob_id,1,original_filename,$2,now(),$3,true
+        FROM evidence_versions WHERE evidence_id=$4 AND is_current=true
+        RETURNING id`, [ copy.id, actorId || null, `从证据 ${original.code || original.id} 复制目录位置`, original.id ]);
+      if (!version.rowCount) {
+        const error = new Error('源证据当前版本不存在');
+        error.code = 'EVIDENCE_NO_VERSION';
+        throw error;
+      }
+      await client.query(`
+        INSERT INTO evidence_aliases(alias,evidence_id,alias_kind)
+        SELECT alias,$1,alias_kind FROM evidence_aliases WHERE evidence_id=$2
+        ON CONFLICT(alias,evidence_id) DO NOTHING`, [ copy.id, original.id ]);
+      await this.recordAudit(client, actorId, 'copy_to_category', copy.id, {
+        sourceEvidenceId: original.id,
+        sourceCode: original.code,
+        categoryId,
+        category,
+        cloudCenterId,
+        blobId: original.blob_id,
+        reusedBlob: true,
+        status: 'pending_review',
+      });
+      await this.recordAudit(client, actorId, 'copied_to_category', original.id, {
+        copiedEvidenceId: copy.id,
+        categoryId,
+        category,
+        blobId: original.blob_id,
+      });
+      await client.query('COMMIT');
+      return { ...copy, versionId: version.rows[0].id, sourceEvidenceId: original.id };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async batchRejectEvidence({ projectId, evidenceIds, actorId }) {
     const client = await this.pool.connect();
     try {

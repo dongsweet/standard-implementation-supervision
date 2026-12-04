@@ -376,6 +376,34 @@ class EvidenceController extends Controller {
     }
   }
 
+  async copyEvidence() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const body = this.ctx.request.body || {};
+    try {
+      const copied = await this.ctx.service.evidence.copyEvidence(
+        project.id,
+        this.ctx.params.evidenceId,
+        body.categoryId,
+        this.ctx.session.userId
+      );
+      this.ctx.redirect(appendNotice(
+        safeReturnTo(body.returnTo),
+        '已添加到目标目录，新记录等待审核'
+      ));
+    } catch (error) {
+      if ([ 400, 404, 409 ].includes(error.status)) {
+        this.ctx.redirect(appendNotice(
+          safeReturnTo(body.returnTo),
+          '添加到其他目录失败：' + error.message,
+          { kind: 'modal' }
+        ));
+        return;
+      }
+      throw error;
+    }
+  }
+
   async batchReject() {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');

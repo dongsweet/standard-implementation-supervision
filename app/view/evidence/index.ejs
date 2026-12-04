@@ -497,6 +497,7 @@ const categoryUsable = category => {
         <div class="d-flex evidence-actions">
           <% if (canDownload) { %><a class="btn btn-sm btn-outline-primary" href="/evidence/<%= row.id %>/download">下载</a><% } %>
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-rename data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>">重命名</button><% } %>
+          <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-copy data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>">添加到其他目录</button><% } %>
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceMetadata<%= row.id.replace(/-/g, '') %>">维护信息</button><% } %>
           <% if (canReview && row.status === 'pending_review') { %>
             <form method="post" action="/evidence/<%= row.id %>/review"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>"><input type="hidden" name="status" value="active"><button class="btn btn-sm btn-success" type="submit">通过</button></form>
@@ -517,6 +518,27 @@ const categoryUsable = category => {
 </table></div>
 <% if (pageCount > 1) { %><div class="card-footer d-flex align-items-center"><span class="small text-secondary">第 <%= page %> / <%= pageCount %> 页</span><nav class="ms-auto"><ul class="pagination pagination-sm mb-0"><li class="page-item <%= page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page - 1 }) %>">上一页</a></li><li class="page-item <%= page >= pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page + 1 }) %>">下一页</a></li></ul></nav></div><% } %>
 </div>
+
+<% if (canReview) { %>
+<div class="modal fade" id="evidenceCopyModal" tabindex="-1" aria-labelledby="evidenceCopyTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
+    <form method="post" id="evidenceCopyForm">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="returnTo" value="<%= returnUrl %>">
+      <div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceCopyTitle">添加到其他目录</h2><div class="small text-secondary" data-evidence-copy-source></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+      <div class="modal-body">
+        <label class="form-label" for="evidenceCopyCategory">目标目录</label>
+        <select class="form-select" id="evidenceCopyCategory" name="categoryId" required>
+          <option value="">请选择目标目录</option>
+          <% categoryOptions.filter(categoryUsable).forEach(category => { %><option value="<%= category.id %>"><%= categoryOptionLabel(category) %></option><% }) %>
+        </select>
+        <div class="form-text mt-2">系统会新建一条业务证据记录，但复用同一文件版本和底层存储内容。两条记录之后可以独立审核、移动和维护。</div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">添加到目录</button></div>
+    </form>
+  </div></div>
+</div>
+<% } %>
 
 <% if (canContribute) { %>
 <div class="modal fade" id="evidenceUploadModal" tabindex="-1" aria-labelledby="evidenceUploadTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
@@ -673,6 +695,21 @@ const categoryUsable = category => {
         renameForm.action = '/evidence/' + encodeURIComponent(button.dataset.evidenceId) + '/rename';
         renameInput.value = button.dataset.evidenceName || '';
         bootstrap.Modal.getOrCreateInstance(renameModal).show();
+      });
+    });
+    document.querySelectorAll('[data-evidence-copy]').forEach(button => {
+      if (button.dataset.bound === 'true') return;
+      button.dataset.bound = 'true';
+      button.addEventListener('click', () => {
+        const modal = document.getElementById('evidenceCopyModal');
+        const form = document.getElementById('evidenceCopyForm');
+        const source = modal?.querySelector('[data-evidence-copy-source]');
+        const category = document.getElementById('evidenceCopyCategory');
+        if (!modal || !form || !category) return;
+        form.action = '/evidence/' + encodeURIComponent(button.dataset.evidenceId) + '/copy';
+        if (source) source.textContent = `源证据：${button.dataset.evidenceName || ''}`;
+        category.value = '';
+        bootstrap.Modal.getOrCreateInstance(modal).show();
       });
     });
   };
