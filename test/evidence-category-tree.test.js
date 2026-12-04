@@ -35,6 +35,7 @@ test('folder editor exposes move action and handles move errors on the same page
   const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
   const controller = fs.readFileSync(path.join(root, 'app/controller/evidence.js'), 'utf8');
   assert.match(view, /移动当前目录/);
+  assert.match(view, /if \(canReview && selectedCategory\?\.parent_id\)/);
   assert.match(view, /action="\/evidence\/categories\/<%= selectedCategory\.id %>\/move"/);
   assert.match(controller, /'目录移动失败：' \+ error\.message/);
   assert.match(controller, /safeReturnTo\(this\.ctx\.request\.body\?\.returnTo\)/);

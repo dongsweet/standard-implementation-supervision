@@ -564,7 +564,7 @@ const categoryUsable = category => {
 </div></div></div>
 <% }) } %>
 
-<% if (canReview) { %>
+<% if (canReview && selectedCategory?.parent_id) { %>
 <div class="modal fade" id="evidenceFolderMoveModal" tabindex="-1" aria-labelledby="evidenceFolderMoveTitle" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
     <form method="post" action="/evidence/categories/<%= selectedCategory.id %>/move" data-folder-move-form>
