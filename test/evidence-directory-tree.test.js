@@ -41,6 +41,11 @@ test('folder move targets exclude current folder descendants and other roots', (
     pathIds: [ 'root-a', 'subject', 'folder' ],
   }).map(item => item.id);
   assert.deepEqual(targets, [ 'root-a', 'subject', 'sibling' ]);
+  assert.deepEqual(moveFolderTargets(categories, {
+    id: 'folder',
+    rootId: 'root-a',
+    path_ids: [ 'root-a', 'subject', 'folder' ],
+  }).map(item => item.id), [ 'root-a', 'subject', 'sibling' ]);
   assert.ok(!targets.includes('folder'));
   assert.ok(!targets.includes('child'));
   assert.ok(!targets.includes('root-b'));

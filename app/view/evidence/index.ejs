@@ -1021,7 +1021,7 @@ const categoryUsable = category => {
     folderMoveNodes = [];
     folderMoveChildren = new Map();
     const byId = new Map(categories.map(category => [ category.id, category ]));
-    const forbidden = new Set(currentFolderMove.pathIds);
+    const forbidden = new Set([ currentFolderMove.id ]);
     const visit = parentId => {
       for (const child of categories.filter(category => category.parent_id === parentId)) {
         forbidden.add(child.id);

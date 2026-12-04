@@ -1,7 +1,7 @@
 'use strict';
 
 function normalizePathIds(category) {
-  return (category.path_ids || [ category.id ]).map(String);
+  return (category.path_ids || category.pathIds || [ category.id ]).map(String);
 }
 
 function branchLabel(category, centers = []) {
@@ -35,7 +35,7 @@ function moveEvidenceTargets(categories) {
 function moveFolderTargets(categories, folder) {
   if (!folder) return [];
   const byId = new Map(categories.map(category => [ category.id, category ]));
-  const forbidden = new Set(normalizePathIds(folder));
+  const forbidden = new Set([ folder.id ]);
   const visit = parentId => {
     for (const child of categories.filter(category => category.parent_id === parentId)) {
       forbidden.add(child.id);
