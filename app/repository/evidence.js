@@ -934,6 +934,8 @@ class EvidenceRepository {
       delete metadata.packageTreeSha256;
       delete metadata.packageMemberPath;
       delete metadata.sourceEvidenceId;
+      delete metadata.copiedFromEvidenceId;
+      delete metadata.copiedFromCode;
       if (metadata.systemType === 'package_member') delete metadata.systemType;
       const inserted = await client.query(`
         INSERT INTO evidence_materials
