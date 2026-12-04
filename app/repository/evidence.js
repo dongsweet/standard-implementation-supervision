@@ -880,24 +880,29 @@ class EvidenceRepository {
         error.code = 'EVIDENCE_NOT_FILE';
         throw error;
       }
-      const invalid = selected.rows.find(row => row.status !== 'pending_review');
-      if (invalid) {
-        const error = new Error(`证据“${invalid.name}”不是待审核状态，整批未驳回`);
-        error.code = 'EVIDENCE_REJECT_STATUS';
-        throw error;
+      const eligible = selected.rows.filter(row => row.status === 'pending_review');
+      const skipped = selected.rows.filter(row => row.status !== 'pending_review').map(row => ({
+        id: row.id,
+        name: row.name,
+        status: row.status,
+      }));
+      if (!eligible.length) {
+        await client.query('COMMIT');
+        return { updated: 0, skipped };
       }
+      const eligibleIds = eligible.map(row => row.id);
       const result = await client.query(`
         UPDATE evidence_materials
         SET status = 'rejected', updated_at = now()
         WHERE project_id = $1 AND id = ANY($2::uuid[])
-        RETURNING id`, [ projectId, evidenceIds ]);
+        RETURNING id`, [ projectId, eligibleIds ]);
       await client.query(`
         INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
         SELECT $1, 'evidence_batch_reject', 'evidence_material', id,
                jsonb_build_object('previousStatus', 'pending_review', 'status', 'rejected')
-        FROM unnest($2::uuid[]) id`, [ actorId || null, evidenceIds ]);
+        FROM unnest($2::uuid[]) id`, [ actorId || null, eligibleIds ]);
       await client.query('COMMIT');
-      return { updated: result.rowCount };
+      return { updated: result.rowCount, skipped };
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;

@@ -361,9 +361,12 @@ class EvidenceController extends Controller {
         body.evidenceIds,
         this.ctx.session.userId
       );
+      const skippedCount = result.skipped.length;
       this.ctx.redirect(appendNotice(
         safeReturnTo(body.returnTo),
-        `已驳回 ${result.updated} 项证据`
+        skippedCount
+          ? `已驳回 ${result.updated} 项证据，跳过 ${skippedCount} 项非待审核证据`
+          : `已驳回 ${result.updated} 项证据`
       ));
     } catch (error) {
       if (error.status === 400 || error.status === 404 || error.status === 409) {

@@ -169,7 +169,7 @@ test('batch move updates all selected files in one transaction', async () => {
   assert.ok(statements.some(call => call.statement.startsWith('INSERT INTO audit_logs')));
 });
 
-test('batch reject is limited to pending-review files and rolls back as a whole', async () => {
+test('batch reject processes pending-review files and skips other statuses', async () => {
   {
     const statements = [];
     const client = transactionClient((statement, values) => {
@@ -192,7 +192,7 @@ test('batch reject is limited to pending-review files and rolls back as a whole'
     const repository = new EvidenceRepository({ async connect() { return client; } });
     assert.deepEqual(await repository.batchRejectEvidence({
       projectId: 'project-1', evidenceIds: [ 'evidence-1', 'evidence-2' ], actorId: 'user-1',
-    }), { updated: 2 });
+    }), { updated: 2, skipped: [] });
     const update = statements.find(call => call.statement.startsWith('UPDATE evidence_materials SET status = \'rejected\''));
     assert.match(update.statement, /WHERE project_id = \$1 AND id = ANY\(\$2::uuid\[\]\)/);
     assert.ok(statements.some(call => /evidence_batch_reject/.test(call.statement)));
@@ -206,17 +206,30 @@ test('batch reject is limited to pending-review files and rolls back as a whole'
           rows: [
             { id: 'evidence-1', name: '待审核', status: 'pending_review', evidence_kind: 'file' },
             { id: 'evidence-2', name: '已归档', status: 'archived', evidence_kind: 'file' },
+            { id: 'evidence-3', name: '已驳回', status: 'rejected', evidence_kind: 'file' },
           ],
-          rowCount: 2,
+          rowCount: 3,
         };
       }
+      if (statement.startsWith('UPDATE evidence_materials SET status = \'rejected\'')) {
+        return { rows: [ { id: 'evidence-1' } ], rowCount: 1 };
+      }
+      if (statement.startsWith('INSERT INTO audit_logs')) return { rows: [], rowCount: 1 };
       throw new Error(`Unexpected query: ${statement}`);
     });
     const repository = new EvidenceRepository({ async connect() { return client; } });
-    await assert.rejects(() => repository.batchRejectEvidence({
-      projectId: 'project-1', evidenceIds: [ 'evidence-1', 'evidence-2' ], actorId: 'user-1',
-    }), error => error.code === 'EVIDENCE_REJECT_STATUS');
-    assert.ok(!statements.some(call => call.statement.startsWith('UPDATE evidence_materials')));
+    assert.deepEqual(await repository.batchRejectEvidence({
+      projectId: 'project-1', evidenceIds: [ 'evidence-1', 'evidence-2', 'evidence-3' ], actorId: 'user-1',
+    }), {
+      updated: 1,
+      skipped: [
+        { id: 'evidence-2', name: '已归档', status: 'archived' },
+        { id: 'evidence-3', name: '已驳回', status: 'rejected' },
+      ],
+    });
+    const update = statements.find(call => call.statement.startsWith('UPDATE evidence_materials SET status = \'rejected\''));
+    assert.deepEqual(update.values[1], [ 'evidence-1' ]);
+    assert.ok(statements.some(call => call.statement.startsWith('INSERT INTO audit_logs')));
   }
 });
 
@@ -303,6 +316,7 @@ test('exposes archive, delete, batch selection, move, and rename controls', () =
   assert.match(view, /action="\/evidence\/batch\/move"/);
   assert.match(view, /data-evidence-move-open/);
   assert.match(view, /formaction="\/evidence\/batch\/reject"/);
+  assert.match(view, /其他状态自动跳过/);
   assert.match(view, /data-move-search/);
   assert.match(view, /data-move-category/);
   assert.match(view, /formaction="\/evidence\/batch\/archive"/);

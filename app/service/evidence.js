@@ -562,7 +562,6 @@ class EvidenceService extends Service {
     } catch (error) {
       if (error.code === 'EVIDENCE_NOT_FOUND') this.ctx.throw(404, error.message);
       if (error.code === 'EVIDENCE_NOT_FILE') this.ctx.throw(409, error.message);
-      if (error.code === 'EVIDENCE_REJECT_STATUS') this.ctx.throw(409, error.message);
       throw error;
     }
   }
