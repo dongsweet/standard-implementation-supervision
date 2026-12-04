@@ -71,6 +71,55 @@ test('creates a blob, evidence record, version, and audit in one transaction', a
   assert.equal(statements.at(-1).statement, 'COMMIT');
 });
 
+test('copies evidence into a new directory record while reusing its current blob', async () => {
+  const statements = [];
+  const client = {
+    async query(sql, values = []) {
+      const statement = sql.replace(/\s+/g, ' ').trim();
+      statements.push({ statement, values });
+      if ([ 'BEGIN', 'COMMIT', 'ROLLBACK' ].includes(statement)) return { rows: [], rowCount: 0 };
+      if (statement.startsWith('SELECT e.*, v.blob_id')) {
+        return { rows: [ {
+          id: 'source-1', code: 'STAGE-E0001', name: '证据截图.jpg', evidence_kind: 'file',
+          status: 'active', metadata: { systemType: 'package_member', packageMemberId: 'member-1' },
+          import_source_paths: [ '原始目录/证据截图.jpg' ], content_hash: 'a'.repeat(64),
+          storage_key: `evidence-blobs/sha256/aa/${'a'.repeat(64)}`, blob_id: 'blob-1',
+          original_filename: '证据截图.jpg',
+        } ], rowCount: 1 };
+      }
+      if (statement.startsWith('SELECT id,name,is_active,is_virtual')) {
+        return { rows: [ { id: 'category-2', name: '另一目录', is_active: true, is_virtual: false } ], rowCount: 1 };
+      }
+      if (statement.startsWith('SELECT id FROM evidence_materials WHERE project_id=$1 AND category_id=$2')) {
+        return { rows: [], rowCount: 0 };
+      }
+      if (statement.startsWith('INSERT INTO evidence_materials')) {
+        return { rows: [ { id: 'copy-1', status: 'pending_review' } ], rowCount: 1 };
+      }
+      if (statement.startsWith('INSERT INTO evidence_versions')) return { rows: [ { id: 'version-copy-1' } ], rowCount: 1 };
+      if (statement.startsWith('INSERT INTO evidence_aliases')) return { rows: [], rowCount: 1 };
+      if (statement.startsWith('INSERT INTO audit_logs')) return { rows: [], rowCount: 1 };
+      throw new Error('Unexpected query: ' + statement);
+    },
+    release() {},
+  };
+  const repository = new EvidenceRepository({ async connect() { return client; } });
+  const result = await repository.copyEvidence({
+    projectId: 'project-1', evidenceId: 'source-1', categoryId: 'category-2',
+    category: '另一目录', actorId: 'user-1', candidateEligible: false,
+  });
+  assert.equal(result.id, 'copy-1');
+  assert.equal(result.sourceEvidenceId, 'source-1');
+  const insertMaterial = statements.find(call => call.statement.startsWith('INSERT INTO evidence_materials'));
+  assert.match(insertMaterial.statement, /copied_from_evidence_id/);
+  assert.match(insertMaterial.statement, /'pending_review'/);
+  assert.deepEqual(insertMaterial.values.slice(-2), [ false, 'source-1' ]);
+  const insertVersion = statements.find(call => call.statement.startsWith('INSERT INTO evidence_versions'));
+  assert.match(insertVersion.statement, /SELECT \$1,blob_id,1,original_filename/);
+  assert.match(insertVersion.statement, /evidence_id=\$4 AND is_current=true/);
+  assert.equal(statements.at(-1).statement, 'COMMIT');
+});
+
 test('resolves the answer standard item for chapter-scoped authorization', async () => {
   const repository = new EvidenceRepository({
     async query(sql, values = []) {
