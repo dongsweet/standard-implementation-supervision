@@ -202,6 +202,108 @@ class EvidenceRepository {
     return result.rows;
   }
 
+  async createBranchVirtualCategories({
+    projectId, parentId, actorId, namesByCenterId, description,
+  }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const parent = await client.query(`
+        SELECT id, is_periodic FROM evidence_categories
+        WHERE id = $1 AND project_id = $2 AND is_active = true
+        FOR UPDATE`, [ parentId, projectId ]);
+      if (!parent.rowCount) {
+        const error = new Error('父目录不存在或已停用');
+        error.code = 'CATEGORY_NOT_FOUND';
+        throw error;
+      }
+      const centers = await client.query(`
+        SELECT cc.id, cc.code, cc.name, cc.short_name
+        FROM project_cloud_centers pcc
+        JOIN cloud_centers cc ON cc.id = pcc.cloud_center_id
+        WHERE pcc.project_id = $1
+        ORDER BY cc.name, cc.code`, [ projectId ]);
+      if (!centers.rowCount) {
+        const error = new Error('当前项目尚未配置分支机构');
+        error.code = 'NO_PROJECT_BRANCHES';
+        throw error;
+      }
+      const existing = await client.query(`
+        SELECT id, name, reference_cloud_center_ids
+        FROM evidence_categories
+        WHERE project_id = $1 AND parent_id = $2 AND is_virtual = true
+        FOR UPDATE`, [ projectId, parentId ]);
+      const existingCenterIds = new Set(existing.rows.flatMap(row =>
+        Array.isArray(row.reference_cloud_center_ids) ? row.reference_cloud_center_ids : []));
+      const maxSort = await client.query(`
+        SELECT COALESCE(max(sort_order), 0)::integer AS max_sort
+        FROM evidence_categories
+        WHERE project_id = $1 AND parent_id = $2`, [ projectId, parentId ]);
+      let sortOrder = Number(maxSort.rows[0].max_sort) + 10;
+      const created = [];
+      const skipped = [];
+      for (const center of centers.rows) {
+        if (existingCenterIds.has(center.id)) {
+          skipped.push(center);
+          continue;
+        }
+        const branchCode = String(center.code || center.id)
+          .replace(/^BRANCH-/, '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+        const code = `BRANCH-DIR-${branchCode}-${Date.now().toString(36).toUpperCase()}-${created.length + 1}`.slice(0, 40);
+        const result = await client.query(`
+          INSERT INTO evidence_categories
+            (project_id, parent_id, code, name, description, sort_order, is_periodic,
+             content_periodicity, is_virtual, is_referenceable, reference_visibility,
+             reference_cloud_center_id, reference_cloud_center_ids, reference_aliases,
+             created_by, updated_at)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, 'none', true, false, 'branch',
+                  $8, $9::jsonb, '[]'::jsonb, $10, now())
+          RETURNING *`, [
+          projectId,
+          parentId,
+          code,
+          namesByCenterId[center.id],
+          description || `按项目分支机构自动创建：${center.short_name || center.name}`,
+          sortOrder,
+          parent.rows[0].is_periodic,
+          center.id,
+          JSON.stringify([ center.id ]),
+          actorId || null,
+        ]);
+        created.push({ ...result.rows[0], center });
+        existingCenterIds.add(center.id);
+        sortOrder += 10;
+      }
+      if (created.length) {
+        await client.query(`
+          INSERT INTO audit_logs
+            (actor_user_id, action, entity_type, entity_id, metadata)
+          VALUES ($1, 'evidence_batch_create_branch_categories', 'evidence_category', $2, $3::jsonb)`, [
+          actorId || null,
+          parentId,
+          JSON.stringify({
+            created: created.map(item => ({
+              id: item.id,
+              cloudCenterId: item.center.id,
+              cloudCenterName: item.center.name,
+            })),
+            skipped: skipped.map(center => ({
+              cloudCenterId: center.id,
+              cloudCenterName: center.name,
+            })),
+          }),
+        ]);
+      }
+      await client.query('COMMIT');
+      return { created, skipped, totalBranches: centers.rowCount };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async createCategory({ projectId, parentId = null, name, code, description, sortOrder, isPeriodic = false,
     isVirtual = false, isReferenceable = false, referenceVisibility = 'public', referenceCloudCenterId = null,
     contentPeriodicity = 'none',

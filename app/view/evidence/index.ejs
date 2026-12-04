@@ -141,6 +141,14 @@ const categoryUsable = category => {
       <% if (!inboxMode && canReview) { %>
         <% if (selectedCategory) { %>
           <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建子目录</button>
+          <% if (parentReferenceScope.visibility !== 'branch' && evidenceCenters.length) { %>
+            <form method="post" action="/evidence/categories/branches" data-confirm="将按当前项目的全部 <%= evidenceCenters.length %> 个分支创建虚拟目录，已有同分支目录会自动跳过。确认创建？" data-confirm-title="创建全部分支目录">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <input type="hidden" name="parentId" value="<%= selectedCategory.id %>">
+              <input type="hidden" name="returnTo" value="<%= returnUrl %>">
+              <button class="btn btn-sm btn-outline-primary" type="submit">创建全部分支目录</button>
+            </form>
+          <% } %>
           <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderEditPanel" aria-expanded="false" aria-controls="evidenceFolderEditPanel">编辑当前目录</button>
         <% } else { %>
           <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建一级目录</button>

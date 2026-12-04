@@ -195,6 +195,34 @@ class EvidenceController extends Controller {
     }
   }
 
+  async createBranchCategories() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const body = this.ctx.request.body || {};
+    try {
+      const result = await this.ctx.service.evidence.createBranchVirtualCategories(
+        project.id,
+        body.parentId,
+        this.ctx.session.userId
+      );
+      const skipped = result.skipped.length;
+      const message = skipped
+        ? `已新建 ${result.created.length} 个分支虚拟目录，跳过 ${skipped} 个已有分支`
+        : `已新建 ${result.created.length} 个分支虚拟目录`;
+      this.ctx.redirect(appendNotice(safeReturnTo(body.returnTo), message));
+    } catch (error) {
+      if (error.status === 400 || error.status === 404 || error.status === 409) {
+        this.ctx.redirect(appendNotice(
+          safeReturnTo(body.returnTo),
+          '批量创建分支目录失败：' + error.message,
+          { kind: 'modal' }
+        ));
+        return;
+      }
+      throw error;
+    }
+  }
+
   async updateCategory() {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');

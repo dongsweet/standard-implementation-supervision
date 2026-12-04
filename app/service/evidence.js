@@ -137,6 +137,40 @@ class EvidenceService extends Service {
     };
   }
 
+  async createBranchVirtualCategories(projectId, parentId, actorId) {
+    this.requireReview(projectId);
+    const normalizedParentId = String(parentId || '').trim();
+    if (!normalizedParentId) this.ctx.throw(400, '请先进入要创建分支目录的父目录');
+    const categories = await this.repository.listCategories(projectId);
+    const parent = categories.find(item => item.id === normalizedParentId);
+    if (!parent) this.ctx.throw(404, '父目录不存在或不属于当前项目');
+    if (!parent.is_active) this.ctx.throw(400, '父目录已停用，不能新增子目录');
+    if (inheritedReferenceScope(categories, normalizedParentId).visibility === 'branch') {
+      this.ctx.throw(409, '当前目录已经继承分支范围，不能再批量创建各分支目录');
+    }
+    const branchCenters = await this.ctx.app.db.query(`
+      SELECT cc.id, cc.code, cc.name, cc.short_name
+      FROM project_cloud_centers pcc
+      JOIN cloud_centers cc ON cc.id = pcc.cloud_center_id
+      WHERE pcc.project_id = $1
+      ORDER BY cc.name, cc.code`, [ projectId ]);
+    const namesByCenterId = Object.fromEntries(branchCenters.rows.map(center =>
+      [ center.id, internalVirtualContainerName() ]));
+    try {
+      return await this.repository.createBranchVirtualCategories({
+        projectId,
+        parentId: normalizedParentId,
+        actorId,
+        namesByCenterId,
+        description: `在“${parent.name}”下自动创建的全部分支虚拟目录`,
+      });
+    } catch (error) {
+      if (error.code === 'CATEGORY_NOT_FOUND') this.ctx.throw(404, error.message);
+      if (error.code === 'NO_PROJECT_BRANCHES') this.ctx.throw(400, error.message);
+      throw error;
+    }
+  }
+
   async createCategory(projectId, payload, actorId) {
     this.requireReview(projectId);
     const category = this.normalizeCategory(payload);

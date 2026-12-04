@@ -21,6 +21,7 @@ module.exports = app => {
   router.get('/evidence/duplicates', controller.evidenceDuplicate.index);
   router.post('/evidence', controller.evidence.upload);
   router.post('/evidence/categories', controller.evidence.createCategory);
+  router.post('/evidence/categories/branches', controller.evidence.createBranchCategories);
   router.post('/evidence/categories/:categoryId/move', controller.evidence.moveCategory);
   router.post('/evidence/categories/:categoryId/delete', controller.evidence.deleteCategory);
   router.post('/evidence/categories/:categoryId', controller.evidence.updateCategory);
