@@ -535,7 +535,11 @@ const categoryUsable = category => {
 </div></div></div>
 <% } %>
 
-<% if (canReview) { rows.filter(row => row.evidence_kind === 'file').forEach(row => { %>
+<% if (canReview) { rows.filter(row => row.evidence_kind === 'file').forEach(row => {
+  const metadataSources = Array.isArray(row.import_source_paths) ? row.import_source_paths.filter(Boolean) : [];
+  const sourceDescription = String(row.description || '').trim();
+  const editableDescription = sourceDescription.startsWith('来源：') ? '' : sourceDescription;
+%>
 <div class="modal fade" id="evidenceMetadata<%= row.id.replace(/-/g, '') %>" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
   <form method="post" action="/evidence/<%= row.id %>/metadata"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>">
     <div class="modal-header"><h2 class="modal-title fs-5">维护证据信息</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
@@ -543,7 +547,10 @@ const categoryUsable = category => {
       <div class="col-md-6"><label class="form-label">目录</label><select class="form-select" name="categoryId" required><option value="">请选择目录</option><% categoryOptions.filter(category => categoryUsable(category) || category.id === row.category_id).forEach(category => { %><option value="<%= category.id %>" <%= row.category_id === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %></option><% }) %></select></div>
       <div class="col-md-6"><label class="form-label">业务主题</label><input class="form-control" name="topic" maxlength="500" value="<%= row.topic || '' %>"></div>
       <div class="col-md-6"><label class="form-label">证据周期</label><input class="form-control" name="period" maxlength="20" value="<%= row.evidence_period || 'baseline' %>" placeholder="baseline、2026、2026-06 或 2026-Q2"></div>
-      <div class="col-12"><label class="form-label">说明</label><textarea class="form-control" name="description" rows="3" maxlength="2000"><%= row.description || '' %></textarea></div>
+      <div class="col-12"><label class="form-label">原始来源<% if (metadataSources.length > 1) { %> · <%= metadataSources.length %> 处<% } %></label>
+        <% if (metadataSources.length) { %><ol class="small evidence-source-list"><% metadataSources.forEach(source => { %><li class="evidence-source-path"><%= source %></li><% }) %></ol><% } else { %><div class="small text-warning">原始来源待补充</div><% } %>
+      </div>
+      <div class="col-12"><label class="form-label">说明</label><textarea class="form-control" name="description" rows="3" maxlength="2000"><%= editableDescription %></textarea></div>
       <div class="col-md-4"><label class="form-label">敏感级别</label><select class="form-select" name="confidentiality"><% Object.entries(confidentialityLabels).forEach(([value, label]) => { %><option value="<%= value %>" <%= row.confidentiality === value ? 'selected' : '' %>><%= label %></option><% }) %></select></div>
       <div class="col-md-4"><label class="form-label">生效日期</label><input class="form-control" name="effectiveFrom" type="date" value="<%= row.effective_from || '' %>"></div>
       <div class="col-md-4"><label class="form-label">失效日期</label><input class="form-control" name="effectiveTo" type="date" value="<%= row.effective_to || '' %>"></div>
