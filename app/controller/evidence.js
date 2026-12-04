@@ -351,6 +351,33 @@ class EvidenceController extends Controller {
     }
   }
 
+  async batchReject() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const body = this.ctx.request.body || {};
+    try {
+      const result = await this.ctx.service.evidence.batchRejectEvidence(
+        project.id,
+        body.evidenceIds,
+        this.ctx.session.userId
+      );
+      this.ctx.redirect(appendNotice(
+        safeReturnTo(body.returnTo),
+        `已驳回 ${result.updated} 项证据`
+      ));
+    } catch (error) {
+      if (error.status === 400 || error.status === 404 || error.status === 409) {
+        this.ctx.redirect(appendNotice(
+          safeReturnTo(body.returnTo),
+          '批量驳回失败：' + error.message,
+          { kind: 'modal' }
+        ));
+        return;
+      }
+      throw error;
+    }
+  }
+
   async batchArchive() {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');

@@ -860,6 +860,52 @@ class EvidenceRepository {
     }
   }
 
+  async batchRejectEvidence({ projectId, evidenceIds, actorId }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const selected = await client.query(`
+        SELECT id, name, status, evidence_kind
+        FROM evidence_materials
+        WHERE project_id = $1 AND id = ANY($2::uuid[])
+        FOR UPDATE`, [ projectId, evidenceIds ]);
+      if (selected.rowCount !== evidenceIds.length) {
+        const error = new Error('部分证据不存在或不属于当前项目');
+        error.code = 'EVIDENCE_NOT_FOUND';
+        throw error;
+      }
+      const notFile = selected.rows.find(row => row.evidence_kind !== 'file');
+      if (notFile) {
+        const error = new Error(`“${notFile.name}”不是证据文件，不能驳回`);
+        error.code = 'EVIDENCE_NOT_FILE';
+        throw error;
+      }
+      const invalid = selected.rows.find(row => row.status !== 'pending_review');
+      if (invalid) {
+        const error = new Error(`证据“${invalid.name}”不是待审核状态，整批未驳回`);
+        error.code = 'EVIDENCE_REJECT_STATUS';
+        throw error;
+      }
+      const result = await client.query(`
+        UPDATE evidence_materials
+        SET status = 'rejected', updated_at = now()
+        WHERE project_id = $1 AND id = ANY($2::uuid[])
+        RETURNING id`, [ projectId, evidenceIds ]);
+      await client.query(`
+        INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+        SELECT $1, 'evidence_batch_reject', 'evidence_material', id,
+               jsonb_build_object('previousStatus', 'pending_review', 'status', 'rejected')
+        FROM unnest($2::uuid[]) id`, [ actorId || null, evidenceIds ]);
+      await client.query('COMMIT');
+      return { updated: result.rowCount };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async batchArchiveEvidence({ projectId, evidenceIds, actorId }) {
     const client = await this.pool.connect();
     try {

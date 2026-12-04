@@ -425,6 +425,7 @@ const categoryUsable = category => {
   <strong>批量操作</strong>
   <span class="text-secondary small">已选 <span class="evidence-bulk-count" data-evidence-selected-count>0</span> 项</span>
   <button class="btn btn-sm btn-outline-primary" type="button" data-evidence-move-open disabled>批量移动</button>
+  <button class="btn btn-sm btn-outline-danger" type="submit" form="evidenceBatchForm" formaction="/evidence/batch/reject" data-batch-operation="reject" data-batch-confirm="所选证据必须全部为待审核状态。确认批量驳回？" data-batch-confirm-title="批量驳回">批量驳回</button>
   <button class="btn btn-sm btn-outline-secondary" type="submit" form="evidenceBatchForm" formaction="/evidence/batch/archive" data-batch-operation="archive" data-batch-confirm="归档后保留文件、来源和版本，但不再作为候选。确认归档所选证据？" data-batch-confirm-title="批量归档">批量归档</button>
   <button class="btn btn-sm btn-danger" type="submit" form="evidenceBatchForm" formaction="/evidence/batch/delete" data-batch-operation="delete" data-batch-confirm="确认永久删除所选证据？仅已驳回或已归档且未被引用的证据可删除，数据库记录和无引用对象存储文件都会删除。原始来源目录不会被修改。" data-batch-confirm-title="批量删除">批量删除</button>
 </div>
