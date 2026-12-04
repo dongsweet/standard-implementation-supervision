@@ -725,6 +725,7 @@ const categoryUsable = category => {
   const moveCategory = document.querySelector('[data-move-category]');
   const moveIds = document.querySelector('[data-move-selected-ids]');
   const moveCount = document.querySelector('[data-move-selected-count]');
+  const moveEvidenceCenters = <%- JSON.stringify(evidenceCenters || []).replace(/</g, '\\u003c') %>;
   const moveOpen = document.querySelector('[data-evidence-move-open]');
   const moveTree = document.querySelector('[data-move-tree]');
   let moveNodes = [];
@@ -784,7 +785,7 @@ const categoryUsable = category => {
       if (!category.is_virtual) return category.name;
       const centerId = category.reference_cloud_center_id
         || (Array.isArray(category.reference_cloud_center_ids) ? category.reference_cloud_center_ids[0] : null);
-      const center = (evidenceCenters || []).find(item => item.id === centerId);
+      const center = moveEvidenceCenters.find(item => item.id === centerId);
       const branch = center?.short_name || center?.name;
       return branch ? `分支：${branch}` : '<虚拟目录>';
     };

@@ -333,6 +333,8 @@ test('exposes archive, delete, batch selection, move, and rename controls', () =
   assert.match(view, /fetch\('\/api\/evidence\/categories'/);
   assert.match(view, /await loadMoveTree\(\)/);
   assert.match(view, /const renderMoveTree = categories =>/);
+  assert.match(view, /const moveEvidenceCenters =/);
+  assert.match(view, /moveEvidenceCenters\.find/);
   assert.match(view, /setExpandedState\(node, false\)/);
   assert.match(view, /虚拟目录 · \$\{parent\?\.name \|\| ''\}/);
   assert.match(view, /node\.setAttribute\('aria-level', String\(pathIds\.length\)\)/);
