@@ -381,6 +381,7 @@ const categoryUsable = category => {
           </div>
         </section>
         <div class="evidence-folder-editor-actions">
+          <% if (selectedCategory.parent_id) { %><button class="btn btn-sm btn-outline-primary" type="button" data-folder-move-open>移动当前目录</button><% } %>
           <button class="btn btn-sm btn-outline-danger" type="submit" form="deleteCategoryForm">删除目录</button>
           <button class="btn btn-sm btn-primary" type="submit">保存目录设置</button>
         </div>
@@ -564,6 +565,29 @@ const categoryUsable = category => {
 <% }) } %>
 
 <% if (canReview) { %>
+<div class="modal fade" id="evidenceFolderMoveModal" tabindex="-1" aria-labelledby="evidenceFolderMoveTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
+    <form method="post" action="/evidence/categories/<%= selectedCategory.id %>/move" data-folder-move-form>
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="returnTo" value="<%= returnUrl %>">
+      <input type="hidden" name="parentId" data-folder-move-parent>
+      <div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceFolderMoveTitle">移动当前目录</h2><div class="small text-secondary">选择新的父目录，当前目录及其下游内容会一起移动</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+      <div class="modal-body">
+        <label class="form-label" for="evidenceFolderMoveSearch">查找目标父目录</label>
+        <input class="form-control form-control-sm mb-2" id="evidenceFolderMoveSearch" data-folder-move-search placeholder="输入目录名称、编号或分支" autocomplete="off">
+        <div class="d-flex align-items-center justify-content-between gap-2">
+          <label class="form-label mb-1" id="evidenceFolderMoveTarget">目标父目录</label>
+          <button class="btn btn-link btn-sm p-0" type="button" data-folder-move-expand-all>全部展开</button>
+        </div>
+        <div class="evidence-move-tree" role="tree" aria-labelledby="evidenceFolderMoveTarget" data-folder-move-tree>
+          <div class="small text-secondary p-2">正在加载目录…</div>
+        </div>
+        <div class="form-text">目标父目录必须与当前目录属于同一个一级目录；当前目录、其子目录和其他一级目录不能作为目标。</div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">移动至此目录</button></div>
+    </form>
+  </div></div>
+</div>
 <div class="modal fade" id="evidenceMoveModal" tabindex="-1" aria-labelledby="evidenceMoveTitle" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
     <form method="post" action="/evidence/batch/move" id="evidenceMoveForm">
@@ -736,8 +760,15 @@ const categoryUsable = category => {
   const moveIds = document.querySelector('[data-move-selected-ids]');
   const moveCount = document.querySelector('[data-move-selected-count]');
   const moveEvidenceCenters = <%- JSON.stringify(evidenceCenters || []).replace(/</g, '\\u003c') %>;
+  const currentFolderMove = <%- JSON.stringify(selectedCategory ? {
+    id: selectedCategory.id,
+    parentId: selectedCategory.parent_id,
+    rootId: selectedCategory.root_id,
+    pathIds: String(selectedCategory.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean),
+  } : null).replace(/</g, '\\u003c') %>;
   const moveOpen = document.querySelector('[data-evidence-move-open]');
   const moveTree = document.querySelector('[data-move-tree]');
+  const folderMoveTree = document.querySelector('[data-folder-move-tree]');
   let moveNodes = [];
   let childrenByParent = new Map();
   let moveTreeQuery = '';
@@ -767,6 +798,14 @@ const categoryUsable = category => {
       item.setAttribute('aria-selected', String(selected));
     });
   };
+  const folderMoveModal = document.getElementById('evidenceFolderMoveModal');
+  const folderMoveSearch = document.querySelector('[data-folder-move-search]');
+  const folderMoveParent = document.querySelector('[data-folder-move-parent]');
+  const folderMoveOpen = document.querySelector('[data-folder-move-open]');
+  const folderMoveForm = document.querySelector('[data-folder-move-form]');
+  let folderMoveNodes = [];
+  let folderMoveChildren = new Map();
+  let folderMoveQuery = '';
   const resetMoveTree = () => {
     moveTreeQuery = '';
     moveNodes.forEach(node => {
@@ -941,6 +980,198 @@ const categoryUsable = category => {
     applyTreeVisibility();
     if (empty) empty.hidden = matched.length > 0;
   });
+  const folderSetExpanded = (node, expanded) => {
+    node.dataset.moveExpanded = String(expanded);
+    node.querySelector('[data-move-toggle]')?.setAttribute('aria-expanded', String(expanded));
+  };
+  const folderApplyVisibility = () => {
+    const walk = (parentId, parentVisible) => {
+      for (const child of folderMoveChildren.get(parentId) || []) {
+        const matchesSearch = !folderMoveQuery || child.dataset.moveFilterVisible === 'true';
+        const visible = parentVisible && matchesSearch;
+        child.hidden = !visible;
+        walk(child.dataset.moveId, visible && child.dataset.moveExpanded === 'true');
+      }
+    };
+    walk('', true);
+  };
+  const folderSelect = node => {
+    if (!folderMoveParent) return;
+    folderMoveParent.value = node?.dataset.moveId || '';
+    folderMoveNodes.forEach(item => {
+      const selected = item === node;
+      item.classList.toggle('is-selected', selected);
+      item.setAttribute('aria-selected', String(selected));
+    });
+  };
+  const folderReset = () => {
+    folderMoveQuery = '';
+    folderMoveNodes.forEach(node => {
+      node.dataset.moveFilterVisible = 'true';
+      folderSetExpanded(node, false);
+    });
+    folderApplyVisibility();
+    folderSelect(null);
+    const expand = document.querySelector('[data-folder-move-expand-all]');
+    if (expand) expand.textContent = '全部展开';
+  };
+  const renderFolderMoveTree = categories => {
+    if (!folderMoveTree || !currentFolderMove) return;
+    folderMoveTree.replaceChildren();
+    folderMoveNodes = [];
+    folderMoveChildren = new Map();
+    const byId = new Map(categories.map(category => [ category.id, category ]));
+    const forbidden = new Set(currentFolderMove.pathIds);
+    const visit = parentId => {
+      for (const child of categories.filter(category => category.parent_id === parentId)) {
+        forbidden.add(child.id);
+        visit(child.id);
+      }
+    };
+    visit(currentFolderMove.id);
+    const usable = categories.filter(category => {
+      const pathIds = (category.path_ids || [ category.id ]).map(String);
+      return !forbidden.has(category.id)
+        && category.is_active
+        && pathIds.includes(currentFolderMove.rootId)
+        && pathIds.slice(0, -1).every(id => byId.get(id)?.is_active);
+    });
+    const labelFor = category => {
+      if (!category.is_virtual) return category.name;
+      const centerId = category.reference_cloud_center_id
+        || (Array.isArray(category.reference_cloud_center_ids) ? category.reference_cloud_center_ids[0] : null);
+      const center = moveEvidenceCenters.find(item => item.id === centerId);
+      const branch = center?.short_name || center?.name;
+      return branch ? `分支：${branch}` : '<虚拟目录>';
+    };
+    for (const category of usable) {
+      const pathIds = (category.path_ids || [ category.id ]).map(String);
+      const parentId = pathIds.length > 1 ? pathIds[pathIds.length - 2] : '';
+      const parent = byId.get(parentId);
+      const hasChildren = usable.some(item => item.parent_id === category.id);
+      const node = document.createElement('div');
+      node.className = `evidence-move-node${category.is_virtual ? ' is-virtual' : ''}`;
+      node.setAttribute('role', 'treeitem');
+      node.tabIndex = 0;
+      node.setAttribute('aria-level', String(pathIds.length));
+      node.style.paddingLeft = `calc(.35rem + ${Math.max(0, pathIds.length - 1)} * 1.2rem)`;
+      node.dataset.moveNode = '';
+      node.dataset.moveId = category.id;
+      node.dataset.moveParent = parentId;
+      node.dataset.movePath = pathIds.join(',');
+      node.dataset.moveLabel = pathIds.map(id => byId.get(id)).filter(Boolean)
+        .map(item => item.is_virtual ? labelFor(item) : item.name)
+        .join(' / ').normalize('NFKC').toLowerCase();
+      node.dataset.moveExpanded = 'false';
+      node.dataset.moveFilterVisible = 'true';
+      node.setAttribute('aria-selected', 'false');
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = `evidence-move-toggle${hasChildren ? '' : ' is-leaf'}`;
+      toggle.dataset.moveToggle = '';
+      toggle.setAttribute('aria-label', '展开或收起');
+      toggle.setAttribute('aria-expanded', 'false');
+      const icon = document.createElement('span');
+      icon.className = 'evidence-move-toggle-icon';
+      icon.textContent = '›';
+      toggle.append(icon);
+      const nodeIcon = document.createElement('span');
+      nodeIcon.className = 'evidence-move-node-icon';
+      nodeIcon.setAttribute('aria-hidden', 'true');
+      nodeIcon.textContent = category.is_virtual ? '◇' : '▰';
+      const label = document.createElement('span');
+      label.className = 'evidence-move-node-label';
+      label.textContent = labelFor(category);
+      const meta = document.createElement('span');
+      meta.className = 'evidence-move-node-meta';
+      meta.textContent = category.is_virtual
+        ? `虚拟目录 · ${parent?.name || ''}`
+        : (category.child_count ? `${category.child_count} 个子目录` : '');
+      node.append(toggle, nodeIcon, label, meta);
+      toggle.addEventListener('click', event => {
+        event.stopPropagation();
+        folderSetExpanded(node, node.dataset.moveExpanded !== 'true');
+        folderApplyVisibility();
+      });
+      node.addEventListener('click', () => folderSelect(node));
+      node.addEventListener('keydown', event => {
+        if (!['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        folderSelect(node);
+      });
+      folderMoveTree.append(node);
+      folderMoveNodes.push(node);
+      if (!folderMoveChildren.has(parentId)) folderMoveChildren.set(parentId, []);
+      folderMoveChildren.get(parentId).push(node);
+    }
+    const empty = document.createElement('div');
+    empty.className = 'small text-secondary p-2';
+    empty.dataset.moveEmpty = '';
+    empty.hidden = true;
+    empty.textContent = '没有可用的目标父目录';
+    folderMoveTree.append(empty);
+    folderReset();
+  };
+  folderMoveOpen?.addEventListener('click', async () => {
+    if (!folderMoveModal || !folderMoveTree) return;
+    const loading = document.createElement('div');
+    loading.className = 'small text-secondary p-2';
+    loading.textContent = '正在加载目录…';
+    folderMoveTree.replaceChildren(loading);
+    folderMoveNodes = [];
+    folderMoveChildren = new Map();
+    try {
+      const response = await fetch('/api/evidence/categories?folderMoveId=' + encodeURIComponent(currentFolderMove?.id || ''), {
+        headers: { Accept: 'application/json' }, credentials: 'same-origin',
+      });
+      const payload = await response.json();
+      if (!response.ok || !Array.isArray(payload.data)) throw new Error(payload.message || '目录加载失败');
+      if (folderMoveSearch) folderMoveSearch.value = '';
+      renderFolderMoveTree(payload.data);
+      bootstrap.Modal.getOrCreateInstance(folderMoveModal).show();
+    } catch (error) {
+      folderMoveTree.replaceChildren();
+      const failure = document.createElement('div');
+      failure.className = 'small text-danger p-2';
+      failure.textContent = error.message || '目录加载失败';
+      folderMoveTree.append(failure);
+      bootstrap.Modal.getOrCreateInstance(folderMoveModal).show();
+    }
+  });
+  document.querySelector('[data-folder-move-expand-all]')?.addEventListener('click', event => {
+    const expanded = event.currentTarget.textContent.trim() === '全部展开';
+    folderMoveNodes.forEach(node => folderSetExpanded(node, expanded));
+    folderApplyVisibility();
+    event.currentTarget.textContent = expanded ? '全部收起' : '全部展开';
+  });
+  folderMoveSearch?.addEventListener('input', () => {
+    const query = folderMoveSearch.value.normalize('NFKC').trim().toLowerCase();
+    const empty = folderMoveTree?.querySelector('[data-move-empty]');
+    if (!query) {
+      folderReset();
+      if (empty) empty.hidden = true;
+      return;
+    }
+    folderMoveQuery = query;
+    const matched = folderMoveNodes.filter(node => node.dataset.moveLabel.includes(query));
+    const matchedIds = new Set(matched.flatMap(node => node.dataset.movePath.split(',')));
+    folderMoveNodes.forEach(node => {
+      const visible = matchedIds.has(node.dataset.moveId);
+      node.dataset.moveFilterVisible = String(visible);
+      if (visible && folderMoveChildren.get(node.dataset.moveId)?.some(child =>
+        matchedIds.has(child.dataset.moveId))) {
+        folderSetExpanded(node, true);
+      }
+    });
+    folderApplyVisibility();
+    if (empty) empty.hidden = matched.length > 0;
+  });
+  folderMoveForm?.addEventListener('submit', event => {
+    if (folderMoveParent?.value) return;
+    event.preventDefault();
+    window.showAppToast?.('请选择目标父目录');
+  });
+
   syncBatchSelection();
 
   bindEvidenceTableActions();

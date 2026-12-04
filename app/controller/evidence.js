@@ -4,6 +4,10 @@ const Controller = require('egg').Controller;
 const { appendNotice } = require('../lib/redirectNotice');
 const { categoryPathLabel } = require('../lib/evidenceCategoryTree');
 const {
+  moveEvidenceTargets,
+  moveFolderTargets,
+} = require('../lib/evidenceDirectoryTree');
+const {
   inheritedReferenceScope,
   visibleFolderChildren,
 } = require('../lib/evidenceVirtualFolders');
@@ -283,13 +287,28 @@ class EvidenceController extends Controller {
   async moveCategory() {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');
-    await this.ctx.service.evidence.moveCategory(
-      project.id,
-      this.ctx.params.categoryId,
-      this.ctx.request.body?.parentId,
-      this.ctx.session.userId
-    );
-    this.ctx.redirect(appendNotice('/evidence', '证据目录层级已调整'));
+    try {
+      await this.ctx.service.evidence.moveCategory(
+        project.id,
+        this.ctx.params.categoryId,
+        this.ctx.request.body?.parentId,
+        this.ctx.session.userId
+      );
+      this.ctx.redirect(appendNotice(
+        safeReturnTo(this.ctx.request.body?.returnTo),
+        '证据目录层级已调整'
+      ));
+    } catch (error) {
+      if (error.status === 400 || error.status === 404 || error.status === 409) {
+        this.ctx.redirect(appendNotice(
+          safeReturnTo(this.ctx.request.body?.returnTo),
+          '目录移动失败：' + error.message,
+          { kind: 'modal' }
+        ));
+        return;
+      }
+      throw error;
+    }
   }
 
   async updateMetadata() {
@@ -519,21 +538,33 @@ class EvidenceController extends Controller {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');
     const categories = await this.ctx.service.evidence.categories(project.id);
-    this.ctx.body = {
-      data: categories.map(category => ({
-        id: category.id,
-        parent_id: category.parent_id,
-        code: category.code,
-        name: category.name,
-        path_ids: category.path_ids,
-        is_active: category.is_active,
-        is_virtual: category.is_virtual,
-        reference_visibility: category.reference_visibility,
-        reference_cloud_center_id: category.reference_cloud_center_id,
-        reference_cloud_center_ids: category.reference_cloud_center_ids,
-        child_count: category.child_count,
-      })),
-    };
+    const tree = categories.map(category => ({
+      id: category.id,
+      parent_id: category.parent_id,
+      code: category.code,
+      name: category.name,
+      path_ids: category.path_ids,
+      root_id: category.root_id,
+      is_active: category.is_active,
+      is_virtual: category.is_virtual,
+      reference_visibility: category.reference_visibility,
+      reference_cloud_center_id: category.reference_cloud_center_id,
+      reference_cloud_center_ids: category.reference_cloud_center_ids,
+      child_count: category.child_count,
+    }));
+    const folderMoveId = String(this.ctx.query.folderMoveId || '').trim();
+    let data = moveEvidenceTargets(tree);
+    if (folderMoveId) {
+      const folder = tree.find(category => category.id === folderMoveId);
+      if (!folder) this.ctx.throw(404, '当前目录不存在或不属于当前项目');
+      data = moveFolderTargets(tree, {
+        id: folder.id,
+        parentId: folder.parent_id,
+        rootId: folder.root_id,
+        pathIds: folder.path_ids,
+      });
+    }
+    this.ctx.body = { data };
   }
 
   async options() {

@@ -335,6 +335,13 @@ test('exposes archive, delete, batch selection, move, and rename controls', () =
   assert.match(view, /const renderMoveTree = categories =>/);
   assert.match(view, /const moveEvidenceCenters =/);
   assert.match(view, /moveEvidenceCenters\.find/);
+  assert.match(view, /data-folder-move-open/);
+  assert.match(view, /id="evidenceFolderMoveModal"/);
+  assert.match(view, /data-folder-move-form/);
+  assert.match(view, /data-folder-move-tree/);
+  assert.match(view, /renderFolderMoveTree/);
+  assert.match(view, /!forbidden\.has\(category\.id\)/);
+  assert.match(view, /folderMoveForm\?\.addEventListener\('submit'/);
   assert.match(view, /setExpandedState\(node, false\)/);
   assert.match(view, /虚拟目录 · \$\{parent\?\.name \|\| ''\}/);
   assert.match(view, /node\.setAttribute\('aria-level', String\(pathIds\.length\)\)/);
