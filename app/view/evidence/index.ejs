@@ -104,8 +104,9 @@ const categoryUsable = category => {
 
 %>
 <style>
-  .evidence-folder-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(16rem,1fr)); gap:.75rem; }
-  .evidence-folder-card { color:inherit; text-decoration:none; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); transition:border-color .15s,box-shadow .15s; }
+  .evidence-folder-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(16rem,100%),1fr)); gap:.75rem; }
+  .evidence-folder-card { min-width:0; overflow:hidden; color:inherit; text-decoration:none; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); transition:border-color .15s,box-shadow .15s; }
+  .evidence-folder-card .evidence-folder-title { display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .evidence-folder-card:hover { border-color:var(--bs-primary); box-shadow:0 .25rem .75rem rgba(13,110,253,.1); color:inherit; }
   .evidence-folder-icon { position:relative; width:2rem; height:1.45rem; flex:0 0 auto; border-radius:.2rem .3rem .3rem .3rem; background:#f4b942; box-shadow:inset 0 -2px rgba(0,0,0,.08); }
   .evidence-folder-icon::before { content:""; position:absolute; left:0; top:-.32rem; width:1rem; height:.55rem; border-radius:.2rem .2rem 0 0; background:#f4b942; }
@@ -237,7 +238,7 @@ const categoryUsable = category => {
                 <% } %>
                 <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="newFolderVirtual" name="isVirtual" value="on" data-folder-virtual><label class="form-check-label" for="newFolderVirtual">虚拟目录</label></div>
               </div>
-              <div class="form-text">虚拟目录无需填写名称，只用于继承周期和分支等属性，不作为最终证据引用。</div>
+              <div class="form-text">虚拟目录可以存放文件和普通子目录；它只用于继承周期、分支等属性，本身及其内部文件不作为独立证据引用。</div>
             </div>
           </div>
         </section>
@@ -289,7 +290,7 @@ const categoryUsable = category => {
                 <option value="yearly">按年</option>
               </select>
             </div>
-            <div class="col-lg-8"><div class="form-text mb-2">启用后，直接成员名称必须为 YYYYMM 或 YYYYMMDD；季度按 01/04/07/10，半年按 01/07，年度按 01。</div></div>
+            <div class="col-lg-8"><div class="form-text mb-2">虚拟目录可以存放文件和普通子目录，但内部文件不作为独立证据候选。启用周期后，直接成员名称必须为 YYYYMM 或 YYYYMMDD；季度按 01/04/07/10，半年按 01/07，年度按 01。</div></div>
           </div>
         </section>
         <div class="evidence-folder-editor-actions"><button class="btn btn-sm btn-primary" type="submit">创建目录</button></div>
@@ -322,7 +323,7 @@ const categoryUsable = category => {
                 <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editFolderVirtual" name="isVirtual" value="on" data-folder-virtual <%= selectedCategory.is_virtual ? 'checked' : '' %>><label class="form-check-label" for="editFolderVirtual">虚拟目录</label></div>
                 <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="editEvidenceFolderActive" name="isActive" value="on" <%= selectedCategory.is_active ? 'checked' : '' %>><label class="form-check-label" for="editEvidenceFolderActive">启用</label></div>
               </div>
-              <div class="form-text">虚拟目录无需填写名称，只用于继承周期和分支等属性，不作为最终证据引用。</div>
+              <div class="form-text">虚拟目录可以存放文件和普通子目录；它只用于继承周期、分支等属性，本身及其内部文件不作为独立证据引用。</div>
             </div>
           </div>
         </section>
@@ -415,7 +416,7 @@ const categoryUsable = category => {
           <div class="p-3 d-flex align-items-start gap-3">
             <span class="evidence-folder-icon" aria-hidden="true"></span>
             <div class="min-w-0 flex-grow-1">
-              <div class="fw-semibold text-truncate"><%= category.code %> · <%= category.name %></div>
+              <div class="fw-semibold evidence-folder-title" title="<%= category.code %> · <%= category.name %>"><%= category.code %> · <%= category.name %></div>
               <div class="evidence-folder-meta mt-1">直属 <%= category.direct_total %> 项<% if (category.direct_pending_count) { %> · 待审核 <%= category.direct_pending_count %><% } %></div>
               <div class="evidence-folder-meta">子树共 <%= category.total %> 项<% if (category.child_count) { %> · <%= category.child_count %> 个子目录<% } %><% if (Number(category.size_bytes)) { %> · <%= formatBytes(category.size_bytes) %><% } %></div>
               <div class="evidence-folder-attributes mt-2"><span>分支：<%= folderBranchLabel(category) %></span><span>最终证据：<%= category.is_referenceable ? '是' : '否' %></span><span>成员周期：<%= folderPeriodicityLabel(category) %></span></div>
@@ -430,7 +431,8 @@ const categoryUsable = category => {
           <div class="p-3 d-flex align-items-start gap-3">
             <span class="evidence-folder-icon <%= category.is_virtual ? 'is-transparent' : '' %>" aria-hidden="true"></span>
             <div class="min-w-0 flex-grow-1">
-              <div class="fw-semibold text-truncate"><% if (category.is_virtual) { %><span class="<%= folderBranchLabel(category) === '公共' ? 'text-secondary' : '' %>"><%= virtualFolderLabel(category) %></span><% } else { %><%= category.name %><% } %></div>
+              <% const categoryTitle = category.is_virtual ? virtualFolderLabel(category) : category.name; %>
+              <div class="fw-semibold evidence-folder-title" title="<%= categoryTitle %>"><% if (category.is_virtual) { %><span class="<%= folderBranchLabel(category) === '公共' ? 'text-secondary' : '' %>"><%= categoryTitle %></span><% } else { %><%= categoryTitle %><% } %></div>
               <% const childSummary = folderChildSummary(category); %>
               <div class="evidence-folder-meta mt-1">直属 <%= category.direct_total %> 项<% if (category.direct_pending_count) { %> · 待审核 <%= category.direct_pending_count %><% } %></div>
               <div class="evidence-folder-meta">子树共 <%= category.total %> 项<% if (category.child_count) { %> · <%= childSummary.virtual %> 个虚拟目录 · <%= childSummary.regular %> 个子目录<% } %><% if (Number(category.size_bytes)) { %> · <%= formatBytes(category.size_bytes) %><% } %></div>
@@ -580,7 +582,7 @@ const categoryUsable = category => {
           <div class="small text-secondary p-2" data-move-empty hidden>没有匹配的目录</div>
         </div>
         <input type="hidden" name="categoryId" data-move-category>
-        <div class="form-text">目标目录会决定移动后的分支范围和候选资格。虚拟目录中的文件不能单独引用。</div>
+        <div class="form-text">目标目录会决定移动后的分支范围和候选资格。文件可以移动到虚拟目录中保存，但会从独立证据候选中排除。</div>
       </div>
       <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">移动到所选目录</button></div>
     </form>
