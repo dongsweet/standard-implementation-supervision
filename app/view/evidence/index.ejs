@@ -558,7 +558,7 @@ const categoryUsable = category => {
             const hasChildren = categories.some(item => item.parent_id === category.id);
             const expandedByDefault = pathIds.length <= 2 || (selectedCategory && pathIds.includes(selectedCategory.id));
           %>
-            <div class="evidence-move-node <%= category.is_virtual ? 'is-virtual' : '' %>" role="treeitem" tabindex="0" data-move-node data-move-id="<%= category.id %>" data-move-parent="<%= parentKey %>" data-move-path="<%= pathIds.join(',') %>" data-move-label="<%= searchText %>" data-move-expanded="<%= expandedByDefault ? 'true' : 'false' %>" aria-selected="false">
+            <div class="evidence-move-node <%= category.is_virtual ? 'is-virtual' : '' %>" role="treeitem" tabindex="0" aria-level="<%= pathIds.length %>" style="padding-left:calc(.35rem + <%= Math.max(0, pathIds.length - 1) %> * 1.2rem)" data-move-node data-move-id="<%= category.id %>" data-move-parent="<%= parentKey %>" data-move-path="<%= pathIds.join(',') %>" data-move-label="<%= searchText %>" data-move-expanded="<%= expandedByDefault ? 'true' : 'false' %>" aria-selected="false">
               <button class="evidence-move-toggle <%= hasChildren ? '' : 'is-leaf' %>" type="button" data-move-toggle aria-label="展开或收起" aria-expanded="<%= expandedByDefault ? 'true' : 'false' %>"><span class="evidence-move-toggle-icon">›</span></button>
               <span class="evidence-move-node-icon" aria-hidden="true"><%= category.is_virtual ? '◇' : '▰' %></span>
               <span class="evidence-move-node-label"><%= label %></span>

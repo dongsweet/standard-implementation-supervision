@@ -325,6 +325,8 @@ test('exposes archive, delete, batch selection, move, and rename controls', () =
   assert.match(view, /data-move-toggle/);
   assert.match(view, /data-move-parent/);
   assert.match(view, /data-move-expanded/);
+  assert.match(view, /aria-level="<%= pathIds\.length %>"/);
+  assert.match(view, /padding-left:calc\(\.35rem \+ <%= Math\.max\(0, pathIds\.length - 1\) %> \* 1\.2rem\)/);
   assert.match(view, /没有匹配的目录/);
   assert.match(view, /const hasChildren = categories\.some/);
   assert.match(view, /formaction="\/evidence\/batch\/archive"/);
