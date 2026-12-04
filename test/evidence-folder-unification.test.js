@@ -72,7 +72,7 @@ test('virtual containers have internal names and remain manageable without a tec
   assert.doesNotMatch(view, /canContribute && !selectedCategory\?\.is_virtual/);
   assert.doesNotMatch(view, /!category\.is_active \|\| category\.is_virtual/);
   const usableStart = view.indexOf('const categoryUsable = category =>');
-  const usableEnd = view.indexOf('const categoryMoveTarget = category =>');
+  const usableEnd = view.indexOf('%>', usableStart);
   assert.ok(usableStart >= 0 && usableEnd > usableStart);
   const usableSource = view.slice(usableStart, usableEnd);
   assert.doesNotMatch(usableSource, /is_virtual/);

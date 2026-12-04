@@ -515,6 +515,27 @@ class EvidenceController extends Controller {
     this.ctx.body = data;
   }
 
+  async categoryTree() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const categories = await this.ctx.service.evidence.categories(project.id);
+    this.ctx.body = {
+      data: categories.map(category => ({
+        id: category.id,
+        parent_id: category.parent_id,
+        code: category.code,
+        name: category.name,
+        path_ids: category.path_ids,
+        is_active: category.is_active,
+        is_virtual: category.is_virtual,
+        reference_visibility: category.reference_visibility,
+        reference_cloud_center_id: category.reference_cloud_center_id,
+        reference_cloud_center_ids: category.reference_cloud_center_ids,
+        child_count: category.child_count,
+      })),
+    };
+  }
+
   async options() {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');

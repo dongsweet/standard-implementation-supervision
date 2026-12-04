@@ -91,6 +91,7 @@ test('registers evidence pages and answer-link APIs before generic application p
   assert.match(router, /router\.get\('\/evidence\/duplicates', controller\.evidenceDuplicate\.index\)/);
   assert.match(router, /router\.post\('\/api\/answers\/:answerId\/evidence\/link'/);
   assert.match(router, /router\.get\('\/evidence\/:evidenceId\/download'/);
+  assert.match(router, /router\.get\('\/api\/evidence\/categories'/);
 });
 
 test('shows original evidence sources in candidate review and keeps duplicate governance review-only', () => {

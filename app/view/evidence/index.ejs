@@ -101,14 +101,7 @@ const categoryUsable = category => {
   const ancestry = (category.path_ids || [ category.id ]).slice(0, -1);
   return ancestry.every(id => categories.find(item => item.id === id)?.is_active);
 };
-const categoryMoveTarget = category => {
-  if (!category.is_active) return false;
-  const ancestry = (category.path_ids || [ category.id ]).slice(0, -1);
-  return ancestry.every(id => categories.find(item => item.id === id)?.is_active);
-};
-const moveCategoryOptions = Array.from(new Map(
-  categoryOptions.filter(categoryMoveTarget).map(category => [ category.id, category ])
-).values());
+
 %>
 <style>
   .evidence-folder-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(16rem,1fr)); gap:.75rem; }
@@ -576,21 +569,7 @@ const moveCategoryOptions = Array.from(new Map(
           <button class="btn btn-link btn-sm p-0" type="button" data-move-expand-all>全部展开</button>
         </div>
         <div class="evidence-move-tree" role="tree" aria-labelledby="evidenceMoveCategory" data-move-tree>
-          <% moveCategoryOptions.forEach(category => {
-            const pathIds = (category.path_ids || [ category.id ]).map(String);
-            const parentKey = pathIds.length > 1 ? pathIds[pathIds.length - 2] : '';
-            const parentName = categories.find(item => item.id === parentKey)?.name || '';
-            const label = category.is_virtual ? virtualFolderLabel(category) : category.name;
-            const searchText = categoryOptionLabel(category).normalize('NFKC').toLowerCase();
-            const hasChildren = categories.some(item => item.parent_id === category.id);
-          %>
-            <div class="evidence-move-node <%= category.is_virtual ? 'is-virtual' : '' %>" role="treeitem" tabindex="0" aria-level="<%= pathIds.length %>" style="padding-left:calc(.35rem + <%= Math.max(0, pathIds.length - 1) %> * 1.2rem)" data-move-node data-move-id="<%= category.id %>" data-move-parent="<%= parentKey %>" data-move-path="<%= pathIds.join(',') %>" data-move-label="<%= searchText %>" data-move-expanded="false" aria-selected="false">
-              <button class="evidence-move-toggle <%= hasChildren ? '' : 'is-leaf' %>" type="button" data-move-toggle aria-label="展开或收起" aria-expanded="false"><span class="evidence-move-toggle-icon">›</span></button>
-              <span class="evidence-move-node-icon" aria-hidden="true"><%= category.is_virtual ? '◇' : '▰' %></span>
-              <span class="evidence-move-node-label"><%= label %></span>
-              <span class="evidence-move-node-meta"><%= category.is_virtual ? '虚拟目录 · ' + parentName : (category.child_count ? category.child_count + ' 个子目录' : '') %></span>
-            </div>
-          <% }) %>
+          <div class="small text-secondary p-2" data-move-loading>正在加载目录…</div>
           <div class="small text-secondary p-2" data-move-empty hidden>没有匹配的目录</div>
         </div>
         <input type="hidden" name="categoryId" data-move-category>
@@ -748,14 +727,10 @@ const moveCategoryOptions = Array.from(new Map(
   const moveCount = document.querySelector('[data-move-selected-count]');
   const moveOpen = document.querySelector('[data-evidence-move-open]');
   const moveTree = document.querySelector('[data-move-tree]');
-  const moveNodes = Array.from(document.querySelectorAll('[data-move-node]'));
-  const childrenByParent = new Map();
-  for (const node of moveNodes) {
-    const parentId = node.dataset.moveParent;
-    if (!childrenByParent.has(parentId)) childrenByParent.set(parentId, []);
-    childrenByParent.get(parentId).push(node);
-  }
+  let moveNodes = [];
+  let childrenByParent = new Map();
   let moveTreeQuery = '';
+
   const setExpandedState = (node, expanded) => {
     node.dataset.moveExpanded = String(expanded);
     node.querySelector('[data-move-toggle]')?.setAttribute('aria-expanded', String(expanded));
@@ -792,27 +767,114 @@ const moveCategoryOptions = Array.from(new Map(
     if (expandButton) expandButton.textContent = '全部展开';
     selectMoveNode(null);
   };
-  for (const node of moveNodes) {
-    const toggle = node.querySelector('[data-move-toggle]');
-    toggle?.addEventListener('click', event => {
-      event.stopPropagation();
-      setExpandedState(node, node.dataset.moveExpanded !== 'true');
-      applyTreeVisibility();
+  const renderMoveTree = categories => {
+    if (!moveTree) return;
+    moveTree.replaceChildren();
+    moveNodes = [];
+    childrenByParent = new Map();
+    const byId = new Map(categories.map(category => [ category.id, category ]));
+    const activeAncestors = category => {
+      const pathIds = (category.path_ids || [ category.id ]).map(String);
+      return pathIds.slice(0, -1).every(id => byId.get(id)?.is_active);
+    };
+    const usable = Array.from(new Map(categories
+      .filter(category => category.is_active && activeAncestors(category))
+      .map(category => [ category.id, category ])).values());
+    const labelFor = category => {
+      if (!category.is_virtual) return category.name;
+      const centerId = category.reference_cloud_center_id
+        || (Array.isArray(category.reference_cloud_center_ids) ? category.reference_cloud_center_ids[0] : null);
+      const center = (evidenceCenters || []).find(item => item.id === centerId);
+      const branch = center?.short_name || center?.name;
+      return branch ? `分支：${branch}` : '<虚拟目录>';
+    };
+    const optionLabel = category => (category.path_ids || [ category.id ])
+      .map(id => byId.get(id)).filter(Boolean)
+      .map(item => item.is_virtual ? labelFor(item) : item.name)
+      .join(' / ');
+    for (const category of usable) {
+      const pathIds = (category.path_ids || [ category.id ]).map(String);
+      const parentId = pathIds.length > 1 ? pathIds[pathIds.length - 2] : '';
+      const parent = byId.get(parentId);
+      const hasChildren = categories.some(item => item.parent_id === category.id && usable.some(target => target.id === item.id));
+      const node = document.createElement('div');
+      node.className = `evidence-move-node${category.is_virtual ? ' is-virtual' : ''}`;
+      node.setAttribute('role', 'treeitem');
+      node.tabIndex = 0;
+      node.setAttribute('aria-level', String(pathIds.length));
+      node.style.paddingLeft = `calc(.35rem + ${Math.max(0, pathIds.length - 1)} * 1.2rem)`;
+      node.dataset.moveNode = '';
+      node.dataset.moveId = category.id;
+      node.dataset.moveParent = parentId;
+      node.dataset.movePath = pathIds.join(',');
+      node.dataset.moveLabel = optionLabel(category).normalize('NFKC').toLowerCase();
+      node.dataset.moveExpanded = 'false';
+      node.dataset.moveFilterVisible = 'true';
+      node.setAttribute('aria-selected', 'false');
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = `evidence-move-toggle${hasChildren ? '' : ' is-leaf'}`;
+      toggle.dataset.moveToggle = '';
+      toggle.setAttribute('aria-label', '展开或收起');
+      toggle.setAttribute('aria-expanded', 'false');
+      const icon = document.createElement('span');
+      icon.className = 'evidence-move-toggle-icon';
+      icon.textContent = '›';
+      toggle.append(icon);
+      const nodeIcon = document.createElement('span');
+      nodeIcon.className = 'evidence-move-node-icon';
+      nodeIcon.setAttribute('aria-hidden', 'true');
+      nodeIcon.textContent = category.is_virtual ? '◇' : '▰';
+      const label = document.createElement('span');
+      label.className = 'evidence-move-node-label';
+      label.textContent = labelFor(category);
+      const meta = document.createElement('span');
+      meta.className = 'evidence-move-node-meta';
+      meta.textContent = category.is_virtual
+        ? `虚拟目录 · ${parent?.name || ''}`
+        : (category.child_count ? `${category.child_count} 个子目录` : '');
+      node.append(toggle, nodeIcon, label, meta);
+      toggle.addEventListener('click', event => {
+        event.stopPropagation();
+        setExpandedState(node, node.dataset.moveExpanded !== 'true');
+        applyTreeVisibility();
+      });
+      node.addEventListener('click', () => selectMoveNode(node));
+      node.addEventListener('keydown', event => {
+        if (!['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        selectMoveNode(node);
+      });
+      moveTree.append(node);
+      moveNodes.push(node);
+      if (!childrenByParent.has(parentId)) childrenByParent.set(parentId, []);
+      childrenByParent.get(parentId).push(node);
+    }
+    const empty = document.createElement('div');
+    empty.className = 'small text-secondary p-2';
+    empty.dataset.moveEmpty = '';
+    empty.hidden = true;
+    empty.textContent = '没有匹配的目录';
+    moveTree.append(empty);
+    resetMoveTree();
+  };
+  const loadMoveTree = async () => {
+    if (!moveTree) return;
+    const loading = document.createElement('div');
+    loading.className = 'small text-secondary p-2';
+    loading.dataset.moveLoading = '';
+    loading.textContent = '正在加载目录…';
+    moveTree.replaceChildren(loading);
+    moveNodes = [];
+    childrenByParent = new Map();
+    const response = await fetch('/api/evidence/categories', {
+      headers: { Accept: 'application/json' }, credentials: 'same-origin',
     });
-    node.addEventListener('click', () => selectMoveNode(node));
-    node.addEventListener('keydown', event => {
-      if (!['Enter', ' '].includes(event.key)) return;
-      event.preventDefault();
-      selectMoveNode(node);
-    });
-  }
-  document.querySelector('[data-move-expand-all]')?.addEventListener('click', event => {
-    const expanded = event.currentTarget.textContent.trim() === '全部展开';
-    moveNodes.forEach(node => setExpandedState(node, expanded));
-    applyTreeVisibility();
-    event.currentTarget.textContent = expanded ? '全部收起' : '全部展开';
-  });
-  moveOpen?.addEventListener('click', () => {
+    const payload = await response.json();
+    if (!response.ok || !Array.isArray(payload.data)) throw new Error(payload.message || '目录加载失败');
+    renderMoveTree(payload.data);
+  };
+  moveOpen?.addEventListener('click', async () => {
     const selected = selectedEvidence();
     if (!selected.length) {
       window.showAppToast?.('请先选择证据');
@@ -828,8 +890,17 @@ const moveCategoryOptions = Array.from(new Map(
     }));
     if (moveCount) moveCount.textContent = String(selected.length);
     if (moveSearch) moveSearch.value = '';
-    resetMoveTree();
-    bootstrap.Modal.getOrCreateInstance(moveModalElement).show();
+    try {
+      await loadMoveTree();
+      bootstrap.Modal.getOrCreateInstance(moveModalElement).show();
+    } catch (error) {
+      moveTree.replaceChildren();
+      const failure = document.createElement('div');
+      failure.className = 'small text-danger p-2';
+      failure.textContent = error.message || '目录加载失败';
+      moveTree.append(failure);
+      bootstrap.Modal.getOrCreateInstance(moveModalElement).show();
+    }
   });
   moveForm?.addEventListener('submit', event => {
     if (moveCategory?.value) return;
