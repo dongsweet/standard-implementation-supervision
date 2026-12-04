@@ -111,6 +111,19 @@ const categoryUsable = category => {
   .evidence-select-column { width:2.5rem; min-width:2.5rem; text-align:center; }
   .evidence-bulk-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; padding:.75rem 1rem; background:var(--bs-tertiary-bg); border:1px solid var(--bs-border-color); border-radius:.5rem; margin-bottom:.75rem; }
   .evidence-bulk-count { min-width:5.5rem; font-variant-numeric:tabular-nums; }
+  .evidence-move-tree { max-height:22rem; overflow:auto; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); padding:.35rem; }
+  .evidence-move-node { display:flex; align-items:center; gap:.3rem; min-height:2rem; padding:.2rem .35rem; border-radius:.3rem; cursor:pointer; }
+  .evidence-move-node:hover { background:var(--bs-tertiary-bg); }
+  .evidence-move-node.is-selected { color:var(--bs-primary); background:rgba(var(--bs-primary-rgb),.08); }
+  .evidence-move-node[hidden] { display:none; }
+  .evidence-move-toggle { width:1.4rem; height:1.4rem; padding:0; border:0; background:transparent; color:var(--bs-secondary-color); }
+  .evidence-move-toggle.is-leaf { visibility:hidden; }
+  .evidence-move-toggle-icon { display:inline-block; transition:transform .12s ease; }
+  .evidence-move-toggle[aria-expanded="true"] .evidence-move-toggle-icon { transform:rotate(90deg); }
+  .evidence-move-node-icon { width:1rem; text-align:center; color:#d69e12; }
+  .evidence-move-node.is-virtual .evidence-move-node-icon { color:#6ea8fe; }
+  .evidence-move-node-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .evidence-move-node-meta { margin-left:auto; font-size:.72rem; color:var(--bs-secondary-color); white-space:nowrap; }
   .evidence-actions { flex-direction:row; flex-wrap:nowrap; gap:.35rem !important; align-items:center; }
   .evidence-actions .btn { flex:0 0 auto; white-space:nowrap; }
   .evidence-source-list { display:grid; gap:.2rem; margin:0; padding:0; list-style:none; }
@@ -535,10 +548,26 @@ const categoryUsable = category => {
       <div class="modal-body">
         <label class="form-label" for="evidenceMoveSearch">查找目标目录</label>
         <input class="form-control form-control-sm mb-2" id="evidenceMoveSearch" data-move-search placeholder="输入目录名称、编号或分支" autocomplete="off">
-        <label class="form-label" for="evidenceMoveCategory">目标目录</label>
-        <select class="form-select" id="evidenceMoveCategory" name="categoryId" size="12" required data-move-category>
-          <% categoryOptions.filter(categoryUsable).forEach(category => { %><option value="<%= category.id %>" data-move-label="<%= categoryOptionLabel(category) %>"><%= categoryOptionLabel(category) %></option><% }) %>
-        </select>
+        <label class="form-label" id="evidenceMoveCategory">目标目录</label>
+        <div class="evidence-move-tree" role="tree" aria-labelledby="evidenceMoveCategory" data-move-tree>
+          <% categoryOptions.filter(categoryUsable).forEach(category => {
+            const pathIds = (category.path_ids || [ category.id ]).map(String);
+            const parentKey = pathIds.length > 1 ? pathIds[pathIds.length - 2] : '';
+            const label = category.is_virtual ? virtualFolderLabel(category) : category.name;
+            const searchText = categoryOptionLabel(category).normalize('NFKC').toLowerCase();
+            const hasChildren = categories.some(item => item.parent_id === category.id);
+            const expandedByDefault = pathIds.length <= 2 || (selectedCategory && pathIds.includes(selectedCategory.id));
+          %>
+            <div class="evidence-move-node <%= category.is_virtual ? 'is-virtual' : '' %>" role="treeitem" tabindex="0" data-move-node data-move-id="<%= category.id %>" data-move-parent="<%= parentKey %>" data-move-path="<%= pathIds.join(',') %>" data-move-label="<%= searchText %>" data-move-expanded="<%= expandedByDefault ? 'true' : 'false' %>" aria-selected="false">
+              <button class="evidence-move-toggle <%= hasChildren ? '' : 'is-leaf' %>" type="button" data-move-toggle aria-label="展开或收起" aria-expanded="<%= expandedByDefault ? 'true' : 'false' %>"><span class="evidence-move-toggle-icon">›</span></button>
+              <span class="evidence-move-node-icon" aria-hidden="true"><%= category.is_virtual ? '◇' : '▰' %></span>
+              <span class="evidence-move-node-label"><%= label %></span>
+              <span class="evidence-move-node-meta"><%= category.is_virtual ? '虚拟目录' : (category.child_count ? category.child_count + ' 个子目录' : '') %></span>
+            </div>
+          <% }) %>
+          <div class="small text-secondary p-2" data-move-empty hidden>没有匹配的目录</div>
+        </div>
+        <input type="hidden" name="categoryId" data-move-category>
         <div class="form-text">目标目录会决定移动后的分支范围和候选资格。虚拟目录中的文件不能单独引用。</div>
       </div>
       <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">移动到所选目录</button></div>
@@ -644,9 +673,62 @@ const categoryUsable = category => {
   const moveIds = document.querySelector('[data-move-selected-ids]');
   const moveCount = document.querySelector('[data-move-selected-count]');
   const moveOpen = document.querySelector('[data-evidence-move-open]');
-  document.querySelectorAll('[data-move-label]').forEach(option => {
-    option.dataset.searchText = option.dataset.moveLabel.normalize('NFKC').toLowerCase();
-  });
+  const moveTree = document.querySelector('[data-move-tree]');
+  const moveNodes = Array.from(document.querySelectorAll('[data-move-node]'));
+  const nodeById = new Map(moveNodes.map(node => [ node.dataset.moveId, node ]));
+  const childrenByParent = new Map();
+  for (const node of moveNodes) {
+    const parentId = node.dataset.moveParent;
+    if (!childrenByParent.has(parentId)) childrenByParent.set(parentId, []);
+    childrenByParent.get(parentId).push(node);
+  }
+  const setExpanded = (node, expanded) => {
+    node.dataset.moveExpanded = String(expanded);
+    const toggle = node.querySelector('[data-move-toggle]');
+    if (toggle) toggle.setAttribute('aria-expanded', String(expanded));
+    for (const child of childrenByParent.get(node.dataset.moveId) || []) {
+      child.hidden = !expanded;
+      if (!expanded) collapseDescendants(child);
+    }
+  };
+  const collapseDescendants = node => {
+    node.dataset.moveExpanded = 'false';
+    node.querySelector('[data-move-toggle]')?.setAttribute('aria-expanded', 'false');
+    for (const child of childrenByParent.get(node.dataset.moveId) || []) {
+      child.hidden = true;
+      collapseDescendants(child);
+    }
+  };
+  const selectMoveNode = node => {
+    if (!moveCategory) return;
+    moveCategory.value = node.dataset.moveId;
+    moveNodes.forEach(item => {
+      const selected = item === node;
+      item.classList.toggle('is-selected', selected);
+      item.setAttribute('aria-selected', String(selected));
+    });
+  };
+  const resetMoveTree = () => {
+    moveNodes.forEach(node => {
+      node.hidden = false;
+      const expanded = node.dataset.movePath.split(',').length <= 2 || node.dataset.moveExpanded === 'true';
+      setExpanded(node, expanded);
+    });
+    selectMoveNode(null);
+  };
+  for (const node of moveNodes) {
+    const toggle = node.querySelector('[data-move-toggle]');
+    toggle?.addEventListener('click', event => {
+      event.stopPropagation();
+      setExpanded(toggle.closest('[data-move-node]'), toggle.getAttribute('aria-expanded') !== 'true');
+    });
+    node.addEventListener('click', () => selectMoveNode(node));
+    node.addEventListener('keydown', event => {
+      if (!['Enter', ' '].includes(event.key)) return;
+      event.preventDefault();
+      selectMoveNode(node);
+    });
+  }
   moveOpen?.addEventListener('click', () => {
     const selected = selectedEvidence();
     if (!selected.length) {
@@ -663,18 +745,34 @@ const categoryUsable = category => {
     }));
     if (moveCount) moveCount.textContent = String(selected.length);
     if (moveSearch) moveSearch.value = '';
-    if (moveCategory) {
-      Array.from(moveCategory.options).forEach(option => { option.hidden = false; });
-      moveCategory.value = '';
-    }
+    resetMoveTree();
     bootstrap.Modal.getOrCreateInstance(moveModalElement).show();
   });
+  moveForm?.addEventListener('submit', event => {
+    if (moveCategory?.value) return;
+    event.preventDefault();
+    window.showAppToast?.('请选择目标目录');
+  });
   moveSearch?.addEventListener('input', () => {
-    if (!moveCategory) return;
+    if (!moveTree) return;
     const query = moveSearch.value.normalize('NFKC').trim().toLowerCase();
-    Array.from(moveCategory.options).forEach(option => {
-      option.hidden = Boolean(query) && !option.dataset.searchText.includes(query);
+    if (!query) {
+      resetMoveTree();
+      document.querySelector('[data-move-empty]')?.setAttribute('hidden', '');
+      return;
+    }
+    const matched = moveNodes.filter(node => node.dataset.moveLabel.includes(query));
+    const matchedIds = new Set(matched.flatMap(node => node.dataset.movePath.split(',')));
+    moveNodes.forEach(node => {
+      node.hidden = !matchedIds.has(node.dataset.moveId);
     });
+    for (const node of moveNodes) {
+      if (!node.hidden && childrenByParent.get(node.dataset.moveId)?.some(child => !child.hidden)) {
+        setExpanded(node, true);
+      }
+    }
+    const empty = document.querySelector('[data-move-empty]');
+    if (empty) empty.hidden = matched.length > 0;
   });
   syncBatchSelection();
 

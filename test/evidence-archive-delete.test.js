@@ -319,6 +319,14 @@ test('exposes archive, delete, batch selection, move, and rename controls', () =
   assert.match(view, /其他状态自动跳过/);
   assert.match(view, /data-move-search/);
   assert.match(view, /data-move-category/);
+  assert.match(view, /role="tree"/);
+  assert.match(view, /data-move-tree/);
+  assert.match(view, /data-move-node/);
+  assert.match(view, /data-move-toggle/);
+  assert.match(view, /data-move-parent/);
+  assert.match(view, /data-move-expanded/);
+  assert.match(view, /没有匹配的目录/);
+  assert.match(view, /const hasChildren = categories\.some/);
   assert.match(view, /formaction="\/evidence\/batch\/archive"/);
   assert.match(view, /formaction="\/evidence\/batch\/delete"/);
   assert.match(view, /id="evidenceRenameModal"/);
