@@ -106,7 +106,8 @@ const categoryUsable = category => {
 <style>
   .evidence-folder-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(16rem,100%),1fr)); gap:.75rem; }
   .evidence-folder-card { min-width:0; overflow:hidden; color:inherit; text-decoration:none; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); transition:border-color .15s,box-shadow .15s; }
-  .evidence-folder-card .evidence-folder-title { display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .evidence-folder-card .evidence-folder-title { display:block; width:100%; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .evidence-folder-card .evidence-folder-content { width:0; min-width:0; }
   .evidence-folder-card:hover { border-color:var(--bs-primary); box-shadow:0 .25rem .75rem rgba(13,110,253,.1); color:inherit; }
   .evidence-folder-icon { position:relative; width:2rem; height:1.45rem; flex:0 0 auto; border-radius:.2rem .3rem .3rem .3rem; background:#f4b942; box-shadow:inset 0 -2px rgba(0,0,0,.08); }
   .evidence-folder-icon::before { content:""; position:absolute; left:0; top:-.32rem; width:1rem; height:.55rem; border-radius:.2rem .2rem 0 0; background:#f4b942; }
@@ -415,7 +416,7 @@ const categoryUsable = category => {
         <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>">
           <div class="p-3 d-flex align-items-start gap-3">
             <span class="evidence-folder-icon" aria-hidden="true"></span>
-            <div class="min-w-0 flex-grow-1">
+            <div class="min-w-0 flex-grow-1 evidence-folder-content">
               <div class="fw-semibold evidence-folder-title" title="<%= category.code %> · <%= category.name %>"><%= category.code %> · <%= category.name %></div>
               <div class="evidence-folder-meta mt-1">直属 <%= category.direct_total %> 项<% if (category.direct_pending_count) { %> · 待审核 <%= category.direct_pending_count %><% } %></div>
               <div class="evidence-folder-meta">子树共 <%= category.total %> 项<% if (category.child_count) { %> · <%= category.child_count %> 个子目录<% } %><% if (Number(category.size_bytes)) { %> · <%= formatBytes(category.size_bytes) %><% } %></div>
@@ -430,7 +431,7 @@ const categoryUsable = category => {
         <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>">
           <div class="p-3 d-flex align-items-start gap-3">
             <span class="evidence-folder-icon <%= category.is_virtual ? 'is-transparent' : '' %>" aria-hidden="true"></span>
-            <div class="min-w-0 flex-grow-1">
+            <div class="min-w-0 flex-grow-1 evidence-folder-content">
               <% const categoryTitle = category.is_virtual ? virtualFolderLabel(category) : category.name; %>
               <div class="fw-semibold evidence-folder-title" title="<%= categoryTitle %>"><% if (category.is_virtual) { %><span class="<%= folderBranchLabel(category) === '公共' ? 'text-secondary' : '' %>"><%= categoryTitle %></span><% } else { %><%= categoryTitle %><% } %></div>
               <% const childSummary = folderChildSummary(category); %>

@@ -45,7 +45,9 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /\.evidence-table td:last-child \{ width:21rem; min-width:21rem; \}/);
   assert.match(view, /\.evidence-select-column \{ width:2\.5rem; min-width:2\.5rem;/);
   assert.match(view, /\.evidence-folder-card \{ min-width:0; overflow:hidden;/);
-  assert.match(view, /\.evidence-folder-card \.evidence-folder-title \{ display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; \}/);
+  assert.match(view, /\.evidence-folder-card \.evidence-folder-title \{ display:block; width:100%; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; \}/);
+  assert.match(view, /\.evidence-folder-card \.evidence-folder-content \{ width:0; min-width:0; \}/);
+  assert.match(view, /flex-grow-1 evidence-folder-content/);
   assert.match(view, /class="fw-semibold evidence-folder-title" title=/);
   assert.match(view, /\.evidence-actions \{ flex-direction:row; flex-wrap:nowrap;/);
   assert.match(view, /<div class="d-flex evidence-actions">/);
