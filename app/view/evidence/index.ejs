@@ -672,6 +672,7 @@ const moveCategoryOptions = Array.from(new Map(
       card.replaceWith(nextCard);
       window.history.replaceState({}, '', href);
       bindEvidenceTableActions();
+      syncBatchSelection();
     } catch (error) {
       window.showAppToast?.(error.message || '表格刷新失败');
       card.classList.remove('is-loading');
@@ -685,14 +686,15 @@ const moveCategoryOptions = Array.from(new Map(
     event.preventDefault();
     reloadEvidenceTable(link.href);
   });
-  const selectAll = document.querySelector('[data-evidence-select-all]');
-  const selectedCount = document.querySelector('[data-evidence-selected-count]');
+  const selectedCount = () => document.querySelector('[data-evidence-selected-count]');
   const batchForm = document.getElementById('evidenceBatchForm');
   const selectedEvidence = () => Array.from(document.querySelectorAll('[data-evidence-select]:checked'));
   const syncBatchSelection = () => {
     const selected = selectedEvidence();
     const available = Array.from(document.querySelectorAll('[data-evidence-select]'));
-    if (selectedCount) selectedCount.textContent = String(selected.length);
+    const count = selectedCount();
+    if (count) count.textContent = String(selected.length);
+    const selectAll = document.querySelector('[data-evidence-select-all]');
     if (selectAll) {
       selectAll.checked = available.length > 0 && selected.length === available.length;
       selectAll.indeterminate = selected.length > 0 && selected.length < available.length;
@@ -703,12 +705,16 @@ const moveCategoryOptions = Array.from(new Map(
     const moveButton = document.querySelector('[data-evidence-move-open]');
     if (moveButton) moveButton.disabled = selected.length === 0;
   };
-  selectAll?.addEventListener('change', () => {
-    document.querySelectorAll('[data-evidence-select]').forEach(input => { input.checked = selectAll.checked; });
-    syncBatchSelection();
-  });
-  document.querySelectorAll('[data-evidence-select]').forEach(input => {
-    input.addEventListener('change', syncBatchSelection);
+  document.addEventListener('change', event => {
+    const selectAll = event.target.closest('[data-evidence-select-all]');
+    if (selectAll) {
+      document.querySelectorAll('[data-evidence-select]').forEach(input => {
+        input.checked = selectAll.checked;
+      });
+      syncBatchSelection();
+      return;
+    }
+    if (event.target.closest('[data-evidence-select]')) syncBatchSelection();
   });
   document.querySelectorAll('[data-batch-operation]').forEach(button => {
     button.addEventListener('click', event => {

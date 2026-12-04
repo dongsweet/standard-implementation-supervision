@@ -34,6 +34,9 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /const sortHeader = \(key, label\) =>/);
   assert.match(view, /const reloadEvidenceTable = async href =>/);
   assert.match(view, /history\.replaceState\(\{\}, '', href\)/);
+  assert.match(view, /document\.addEventListener\('change', event =>/);
+  assert.match(view, /event\.target\.closest\('\[data-evidence-select-all\]'\)/);
+  assert.match(view, /syncBatchSelection\(\);/);
   assert.match(view, /data-evidence-table-card.*pagination a/s);
   assert.match(view, /\.evidence-table td:last-child \{ width:21rem; min-width:21rem; \}/);
   assert.match(view, /\.evidence-select-column \{ width:2\.5rem; min-width:2\.5rem;/);
