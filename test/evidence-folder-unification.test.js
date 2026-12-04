@@ -71,6 +71,13 @@ test('virtual containers have internal names and remain manageable without a tec
   assert.doesNotMatch(service, /虚拟目录不能直接存放文件/);
   assert.doesNotMatch(view, /canContribute && !selectedCategory\?\.is_virtual/);
   assert.doesNotMatch(view, /!category\.is_active \|\| category\.is_virtual/);
+  const usableStart = view.indexOf('const categoryUsable = category =>');
+  const usableEnd = view.indexOf('const categoryMoveTarget = category =>');
+  assert.ok(usableStart >= 0 && usableEnd > usableStart);
+  const usableSource = view.slice(usableStart, usableEnd);
+  assert.doesNotMatch(usableSource, /is_virtual/);
+  assert.match(view, /categoryOptions\.filter\(categoryUsable\)/);
+  assert.match(view, /!category\.is_active/);
 });
 
 test('virtual container branch scope remains editable and is inherited by descendants', () => {
