@@ -559,6 +559,7 @@ const moveCategoryOptions = Array.from(new Map(
           <% moveCategoryOptions.forEach(category => {
             const pathIds = (category.path_ids || [ category.id ]).map(String);
             const parentKey = pathIds.length > 1 ? pathIds[pathIds.length - 2] : '';
+            const parentName = categories.find(item => item.id === parentKey)?.name || '';
             const label = category.is_virtual ? virtualFolderLabel(category) : category.name;
             const searchText = categoryOptionLabel(category).normalize('NFKC').toLowerCase();
             const hasChildren = categories.some(item => item.parent_id === category.id);
@@ -567,7 +568,7 @@ const moveCategoryOptions = Array.from(new Map(
               <button class="evidence-move-toggle <%= hasChildren ? '' : 'is-leaf' %>" type="button" data-move-toggle aria-label="展开或收起" aria-expanded="false"><span class="evidence-move-toggle-icon">›</span></button>
               <span class="evidence-move-node-icon" aria-hidden="true"><%= category.is_virtual ? '◇' : '▰' %></span>
               <span class="evidence-move-node-label"><%= label %></span>
-              <span class="evidence-move-node-meta"><%= category.is_virtual ? '虚拟目录' : (category.child_count ? category.child_count + ' 个子目录' : '') %></span>
+              <span class="evidence-move-node-meta"><%= category.is_virtual ? '虚拟目录 · ' + parentName : (category.child_count ? category.child_count + ' 个子目录' : '') %></span>
             </div>
           <% }) %>
           <div class="small text-secondary p-2" data-move-empty hidden>没有匹配的目录</div>
