@@ -101,8 +101,13 @@ const categoryUsable = category => {
   const ancestry = (category.path_ids || [ category.id ]).slice(0, -1);
   return ancestry.every(id => categories.find(item => item.id === id)?.is_active);
 };
+const categoryMoveTarget = category => {
+  if (!category.is_active) return false;
+  const ancestry = (category.path_ids || [ category.id ]).slice(0, -1);
+  return ancestry.every(id => categories.find(item => item.id === id)?.is_active);
+};
 const moveCategoryOptions = Array.from(new Map(
-  categoryOptions.filter(categoryUsable).map(category => [ category.id, category ])
+  categoryOptions.filter(categoryMoveTarget).map(category => [ category.id, category ])
 ).values());
 %>
 <style>

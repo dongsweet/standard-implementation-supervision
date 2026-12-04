@@ -330,6 +330,8 @@ test('exposes archive, delete, batch selection, move, and rename controls', () =
   assert.match(view, /const visible = parentVisible && matchesSearch/);
   assert.match(view, /data-move-expand-all/);
   assert.match(view, /const moveCategoryOptions = Array\.from\(new Map/);
+  assert.match(view, /const categoryMoveTarget = category =>/);
+  assert.match(view, /categoryOptions\.filter\(categoryMoveTarget\)/);
   assert.match(view, /setExpandedState\(node, false\)/);
   assert.match(view, /虚拟目录 · ' \+ parentName/);
   assert.match(view, /aria-level="<%= pathIds\.length %>"/);
