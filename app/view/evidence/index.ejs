@@ -701,7 +701,7 @@ const categoryUsable = category => {
   };
   const selectMoveNode = node => {
     if (!moveCategory) return;
-    moveCategory.value = node.dataset.moveId;
+    moveCategory.value = node?.dataset.moveId || '';
     moveNodes.forEach(item => {
       const selected = item === node;
       item.classList.toggle('is-selected', selected);
