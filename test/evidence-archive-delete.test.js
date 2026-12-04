@@ -326,6 +326,8 @@ test('exposes archive, delete, batch selection, move, and rename controls', () =
   assert.match(view, /data-move-parent/);
   assert.match(view, /data-move-expanded/);
   assert.match(view, /moveCategory\.value = node\?\.dataset\.moveId \|\| ''/);
+  assert.match(view, /const applyTreeVisibility = \(\) =>/);
+  assert.match(view, /const childVisible = parentVisible && child\.dataset\.moveExpanded === 'true'/);
   assert.match(view, /aria-level="<%= pathIds\.length %>"/);
   assert.match(view, /padding-left:calc\(\.35rem \+ <%= Math\.max\(0, pathIds\.length - 1\) %> \* 1\.2rem\)/);
   assert.match(view, /没有匹配的目录/);

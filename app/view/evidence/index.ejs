@@ -682,22 +682,33 @@ const categoryUsable = category => {
     if (!childrenByParent.has(parentId)) childrenByParent.set(parentId, []);
     childrenByParent.get(parentId).push(node);
   }
-  const setExpanded = (node, expanded) => {
+  const setExpandedState = (node, expanded) => {
     node.dataset.moveExpanded = String(expanded);
-    const toggle = node.querySelector('[data-move-toggle]');
-    if (toggle) toggle.setAttribute('aria-expanded', String(expanded));
+    node.querySelector('[data-move-toggle]')?.setAttribute('aria-expanded', String(expanded));
+  };
+  const collapseDescendants = node => {
+    for (const child of childrenByParent.get(node.dataset.moveId) || []) {
+      child.hidden = true;
+      setExpandedState(child, false);
+      collapseDescendants(child);
+    }
+  };
+  const setExpanded = (node, expanded) => {
+    setExpandedState(node, expanded);
     for (const child of childrenByParent.get(node.dataset.moveId) || []) {
       child.hidden = !expanded;
       if (!expanded) collapseDescendants(child);
     }
   };
-  const collapseDescendants = node => {
-    node.dataset.moveExpanded = 'false';
-    node.querySelector('[data-move-toggle]')?.setAttribute('aria-expanded', 'false');
-    for (const child of childrenByParent.get(node.dataset.moveId) || []) {
-      child.hidden = true;
-      collapseDescendants(child);
-    }
+  const applyTreeVisibility = () => {
+    const walk = (parentId, parentVisible) => {
+      for (const child of childrenByParent.get(parentId) || []) {
+        child.hidden = !parentVisible;
+        const childVisible = parentVisible && child.dataset.moveExpanded === 'true';
+        walk(child.dataset.moveId, childVisible);
+      }
+    };
+    walk('', true);
   };
   const selectMoveNode = node => {
     if (!moveCategory) return;
@@ -710,10 +721,10 @@ const categoryUsable = category => {
   };
   const resetMoveTree = () => {
     moveNodes.forEach(node => {
-      node.hidden = false;
-      const expanded = node.dataset.movePath.split(',').length <= 2 || node.dataset.moveExpanded === 'true';
-      setExpanded(node, expanded);
+      const expanded = node.dataset.movePath.split(',').length <= 2;
+      setExpandedState(node, expanded);
     });
+    applyTreeVisibility();
     selectMoveNode(null);
   };
   for (const node of moveNodes) {
@@ -768,7 +779,7 @@ const categoryUsable = category => {
     });
     for (const node of moveNodes) {
       if (!node.hidden && childrenByParent.get(node.dataset.moveId)?.some(child => !child.hidden)) {
-        setExpanded(node, true);
+        setExpandedState(node, true);
       }
     }
     const empty = document.querySelector('[data-move-empty]');
