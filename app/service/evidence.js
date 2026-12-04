@@ -80,6 +80,8 @@ class EvidenceService extends Service {
       period: String(query.period || '').trim(),
       page: Number.parseInt(query.page, 10) || 1,
       pageSize: Math.min(Math.max(Number.parseInt(query.pageSize, 10) || 20, 1), 100),
+      sortBy: String(query.sortBy || 'updated_at').trim(),
+      sortDirection: String(query.sortDirection || 'desc').trim().toLowerCase() === 'asc' ? 'asc' : 'desc',
     });
   }
 

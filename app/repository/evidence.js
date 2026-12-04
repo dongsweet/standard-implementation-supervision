@@ -9,8 +9,20 @@ class EvidenceRepository {
 
   async list({
     projectId, search = '', status = '', categoryId = '',
-    rootOnly = false, fileOnly = false, period = '', year = '', page = 1, pageSize = 20,
+    rootOnly = false, fileOnly = false, period = '', year = '',
+    sortBy = 'updated_at', sortDirection = 'desc', page = 1, pageSize = 20,
   }) {
+    const sortColumns = {
+      name: 'e.name',
+      category: 'COALESCE(ec.name, e.category, \'\')',
+      status: 'e.status',
+      size: 'COALESCE(b.size_bytes, 0)',
+      references: '(SELECT count(*)::integer FROM answer_evidence ae_count WHERE ae_count.evidence_id = e.id)',
+      updated_at: 'e.updated_at',
+    };
+    const sortExpression = sortColumns[sortBy] || sortColumns.updated_at;
+    const sortOrder = sortDirection === 'asc' ? 'ASC' : 'DESC';
+    const sortClause = `${sortExpression} ${sortOrder} NULLS LAST, e.id ASC`;
     const predicates = [ 'e.project_id = $1' ];
     const values = [ projectId ];
     if (fileOnly) predicates.push("e.evidence_kind = 'file'");
@@ -81,13 +93,14 @@ class EvidenceRepository {
       LEFT JOIN users u ON u.id = e.created_by
       LEFT JOIN users au ON au.id = e.approved_by
       WHERE ${where}
-      ORDER BY
-        CASE e.status WHEN 'pending_review' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
-        e.updated_at DESC, e.name
+      ORDER BY ${sortClause}
       LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [
       ...values, pageSize, (currentPage - 1) * pageSize,
     ]);
-    return { rows: rows.rows, total, page: currentPage, pageSize, pageCount };
+    return {
+      rows: rows.rows, total, page: currentPage, pageSize, pageCount,
+      sortBy, sortDirection: sortDirection === 'asc' ? 'asc' : 'desc',
+    };
   }
 
   async findBlobBySha(sha256) {

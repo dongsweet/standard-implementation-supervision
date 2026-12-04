@@ -32,6 +32,8 @@ const filterUrl = overrides => {
     categoryId: filters.categoryId,
     year: filters.year,
     period: filters.period,
+    sortBy: filters.sortBy,
+    sortDirection: filters.sortDirection,
     ...overrides,
   };
   Object.entries(values).forEach(([key, value]) => {
@@ -40,6 +42,14 @@ const filterUrl = overrides => {
   return (inboxMode ? '/evidence/inbox' : '/evidence') + (params.toString() ? '?' + params.toString() : '');
 };
 const returnUrl = inboxMode ? '/evidence/inbox' : filterUrl({});
+const sortHeader = (key, label) => {
+  const active = filters.sortBy === key;
+  const direction = active ? filters.sortDirection : '';
+  const nextDirection = active && direction === 'asc' ? 'desc' : 'asc';
+  const href = filterUrl({ sortBy: key, sortDirection: nextDirection, page: 1 });
+  const ariaSort = active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none';
+  return `<a class="evidence-sort-header ${active ? 'is-active' : ''}" href="${href}" data-sort-key="${key}" data-sort-direction="${nextDirection}" aria-sort="${ariaSort}"><span>${label}</span><span class="evidence-sort-indicator" aria-hidden="true">${active ? (direction === 'asc' ? '↑' : '↓') : '↕'}</span></a>`;
+};
 const categoryUrl = categoryId => '/evidence?categoryId=' + encodeURIComponent(categoryId);
 const yearUrl = year => '/evidence?categoryId=' + encodeURIComponent(filters.categoryId)
   + '&year=' + encodeURIComponent(year);
@@ -114,6 +124,11 @@ const moveCategoryOptions = Array.from(new Map(
   .evidence-select-column { width:2.5rem; min-width:2.5rem; text-align:center; }
   .evidence-bulk-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; padding:.75rem 1rem; background:var(--bs-tertiary-bg); border:1px solid var(--bs-border-color); border-radius:.5rem; margin-bottom:.75rem; }
   .evidence-bulk-count { min-width:5.5rem; font-variant-numeric:tabular-nums; }
+  .evidence-sort-header { display:inline-flex; align-items:center; gap:.3rem; color:inherit; text-decoration:none; white-space:nowrap; }
+  .evidence-sort-header:hover,.evidence-sort-header.is-active { color:var(--bs-primary); }
+  .evidence-sort-indicator { font-size:.72rem; opacity:.65; }
+  .evidence-table-card.is-loading { opacity:.55; pointer-events:none; transition:opacity .12s ease; }
+  [data-evidence-table-card] .pagination a { cursor:pointer; }
   .evidence-move-tree { max-height:22rem; overflow:auto; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); padding:.35rem; }
   .evidence-move-node { display:flex; align-items:center; gap:.3rem; min-height:2rem; padding:.2rem .35rem; border-radius:.3rem; cursor:pointer; }
   .evidence-move-node:hover { background:var(--bs-tertiary-bg); }
@@ -446,8 +461,8 @@ const moveCategoryOptions = Array.from(new Map(
   <button class="btn btn-sm btn-danger" type="submit" form="evidenceBatchForm" formaction="/evidence/batch/delete" data-batch-operation="delete" data-batch-confirm="确认永久删除所选证据？仅已驳回或已归档且未被引用的证据可删除，数据库记录和无引用对象存储文件都会删除。原始来源目录不会被修改。" data-batch-confirm-title="批量删除">批量删除</button>
 </div>
 <% } %>
-<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0 evidence-table">
-  <thead><tr><% if (canReview) { %><th class="evidence-select-column"><input class="form-check-input" type="checkbox" data-evidence-select-all aria-label="全选当前页证据"></th><% } %><th>证据名称</th><th>目录与周期</th><th>状态</th><th>文件</th><th>引用</th><th>更新</th><th>操作</th></tr></thead>
+<div class="card evidence-table-card" data-evidence-table-card><div class="table-responsive"><table class="table table-hover align-middle mb-0 evidence-table">
+  <thead><tr><% if (canReview) { %><th class="evidence-select-column"><input class="form-check-input" type="checkbox" data-evidence-select-all aria-label="全选当前页证据"></th><% } %><th><%- sortHeader('name', '证据名称') %></th><th><%- sortHeader('category', '目录与周期') %></th><th><%- sortHeader('status', '状态') %></th><th><%- sortHeader('size', '文件') %></th><th><%- sortHeader('references', '引用') %></th><th><%- sortHeader('updated_at', '更新') %></th><th>操作</th></tr></thead>
   <tbody>
   <% rows.forEach(row => {
     const isFile = row.evidence_kind === 'file' && row.current_version_id;
@@ -628,6 +643,48 @@ const moveCategoryOptions = Array.from(new Map(
     sync();
   });
 
+  let bindEvidenceTableActions = () => {
+    document.querySelectorAll('[data-evidence-rename]').forEach(button => {
+      if (button.dataset.bound === 'true') return;
+      button.dataset.bound = 'true';
+      button.addEventListener('click', () => {
+        const renameModal = document.getElementById('evidenceRenameModal');
+        const renameForm = document.getElementById('evidenceRenameForm');
+        const renameInput = document.getElementById('evidenceRenameInput');
+        if (!renameModal || !renameForm || !renameInput) return;
+        renameForm.action = '/evidence/' + encodeURIComponent(button.dataset.evidenceId) + '/rename';
+        renameInput.value = button.dataset.evidenceName || '';
+        bootstrap.Modal.getOrCreateInstance(renameModal).show();
+      });
+    });
+  };
+  const reloadEvidenceTable = async href => {
+    const card = document.querySelector('[data-evidence-table-card]');
+    if (!card || card.classList.contains('is-loading')) return;
+    card.classList.add('is-loading');
+    try {
+      const response = await fetch(href, { headers: { Accept: 'text/html' }, credentials: 'same-origin' });
+      if (!response.ok) throw new Error('表格刷新失败');
+      const html = await response.text();
+      const documentFragment = new DOMParser().parseFromString(html, 'text/html');
+      const nextCard = documentFragment.querySelector('[data-evidence-table-card]');
+      if (!nextCard) throw new Error('表格刷新结果不完整');
+      card.replaceWith(nextCard);
+      window.history.replaceState({}, '', href);
+      bindEvidenceTableActions();
+    } catch (error) {
+      window.showAppToast?.(error.message || '表格刷新失败');
+      card.classList.remove('is-loading');
+    }
+  };
+  document.addEventListener('click', event => {
+    const sortLink = event.target.closest('[data-sort-key]');
+    const pageLink = event.target.closest('[data-evidence-table-card] .pagination a');
+    const link = sortLink || pageLink;
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    reloadEvidenceTable(link.href);
+  });
   const selectAll = document.querySelector('[data-evidence-select-all]');
   const selectedCount = document.querySelector('[data-evidence-selected-count]');
   const batchForm = document.getElementById('evidenceBatchForm');
@@ -793,16 +850,6 @@ const moveCategoryOptions = Array.from(new Map(
   });
   syncBatchSelection();
 
-  const renameModalElement = document.getElementById('evidenceRenameModal');
-  const renameForm = document.getElementById('evidenceRenameForm');
-  const renameInput = document.getElementById('evidenceRenameInput');
-  document.querySelectorAll('[data-evidence-rename]').forEach(button => {
-    button.addEventListener('click', () => {
-      if (!renameModalElement || !renameForm || !renameInput) return;
-      renameForm.action = '/evidence/' + encodeURIComponent(button.dataset.evidenceId) + '/rename';
-      renameInput.value = button.dataset.evidenceName || '';
-      bootstrap.Modal.getOrCreateInstance(renameModalElement).show();
-    });
-  });
+  bindEvidenceTableActions();
 })();
 </script>

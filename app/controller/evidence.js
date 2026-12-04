@@ -38,6 +38,8 @@ class EvidenceController extends Controller {
       : '';
     const search = String(this.ctx.query.search || '');
     const status = String(this.ctx.query.status || '');
+    const sortBy = String(this.ctx.query.sortBy || 'updated_at').trim();
+    const sortDirection = String(this.ctx.query.sortDirection || 'desc').trim().toLowerCase() === 'asc' ? 'asc' : 'desc';
     const childCategories = visibleFolderChildren(categories, selectedCategory?.id || null);
     const selectedPath = selectedCategory
       ? String(selectedCategory.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean)
@@ -50,7 +52,10 @@ class EvidenceController extends Controller {
       fileOnly: true,
       year,
       period,
+      sortBy,
+      sortDirection,
     });
+
     const selectedReferenceScope = inheritedReferenceScope(categories, selectedCategory?.id || null);
     const selectedCategoryView = selectedCategory ? {
       ...selectedCategory,
@@ -68,6 +73,7 @@ class EvidenceController extends Controller {
       ...result,
       filters: {
         search, status, categoryId: selectedCategory?.id || '', year, period,
+        sortBy: result.sortBy, sortDirection: result.sortDirection,
       },
       categories,
       evidenceCenters: centerResult.rows,

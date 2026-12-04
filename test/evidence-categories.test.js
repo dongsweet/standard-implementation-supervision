@@ -104,6 +104,29 @@ test('category listing always queries only direct category files', async () => {
   assert.deepEqual(statements[0].values, [ 'project-1', 'category-parent' ]);
 });
 
+test('sorts evidence through a backend column whitelist', async () => {
+  const calls = [];
+  const repository = new EvidenceRepository({
+    async query(sql, values = []) {
+      const statement = String(sql).replace(/\s+/g, ' ').trim();
+      calls.push({ statement, values });
+      if (statement.startsWith('SELECT count(*)')) return { rows: [ { total: 0 } ] };
+      return { rows: [] };
+    },
+  });
+  await repository.list({
+    projectId: 'project-1', categoryId: 'category-1',
+    sortBy: 'size', sortDirection: 'asc', page: 2, pageSize: 10,
+  });
+  assert.match(calls[1].statement, /ORDER BY COALESCE\(b\.size_bytes, 0\) ASC NULLS LAST, e\.id ASC/);
+  await repository.list({
+    projectId: 'project-1', categoryId: 'category-1',
+    sortBy: 'drop table evidence_materials', sortDirection: 'asc',
+  });
+  assert.match(calls[3].statement, /ORDER BY e\.updated_at ASC NULLS LAST, e\.id ASC/);
+  assert.doesNotMatch(calls[3].statement, /drop table/i);
+});
+
 test('filters evidence by category, year, and exact evidence period', async () => {
   const calls = [];
   const repository = new EvidenceRepository({

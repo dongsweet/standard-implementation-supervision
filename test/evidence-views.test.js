@@ -14,7 +14,7 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(controller, /rootOnly: !selectedCategory/);
   assert.doesNotMatch(controller, /categoryScope|query\.scope/);
   assert.doesNotMatch(view, /uncategorizedMode/);
-  assert.match(view, /<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0 evidence-table">/);
+  assert.match(view, /<div class="card evidence-table-card" data-evidence-table-card><div class="table-responsive"><table class="table table-hover align-middle mb-0 evidence-table">/);
   assert.doesNotMatch(view, /href="\/evidence\?uncategorized=1"/);
   assert.match(view, /categoryPath\.forEach/);
   assert.match(view, /当前：/);
@@ -30,6 +30,11 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /子树共 <%= category\.total %> 项/);
   assert.match(view, /evidence-folder-card/);
   assert.match(view, /evidence-table/);
+  assert.match(view, /data-sort-key/);
+  assert.match(view, /const sortHeader = \(key, label\) =>/);
+  assert.match(view, /const reloadEvidenceTable = async href =>/);
+  assert.match(view, /history\.replaceState\(\{\}, '', href\)/);
+  assert.match(view, /data-evidence-table-card.*pagination a/s);
   assert.match(view, /\.evidence-table td:last-child \{ width:21rem; min-width:21rem; \}/);
   assert.match(view, /\.evidence-select-column \{ width:2\.5rem; min-width:2\.5rem;/);
   assert.match(view, /\.evidence-actions \{ flex-direction:row; flex-wrap:nowrap;/);
