@@ -366,7 +366,7 @@ test('exposes archive, delete, batch selection, move, and rename controls', () =
   assert.match(view, /name="evidenceIds"/);
   assert.match(view, /data-evidence-select-all/);
   assert.match(view, /data-evidence-selected-count/);
-  assert.match(view, /<% if \(canReview\) \{ %>\s*<div class="modal fade" id="evidenceMoveModal"/);
+  assert.match(view, /<% if \(canReview\) \{ %>\s*<div class="modal fade" id="evidenceRenameModal"[\s\S]*<div class="modal fade" id="evidenceMoveModal"/);
   assert.match(view, /批量移动窗口加载失败，请刷新页面后重试/);
   assert.match(view, /action="\/evidence\/batch\/move"/);
   assert.match(view, /data-evidence-move-open/);
@@ -405,7 +405,8 @@ test('exposes archive, delete, batch selection, move, and rename controls', () =
   assert.match(view, /const hasChildren = categories\.some/);
   assert.match(view, /formaction="\/evidence\/batch\/archive"/);
   assert.match(view, /formaction="\/evidence\/batch\/delete"/);
-  assert.match(view, /id="evidenceRenameModal"/);
+  assert.match(view, /<% if \(canReview\) \{ %>\s*<div class="modal fade" id="evidenceRenameModal"/);
+  assert.match(view, /重命名窗口加载失败，请刷新页面后重试/);
   assert.match(view, /data-evidence-rename/);
   assert.match(view, /action="\/evidence\/<%= row\.id %>\/archive"/);
   assert.match(view, /action="\/evidence\/<%= row\.id %>\/delete"/);

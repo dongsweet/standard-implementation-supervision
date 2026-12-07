@@ -629,6 +629,8 @@ const categoryUsable = category => {
     </form>
   </div></div>
 </div>
+<% } %>
+<% if (canReview) { %>
 <div class="modal fade" id="evidenceRenameModal" tabindex="-1" aria-labelledby="evidenceRenameTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
     <form method="post" id="evidenceRenameForm">
@@ -640,8 +642,6 @@ const categoryUsable = category => {
     </form>
   </div></div>
 </div>
-<% } %>
-<% if (canReview) { %>
 <div class="modal fade" id="evidenceMoveModal" tabindex="-1" aria-labelledby="evidenceMoveTitle" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
     <form method="post" action="/evidence/batch/move" id="evidenceMoveForm">
@@ -828,7 +828,10 @@ const categoryUsable = category => {
         const renameModal = document.getElementById('evidenceRenameModal');
         const renameForm = document.getElementById('evidenceRenameForm');
         const renameInput = document.getElementById('evidenceRenameInput');
-        if (!renameModal || !renameForm || !renameInput) return;
+        if (!renameModal || !renameForm || !renameInput) {
+          window.showAppToast?.('重命名窗口加载失败，请刷新页面后重试');
+          return;
+        }
         renameForm.action = '/evidence/' + encodeURIComponent(button.dataset.evidenceId) + '/rename';
         renameInput.value = button.dataset.evidenceName || '';
         bootstrap.Modal.getOrCreateInstance(renameModal).show();
