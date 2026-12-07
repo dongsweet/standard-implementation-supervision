@@ -260,10 +260,11 @@ class AnswerEvidenceDescriptorRepository {
              r.id AS evidence_rule_id,
              COALESCE(l.evidence_id, r.evidence_id) AS evidence_id,
              COALESCE(l.evidence_version_id, r.evidence_version_id) AS evidence_version_id,
+             COALESCE(l.package_version_id, r.package_version_id) AS package_version_id,
              COALESCE(l.evidence_category_id, r.evidence_category_id) AS evidence_category_id,
              e.name AS evidence_name, e.evidence_kind, e.topic, e.status AS evidence_status,
              v.original_filename,
-             fc.name AS folder_name, fc.code AS folder_code,
+             fc.name AS folder_name, fc.code AS folder_code, ep.id AS package_id, ep.name AS package_name,
              fc.reference_visibility AS folder_visibility,
              COALESCE((
                SELECT string_agg(branch.name, '、' ORDER BY branch.name)
@@ -281,6 +282,8 @@ class AnswerEvidenceDescriptorRepository {
       LEFT JOIN evidence_materials e ON e.id = COALESCE(l.evidence_id, r.evidence_id)
       LEFT JOIN evidence_versions v ON v.id = COALESCE(l.evidence_version_id, r.evidence_version_id)
       LEFT JOIN evidence_categories fc ON fc.id = COALESCE(l.evidence_category_id, r.evidence_category_id)
+      LEFT JOIN evidence_package_versions epv ON epv.id = COALESCE(l.package_version_id, r.package_version_id)
+      LEFT JOIN evidence_packages ep ON ep.id = epv.package_id
       LEFT JOIN cloud_centers fcc ON fcc.id = fc.reference_cloud_center_id
       WHERE d.project_id = $1 AND d.answer_id = ANY($2::uuid[]) AND d.is_active = true
       ORDER BY d.answer_id, d.ordinal`, [ projectId, answerIds ]);
@@ -291,8 +294,9 @@ class AnswerEvidenceDescriptorRepository {
     const result = await this.pool.query(`
       SELECT d.id, d.value, d.answer_id, psi.standard_number_snapshot, psi.item_code_snapshot,
              COALESCE(l.evidence_id, r.evidence_id) AS evidence_id,
-             COALESCE(l.evidence_category_id, r.evidence_category_id) AS evidence_category_id, e.name AS evidence_name,
-             fc.name AS folder_name
+             COALESCE(l.evidence_category_id, r.evidence_category_id) AS evidence_category_id,
+             COALESCE(l.package_version_id, r.package_version_id) AS package_version_id,
+             e.name AS evidence_name, fc.name AS folder_name, ep.id AS package_id, ep.name AS package_name
       FROM answer_evidence_descriptors d
       JOIN project_standard_answers pa ON pa.id = d.answer_id AND pa.project_id = $1 AND pa.cloud_center_id IS NULL
       JOIN project_standard_items psi ON psi.project_id = pa.project_id AND psi.standard_item_id = pa.standard_item_id
@@ -305,6 +309,8 @@ class AnswerEvidenceDescriptorRepository {
        AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_rule_exclusions x WHERE x.descriptor_id = d.id)
       LEFT JOIN evidence_materials e ON e.id = COALESCE(l.evidence_id, r.evidence_id)
       LEFT JOIN evidence_categories fc ON fc.id = COALESCE(l.evidence_category_id, r.evidence_category_id)
+      LEFT JOIN evidence_package_versions epv ON epv.id = COALESCE(l.package_version_id, r.package_version_id)
+      LEFT JOIN evidence_packages ep ON ep.id = epv.package_id
       WHERE d.project_id = $1 AND d.is_active = true AND psi.chapter_code_snapshot = $3
       ORDER BY psi.standard_number_snapshot, d.ordinal, d.id`, [ projectId, standardVersionId, chapterCode ]);
     return result.rows;
