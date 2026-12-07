@@ -15,7 +15,7 @@
       </div>
     <% }) %>
   </div>
-<% } else { %><span class="text-secondary">-</span><% } %>
+<% } else if (!item.hideEmptyEvidenceDescriptors) { %><span class="text-secondary">-</span><% } %>
 <script>
 (() => {
   if (window.__evidenceSuggestionBinding) return;
