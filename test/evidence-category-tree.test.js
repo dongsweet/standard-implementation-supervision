@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const {
   categoryDescendantDepth,
   categoryDescendantIds,
@@ -95,4 +97,6 @@ test('database category query computes subtree and direct totals', async () => {
   assert.match(statement, /JOIN category_tree descendant ON descendant\.path_ids @> ARRAY\[ancestor\.id\]/);
   assert.match(statement, /direct_total/);
   assert.match(statement, /child_count/);
+  const application = fs.readFileSync(path.join(__dirname, '../app/extend/application.js'), 'utf8');
+  assert.match(application, /options: '-c jit=off'/);
 });
