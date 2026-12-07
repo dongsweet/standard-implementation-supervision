@@ -28,6 +28,16 @@ test('splits multiple answer evidence descriptors and removes non-evidence marke
   ]);
 });
 
+test('keeps a wrapped supplier policy name as one evidence descriptor', () => {
+  const rows = splitDescriptorValues([
+    '曙光云计算集团股份有限云公司',
+    '供应链管理规范',
+  ].join('\n'));
+  assert.deepEqual(rows.map(row => row.value), [
+    '曙光云计算集团股份有限云公司供应链管理规范',
+  ]);
+});
+
 test('parses the value from split descriptor records rather than stringifying the record', () => {
   const split = splitDescriptorValues('6008《事件处理计划》\n6020 主机安全截图');
   assert.deepEqual(split.map(item => item.value), [ '6008《事件处理计划》', '6020 主机安全截图' ]);

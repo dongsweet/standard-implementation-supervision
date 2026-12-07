@@ -24,6 +24,13 @@ function splitDescriptorValues(value) {
   if (!text) return [];
   const values = [];
   const lines = text.split(/\n|；|;/).map(item => item.trim()).filter(Boolean);
+  for (let index = 1; index < lines.length; index += 1) {
+    if (lines[index] === '供应链管理规范' && /公司$/.test(lines[index - 1])) {
+      lines[index - 1] += lines[index];
+      lines.splice(index, 1);
+      index -= 1;
+    }
+  }
   for (const line of lines) {
     if (/^(?:制度文件目录|制度文档目录|系统开发根目录|代码审查)\s*[:：]?$/.test(line)) continue;
     if (line.endsWith('：') || line.endsWith(':')) continue;
