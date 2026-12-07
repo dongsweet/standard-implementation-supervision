@@ -64,6 +64,32 @@ test('builds aliases from evidence name, original filename, and every source pat
   assert.ok(aliases.some(alias => alias.includes('0120基于云计算')));
 });
 
+test('evidence option search supports a selected directory subtree', async () => {
+  const EvidenceRepository = require('../app/repository/evidence');
+  let captured = null;
+  const repository = new EvidenceRepository({
+    async query(sql, values) {
+      captured = { sql, values };
+      return { rows: [] };
+    },
+  });
+  await repository.listOptions(
+    'project-1',
+    '供应链',
+    50,
+    { curatedOnly: true, categoryId: '11111111-1111-4111-8111-111111111111' },
+  );
+  assert.match(captured.sql, /WITH RECURSIVE category_scope AS/);
+  assert.match(captured.sql, /category_scope WHERE id = e\.category_id/);
+  assert.match(captured.sql, /category_scope WHERE id = c\.id/);
+  assert.deepEqual(captured.values, [
+    'project-1',
+    '%供应链%',
+    '11111111-1111-4111-8111-111111111111',
+    50,
+  ]);
+});
+
 test('answer pages show descriptors and no longer create descriptor evidence entities', () => {
   const chapterView = fs.readFileSync(path.join(root, 'app/view/projects/answer-standard.ejs'), 'utf8');
   const branchView = fs.readFileSync(path.join(root, 'app/view/projects/branch-answers.ejs'), 'utf8');
@@ -77,7 +103,8 @@ test('answer pages show descriptors and no longer create descriptor evidence ent
   assert.match(chapterView, /evidence-lookup-button/);
   assert.doesNotMatch(chapterView, /item\.actual_evidence \|\| descriptor\.value/);
   assert.match(branchView, /partials\/evidence-descriptors/);
-  assert.match(linkModal, /fetch\('\/api\/evidence\/options\?curatedOnly=1&search='/);
+  assert.match(linkModal, /new URLSearchParams\(\{ curatedOnly: '1', limit: '50' \}\)/);
+  assert.match(linkModal, /params\.set\('categoryId', selectedCategoryId\)/);
   assert.doesNotMatch(linkModal, /option\.hidden/);
   const descriptorRepository = fs.readFileSync(path.join(root, 'app/repository/answerEvidenceDescriptors.js'), 'utf8');
   assert.match(descriptorRepository, /length\(\$3\) >= 4/);

@@ -1,22 +1,57 @@
+<style>
+  .descriptor-picker-tree { max-height:20rem; overflow:auto; border:1px solid var(--bs-border-color); border-radius:.45rem; padding:.35rem; background:var(--bs-body-bg); }
+  .descriptor-picker-node { display:flex; align-items:center; gap:.3rem; min-height:2rem; padding:.2rem .35rem; border-radius:.35rem; cursor:pointer; }
+  .descriptor-picker-node:hover { background:var(--bs-tertiary-bg); }
+  .descriptor-picker-node.is-selected { color:var(--bs-primary); background:rgba(var(--bs-primary-rgb),.09); }
+  .descriptor-picker-node[hidden] { display:none; }
+  .descriptor-picker-toggle { width:1.45rem; height:1.45rem; border:0; padding:0; background:transparent; color:var(--bs-secondary-color); }
+  .descriptor-picker-toggle.is-leaf { visibility:hidden; }
+  .descriptor-picker-toggle-icon { display:inline-block; transition:transform .12s ease; }
+  .descriptor-picker-toggle[aria-expanded="true"] .descriptor-picker-toggle-icon { transform:rotate(90deg); }
+  .descriptor-picker-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .descriptor-evidence-results { min-height:14rem; max-height:27rem; overflow:auto; display:grid; gap:.45rem; align-content:start; }
+  .descriptor-evidence-result { width:100%; border:1px solid var(--bs-border-color); border-radius:.45rem; background:var(--bs-body-bg); color:var(--bs-body-color); text-align:left; padding:.6rem .7rem; }
+  .descriptor-evidence-result:hover { border-color:var(--bs-primary); }
+  .descriptor-evidence-result.is-selected { border-color:var(--bs-primary); box-shadow:0 0 0 .12rem rgba(var(--bs-primary-rgb),.14); }
+  .descriptor-evidence-result-title { font-weight:600; overflow-wrap:anywhere; }
+  .descriptor-evidence-result-meta { margin-top:.18rem; color:var(--bs-secondary-color); font-size:.76rem; overflow-wrap:anywhere; }
+  @media (max-width:991.98px) { .descriptor-picker-tree { max-height:14rem; } .descriptor-evidence-results { max-height:20rem; } }
+</style>
+
 <div class="modal fade" id="descriptorLinkModal" tabindex="-1" aria-labelledby="descriptorLinkModalTitle" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered modal-lg">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
       <form method="post" id="descriptorLinkForm">
         <input type="hidden" name="_csrf" value="<%= evidenceLinkCsrf || csrf %>">
         <input type="hidden" name="returnTo" value="<%= evidenceLinkReturnTo %>">
+        <input type="hidden" name="evidenceId" id="descriptorEvidenceSelected">
         <div class="modal-header">
-          <div><h2 class="modal-title fs-5" id="descriptorLinkModalTitle">关联证据文件</h2><div class="small text-secondary" id="descriptorLinkValue"></div></div>
+          <div class="min-w-0"><h2 class="modal-title fs-5" id="descriptorLinkModalTitle">匹配证据</h2><div class="small text-secondary text-truncate" id="descriptorLinkValue"></div></div>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
         </div>
         <div class="modal-body">
-          <label class="form-label" for="descriptorEvidenceSearch">搜索已归类的证据</label>
-          <input class="form-control mb-2" id="descriptorEvidenceSearch" type="search" placeholder="输入证据名称、文件名或范围" autocomplete="off">
-          <select class="form-select" id="descriptorEvidenceSelect" name="evidenceId" size="10" required>
-            <% (typeof evidenceOptions === 'undefined' ? [] : evidenceOptions).forEach(evidence => { %>
-              <option value="<%= evidence.select_value || evidence.id %>"><%= evidence.target_type === 'folder' ? '[目录]' : '[单体文件]' %> · <%= evidence.name %> · <%= evidence.topic || '未标注范围' %> · <%= evidence.original_filename %></option>
-            <% }) %>
-          </select>
-          <div class="form-text" id="descriptorEvidenceStatus">关联会保存为当前项目内相同检查中心范围、相同规范化描述的共用映射；已有条款级覆盖优先保留。</div>
+          <label class="form-label" for="descriptorEvidenceSearch">筛选证据</label>
+          <input class="form-control mb-1" id="descriptorEvidenceSearch" type="search" placeholder="删除不需要的关键词后查找" autocomplete="off">
+          <div class="form-text mb-3" id="descriptorEvidenceStatus">正在准备证据筛选…</div>
+          <div class="row g-3">
+            <div class="col-lg-4">
+              <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                <label class="form-label mb-0">目录范围</label>
+                <button class="btn btn-link btn-sm p-0" type="button" id="descriptorTreeExpandAll">全部展开</button>
+              </div>
+              <input class="form-control form-control-sm mb-2" id="descriptorTreeSearch" type="search" placeholder="查找目录" autocomplete="off">
+              <div class="descriptor-picker-tree" id="descriptorEvidenceTree" role="tree" aria-label="证据目录范围">
+                <button class="descriptor-picker-node is-selected" id="descriptorAllCategories" type="button" role="treeitem" aria-selected="true"><span class="descriptor-picker-toggle is-leaf"></span><span class="descriptor-picker-label">全部目录</span></button>
+                <div class="small text-secondary p-2" id="descriptorTreeStatus">正在加载目录…</div>
+              </div>
+            </div>
+            <div class="col-lg-8">
+              <label class="form-label">匹配结果</label>
+              <div class="descriptor-evidence-results" id="descriptorEvidenceResults">
+                <div class="text-secondary small p-3">正在搜索证据…</div>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="modal-footer">
           <a class="btn btn-outline-secondary" href="/evidence">打开证据库</a>
@@ -26,53 +61,247 @@
     </div>
   </div>
 </div>
+
 <script>
   (() => {
     const modal = document.getElementById('descriptorLinkModal');
     if (!modal) return;
-    modal.addEventListener('show.bs.modal', event => {
-      const trigger = event.relatedTarget;
-      const descriptorId = trigger?.dataset.descriptorId || '';
-      document.getElementById('descriptorLinkForm').action = '/evidence-descriptors/' + encodeURIComponent(descriptorId) + '/link';
-      document.getElementById('descriptorLinkValue').textContent = trigger?.dataset.descriptorValue || '';
-      document.getElementById('descriptorEvidenceSearch').value = '';
-      const select = document.getElementById('descriptorEvidenceSelect');
-      select.value = '';
-      document.getElementById('descriptorEvidenceSubmit').disabled = true;
-    });
+    const form = document.getElementById('descriptorLinkForm');
+    const search = document.getElementById('descriptorEvidenceSearch');
+    const status = document.getElementById('descriptorEvidenceStatus');
+    const results = document.getElementById('descriptorEvidenceResults');
+    const selectedInput = document.getElementById('descriptorEvidenceSelected');
+    const submit = document.getElementById('descriptorEvidenceSubmit');
+    const tree = document.getElementById('descriptorEvidenceTree');
+    const treeStatus = document.getElementById('descriptorTreeStatus');
+    const treeSearch = document.getElementById('descriptorTreeSearch');
+    const allCategories = document.getElementById('descriptorAllCategories');
+    const expandAll = document.getElementById('descriptorTreeExpandAll');
     let searchTimer = null;
-    document.getElementById('descriptorEvidenceSearch')?.addEventListener('input', event => {
-      const query = event.target.value.trim();
+    let searchVersion = 0;
+    let selectedCategoryId = '';
+    let categories = [];
+    let treeNodes = [];
+    let childrenByParent = new Map();
+    let treeQuery = '';
+
+    const categoryLabel = category => {
+      if (category.is_virtual) {
+        const centerIds = Array.isArray(category.reference_cloud_center_ids) ? category.reference_cloud_center_ids : [];
+        return centerIds.length ? '分支目录' : '<虚拟目录>';
+      }
+      return category.name;
+    };
+    const setTreeExpanded = (node, expanded) => {
+      node.dataset.expanded = String(expanded);
+      node.querySelector('[data-tree-toggle]')?.setAttribute('aria-expanded', String(expanded));
+    };
+    const applyTreeVisibility = () => {
+      const walk = (parentId, parentVisible) => {
+        for (const node of childrenByParent.get(parentId) || []) {
+          const matches = !treeQuery || node.dataset.treeVisible === 'true';
+          const visible = parentVisible && matches;
+          node.hidden = !visible;
+          walk(node.dataset.categoryId, visible && node.dataset.expanded === 'true');
+        }
+      };
+      walk('', true);
+    };
+    const selectScope = categoryId => {
+      selectedCategoryId = categoryId || '';
+      allCategories.classList.toggle('is-selected', !selectedCategoryId);
+      allCategories.setAttribute('aria-selected', String(!selectedCategoryId));
+      treeNodes.forEach(node => {
+        const selected = node.dataset.categoryId === selectedCategoryId;
+        node.classList.toggle('is-selected', selected);
+        node.setAttribute('aria-selected', String(selected));
+      });
+      runSearch(0);
+    };
+    const toggleNode = node => {
+      setTreeExpanded(node, node.dataset.expanded !== 'true');
+      applyTreeVisibility();
+    };
+    const renderTree = rows => {
+      categories = rows.filter(category => category.is_active);
+      const byId = new Map(categories.map(category => [ category.id, category ]));
+      categories = categories.filter(category =>
+        (category.path_ids || [ category.id ]).every(id => byId.get(id)?.is_active));
+      const children = new Map();
+      for (const category of categories) {
+        const parentId = category.parent_id || '';
+        if (!children.has(parentId)) children.set(parentId, []);
+        children.get(parentId).push(category);
+      }
+      for (const nodes of children.values()) {
+        nodes.sort((left, right) => String(left.name).localeCompare(String(right.name), 'zh-CN'));
+      }
+      tree.querySelectorAll('[data-category-node]').forEach(node => node.remove());
+      treeStatus.remove();
+      treeNodes = [];
+      childrenByParent = new Map();
+      const append = (parentId, depth) => {
+        for (const category of children.get(parentId) || []) {
+          const hasChildren = children.has(category.id);
+          const node = document.createElement('div');
+          node.className = 'descriptor-picker-node';
+          node.dataset.categoryNode = '';
+          node.dataset.categoryId = category.id;
+          node.dataset.parentId = parentId;
+          node.dataset.treeVisible = 'true';
+          node.dataset.expanded = 'false';
+          node.setAttribute('role', 'treeitem');
+          node.setAttribute('aria-selected', 'false');
+          node.style.paddingLeft = `calc(.35rem + ${depth} * 1rem)`;
+          const toggle = document.createElement('button');
+          toggle.type = 'button';
+          toggle.className = `descriptor-picker-toggle${hasChildren ? '' : ' is-leaf'}`;
+          toggle.dataset.treeToggle = '';
+          toggle.setAttribute('aria-label', '展开或收起');
+          toggle.setAttribute('aria-expanded', 'false');
+          const icon = document.createElement('span');
+          icon.className = 'descriptor-picker-toggle-icon';
+          icon.textContent = '›';
+          toggle.append(icon);
+          const label = document.createElement('span');
+          label.className = 'descriptor-picker-label';
+          label.textContent = category.is_virtual ? categoryLabel(category) : `${category.code ? category.code + ' · ' : ''}${category.name}`;
+          node.dataset.searchLabel = `${category.name || ''} ${category.code || ''}`.toLowerCase();
+          node.append(toggle, label);
+          toggle.addEventListener('click', event => { event.stopPropagation(); toggleNode(node); });
+          node.addEventListener('click', () => selectScope(category.id));
+          tree.append(node);
+          treeNodes.push(node);
+          if (!childrenByParent.has(parentId)) childrenByParent.set(parentId, []);
+          childrenByParent.get(parentId).push(node);
+          append(category.id, depth + 1);
+        }
+      };
+      append('', 0);
+    };
+    const loadTree = async () => {
+      try {
+        const response = await fetch('/api/evidence/categories', { headers: { accept: 'application/json' }, credentials: 'same-origin' });
+        const payload = await response.json();
+        if (!response.ok || !Array.isArray(payload.data)) throw new Error(payload.message || '目录加载失败');
+        renderTree(payload.data);
+        treeStatus.textContent = '';
+        if (categories.length) treeStatus.hidden = true;
+      } catch (error) {
+        treeStatus.textContent = error.message || '目录加载失败';
+      }
+    };
+    const renderResults = (rows, query) => {
+      results.replaceChildren();
+      if (!rows.length) {
+        const empty = document.createElement('div');
+        empty.className = 'alert alert-light border mb-0';
+        empty.textContent = query ? '没有匹配的证据，请删减关键词或调整目录范围。' : '当前目录范围内没有可用证据。';
+        results.append(empty);
+        return;
+      }
+      for (const evidence of rows) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'descriptor-evidence-result';
+        button.dataset.evidenceValue = evidence.select_value || evidence.id;
+        const title = document.createElement('div');
+        title.className = 'descriptor-evidence-result-title';
+        title.textContent = `${evidence.target_type === 'folder' ? '[证据目录]' : '[文件]'} ${evidence.name}`;
+        const meta = document.createElement('div');
+        meta.className = 'descriptor-evidence-result-meta';
+        meta.textContent = [
+          evidence.category_name,
+          evidence.topic || '未标注范围',
+          evidence.target_type === 'folder' ? '关联目录内全部证据' : evidence.original_filename,
+        ].filter(Boolean).join(' · ');
+        button.append(title, meta);
+        button.addEventListener('click', () => {
+          results.querySelectorAll('.descriptor-evidence-result').forEach(item => item.classList.toggle('is-selected', item === button));
+          selectedInput.value = evidence.select_value || evidence.id;
+          submit.disabled = false;
+          status.textContent = `已选择：${evidence.name}`;
+        });
+        results.append(button);
+      }
+    };
+    const runSearch = async delay = 250 => {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(async () => {
-        const select = document.getElementById('descriptorEvidenceSelect');
-        const status = document.getElementById('descriptorEvidenceStatus');
+        const version = ++searchVersion;
+        const query = search.value.trim();
+        selectedInput.value = '';
+        submit.disabled = true;
+        status.textContent = '正在搜索证据…';
+        const params = new URLSearchParams({ curatedOnly: '1', limit: '50' });
+        if (query) params.set('search', query);
+        if (selectedCategoryId) params.set('categoryId', selectedCategoryId);
         try {
-          status.textContent = '正在搜索…';
-          const response = await fetch('/api/evidence/options?curatedOnly=1&search=' + encodeURIComponent(query), {
-            headers: { accept: 'application/json' },
-          });
-          if (!response.ok) throw new Error('搜索失败');
+          const response = await fetch('/api/evidence/options?' + params.toString(), { headers: { accept: 'application/json' }, credentials: 'same-origin' });
           const payload = await response.json();
-          const rows = Array.isArray(payload.data) ? payload.data : [];
-          select.replaceChildren(new Option(rows.length ? '请选择证据文件' : '没有匹配的证据文件', ''));
-          rows.forEach(evidence => {
-            select.add(new Option(
-              [
-                evidence.target_type === 'folder' ? '[目录]' : '[单体文件]',
-                evidence.name,
-                evidence.topic || '未标注范围',
-                evidence.original_filename,
-              ].filter(Boolean).join(' · '),
-              evidence.select_value || evidence.id,
-            ));
-          });
-          status.textContent = rows.length ? `找到 ${rows.length} 项已归类材料。` : (query ? '没有匹配项，请调整关键词。' : '请输入关键词搜索已归类材料。');
-          document.getElementById('descriptorEvidenceSubmit').disabled = !rows.length;
+          if (!response.ok || !Array.isArray(payload.data)) throw new Error(payload.message || '搜索失败');
+          if (version !== searchVersion) return;
+          renderResults(payload.data, query);
+          status.textContent = payload.data.length ? `找到 ${payload.data.length} 项，请选择要关联的文件或目录。` : '没有匹配项，请删减关键词或调整目录范围。';
         } catch (error) {
+          if (version !== searchVersion) return;
+          results.replaceChildren();
+          const failure = document.createElement('div');
+          failure.className = 'alert alert-danger mb-0';
+          failure.textContent = error.message || '搜索失败';
+          results.append(failure);
           status.textContent = error.message || '搜索失败';
         }
-      }, 250);
+      }, delay);
+    };
+
+    modal.addEventListener('show.bs.modal', event => {
+      const trigger = event.relatedTarget;
+      form.action = '/evidence-descriptors/' + encodeURIComponent(trigger?.dataset.descriptorId || '') + '/link';
+      document.getElementById('descriptorLinkValue').textContent = trigger?.dataset.descriptorValue || '';
+      search.value = trigger?.dataset.descriptorValue || '';
+      treeSearch.value = '';
+      treeQuery = '';
+      selectedCategoryId = '';
+      allCategories.classList.add('is-selected');
+      allCategories.setAttribute('aria-selected', 'true');
+      selectedInput.value = '';
+      submit.disabled = true;
+      loadTree();
+      runSearch(0);
+    });
+    search.addEventListener('input', () => runSearch());
+    treeSearch.addEventListener('input', () => {
+      treeQuery = treeSearch.value.normalize('NFKC').trim().toLowerCase();
+      if (!treeQuery) {
+        treeNodes.forEach(node => { node.dataset.treeVisible = 'true'; });
+      } else {
+        const matched = treeNodes.filter(node => node.dataset.searchLabel.includes(treeQuery));
+        const visibleIds = new Set(matched.flatMap(node => (node.dataset.parentId ? [ node.dataset.categoryId ] : [ node.dataset.categoryId ])));
+        const includeAncestors = id => {
+          let node = treeNodes.find(item => item.dataset.categoryId === id);
+          while (node?.dataset.parentId) {
+            visibleIds.add(node.dataset.parentId);
+            node = treeNodes.find(item => item.dataset.categoryId === node.dataset.parentId);
+          }
+        };
+        matched.forEach(node => includeAncestors(node.dataset.categoryId));
+        treeNodes.forEach(node => { node.dataset.treeVisible = String(visibleIds.has(node.dataset.categoryId)); });
+        treeNodes.forEach(node => { if (visibleIds.has(node.dataset.categoryId)) setTreeExpanded(node, true); });
+      }
+      applyTreeVisibility();
+    });
+    expandAll.addEventListener('click', () => {
+      const expanded = expandAll.textContent.trim() === '全部展开';
+      treeNodes.forEach(node => setTreeExpanded(node, expanded));
+      applyTreeVisibility();
+      expandAll.textContent = expanded ? '全部收起' : '全部展开';
+    });
+    allCategories.addEventListener('click', () => selectScope(''));
+    form.addEventListener('submit', event => {
+      if (selectedInput.value) return;
+      event.preventDefault();
+      status.textContent = '请选择要关联的证据文件或目录。';
     });
   })();
 </script>

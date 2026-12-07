@@ -678,7 +678,17 @@ class EvidenceController extends Controller {
         project.id,
         this.ctx.query.search || '',
         Math.min(Math.max(Number(this.ctx.query.limit) || 20, 1), 50),
-        { curatedOnly: String(this.ctx.query.curatedOnly || '') === '1' },
+        {
+          curatedOnly: String(this.ctx.query.curatedOnly || '') === '1',
+          categoryId: (() => {
+            const value = String(this.ctx.query.categoryId || '').trim();
+            if (!value) return null;
+            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {
+              this.ctx.throw(400, '证据目录范围无效');
+            }
+            return value;
+          })(),
+        },
       ),
     };
   }

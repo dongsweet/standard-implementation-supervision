@@ -105,7 +105,10 @@ test('offers descriptor-level evidence linking and pinned-version unlink control
   assert.match(repository, /COALESCE\(psa\.id::text, ''\) AS answer_id/);
   assert.match(descriptorRepository, /descriptor_evidence_links/);
   assert.match(view, /本章关联工作台/);
-  assert.match(modal, /curatedOnly=1/);
+  assert.match(modal, /curatedOnly: '1'/);
+  assert.match(modal, /search\.value = trigger\?\.dataset\.descriptorValue \|\| ''/);
+  assert.match(modal, /descriptorEvidenceTree/);
+  assert.match(modal, /descriptor-evidence-results/);
 });
 
 test('registers evidence pages and answer-link APIs before generic application pages', () => {

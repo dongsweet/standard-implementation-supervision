@@ -551,14 +551,41 @@ class EvidenceRepository {
     return new Set(result.rows.map(row => row.name));
   }
 
-  async listOptions(projectId, search = '', limit = 100, { curatedOnly = false } = {}) {
+  async listOptions(projectId, search = '', limit = 100, { curatedOnly = false, categoryId = null } = {}) {
     const values = [ projectId ];
-    let fileSearch = '';
+    let searchParam = null;
     if (search) {
       values.push(`%${search}%`);
-      fileSearch = 'AND (e.name ILIKE $2 OR COALESCE(e.topic, \'\') ILIKE $2 OR COALESCE(v.original_filename, \'\') ILIKE $2)';
+      searchParam = `$${values.length}`;
+    }
+    let categoryParam = null;
+    if (categoryId) {
+      values.push(categoryId);
+      categoryParam = `$${values.length}`;
     }
     values.push(limit);
+    const limitParam = `$${values.length}`;
+    const fileSearch = searchParam
+      ? `AND (e.name ILIKE ${searchParam} OR COALESCE(e.topic, '') ILIKE ${searchParam} OR COALESCE(v.original_filename, '') ILIKE ${searchParam})`
+      : '';
+    const folderSearch = searchParam
+      ? `AND (c.name ILIKE ${searchParam} OR c.code ILIKE ${searchParam})`
+      : '';
+    const categoryScope = categoryParam
+      ? `AND EXISTS (
+           WITH RECURSIVE category_scope AS (
+             SELECT id FROM evidence_categories
+             WHERE id = ${categoryParam}::uuid AND project_id = $1
+             UNION ALL
+             SELECT child.id FROM evidence_categories child
+             JOIN category_scope parent ON child.parent_id = parent.id
+             WHERE child.project_id = $1
+           )
+           SELECT 1 FROM category_scope WHERE id = %CATEGORY_COLUMN%
+         )`
+      : '';
+    const fileCategoryScope = categoryScope.replace('%CATEGORY_COLUMN%', 'e.category_id');
+    const folderCategoryScope = categoryScope.replace('%CATEGORY_COLUMN%', 'c.id');
     const result = await this.pool.query(`
       SELECT target.id, target.name, target.category_id, target.category_name,
              target.category, target.topic, target.cloud_center_id, target.version_id,
@@ -589,6 +616,7 @@ class EvidenceRepository {
               FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
             ) SELECT 1 FROM category_path WHERE is_virtual
           )
+          ${fileCategoryScope}
           ${fileSearch}
         UNION ALL
         SELECT c.id, (CASE WHEN c.reference_visibility = 'branch' THEN '【特有·' || COALESCE(cc.name, '分支') || '】' ELSE '【公共】' END) || c.name,
@@ -606,10 +634,11 @@ class EvidenceRepository {
             ) SELECT 1 FROM category_path WHERE is_virtual
           )
           AND (c.reference_visibility = 'public' OR c.reference_cloud_center_id IS NOT NULL)
-          ${search ? 'AND (c.name ILIKE $2 OR c.code ILIKE $2)' : ''}
+          ${folderCategoryScope}
+          ${folderSearch}
       ) target
       ORDER BY target.sort_name, target.topic
-      LIMIT $${values.length}`, values);
+      LIMIT ${limitParam}`, values);
     return result.rows.map(row => ({
       ...row,
       select_value: row.target_type === 'folder' ? `folder:${row.folder_category_id}` : row.id,
