@@ -86,7 +86,8 @@ test('deletes only rejected unreferenced evidence and returns orphan objects', a
       return { rows: [ blob ], rowCount: 1 };
     }
     if (statement.startsWith('DELETE FROM evidence_materials')) return { rows: [], rowCount: 1 };
-    if (statement.startsWith('SELECT b.* FROM evidence_blobs b WHERE b.id = ANY')) {
+    if (statement.startsWith('SELECT b.*, a.preview_storage_driver')
+      && statement.includes('LEFT JOIN evidence_preview_assets')) {
       return { rows: [ blob ], rowCount: 1 };
     }
     if (statement.startsWith('DELETE FROM evidence_blobs')) return { rows: [], rowCount: 1 };
@@ -103,7 +104,9 @@ test('deletes only rejected unreferenced evidence and returns orphan objects', a
   assert.match(referenceCheck.statement, /answer_evidence/);
   assert.match(referenceCheck.statement, /result_evidence/);
   assert.match(referenceCheck.statement, /descriptor_evidence_links/);
-  const cleanup = statements.find(call => call.statement.startsWith('SELECT b.* FROM evidence_blobs b WHERE b.id = ANY'));
+  const cleanup = statements.find(call =>
+    call.statement.startsWith('SELECT b.*, a.preview_storage_driver'));
+  assert.match(cleanup.statement, /evidence_preview_assets/);
   assert.match(cleanup.statement, /evidence_package_members/);
   assert.match(cleanup.statement, /archive_storage_key/);
   assert.match(cleanup.statement, /standard_import_jobs/);

@@ -1,0 +1,8 @@
+FROM node:26-alpine
+WORKDIR /app
+RUN apk add --no-cache libreoffice font-noto-cjk ttf-dejavu
+COPY package*.json ./
+RUN npm install --omit=dev
+COPY app/lib ./app/lib
+COPY scripts/evidence-preview-worker.js ./scripts/evidence-preview-worker.js
+CMD ["node", "scripts/evidence-preview-worker.js"]

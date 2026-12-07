@@ -108,6 +108,10 @@ const categoryUsable = category => {
   .evidence-folder-card { min-width:0; overflow:hidden; color:inherit; text-decoration:none; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); transition:border-color .15s,box-shadow .15s; }
   .evidence-folder-card .evidence-folder-title { display:block; width:100%; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .evidence-folder-card .evidence-folder-content { width:0; min-width:0; }
+  .evidence-preview-modal .modal-dialog { width:min(96vw, 90rem); max-width:min(96vw, 90rem); margin:1.5rem auto; }
+  .evidence-preview-stage { width:100%; height:min(78vh, 52rem); min-height:28rem; border:0; background:#20252b; }
+  .evidence-preview-placeholder { min-height:20rem; display:flex; align-items:center; justify-content:center; }
+  @media (max-width:767.98px) { .evidence-preview-stage { height:68vh; min-height:20rem; } }
   .evidence-folder-card:hover { border-color:var(--bs-primary); box-shadow:0 .25rem .75rem rgba(13,110,253,.1); color:inherit; }
   .evidence-folder-icon { position:relative; width:2rem; height:1.45rem; flex:0 0 auto; border-radius:.2rem .3rem .3rem .3rem; background:#f4b942; box-shadow:inset 0 -2px rgba(0,0,0,.08); }
   .evidence-folder-icon::before { content:""; position:absolute; left:0; top:-.32rem; width:1rem; height:.55rem; border-radius:.2rem .2rem 0 0; background:#f4b942; }
@@ -495,7 +499,7 @@ const categoryUsable = category => {
       <td class="small"><%= new Date(row.updated_at).toLocaleString('zh-CN') %><div class="text-secondary"><%= row.created_by_name || '系统' %></div></td>
       <td>
         <div class="d-flex evidence-actions">
-          <% if (canDownload) { %><a class="btn btn-sm btn-outline-primary" href="/evidence/<%= row.id %>/download">下载</a><% } %>
+          <% if (canDownload) { %><button class="btn btn-sm btn-outline-primary" type="button" data-evidence-preview data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>">预览</button><a class="btn btn-sm btn-outline-secondary" href="/evidence/<%= row.id %>/download">下载</a><% } %>
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-rename data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>">重命名</button><% } %>
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-copy data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>">添加到其他目录</button><% } %>
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceMetadata<%= row.id.replace(/-/g, '') %>">维护信息</button><% } %>
@@ -539,6 +543,18 @@ const categoryUsable = category => {
   </div></div>
 </div>
 <% } %>
+
+<div class="modal fade evidence-preview-modal" id="evidencePreviewModal" tabindex="-1" aria-labelledby="evidencePreviewTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header"><div class="min-w-0"><h2 class="modal-title fs-5 text-truncate" id="evidencePreviewTitle">证据预览</h2><div class="small text-secondary text-truncate" data-preview-filename></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+    <div class="modal-body p-0 position-relative">
+      <div class="evidence-preview-placeholder text-center p-4" data-preview-loading><div><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div><span data-preview-status>正在加载预览…</span></div></div>
+      <div class="p-4 d-none" data-preview-message></div>
+      <iframe class="evidence-preview-stage d-none" title="证据内容预览" data-preview-frame></iframe>
+    </div>
+    <div class="modal-footer justify-content-between"><span class="small text-secondary" data-preview-meta></span><div class="d-flex gap-2"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">关闭</button><a class="btn btn-primary d-none" data-preview-download>下载原文件</a></div></div>
+  </div></div>
+</div>
 
 <% if (canContribute) { %>
 <div class="modal fade" id="evidenceUploadModal" tabindex="-1" aria-labelledby="evidenceUploadTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
@@ -683,7 +699,115 @@ const categoryUsable = category => {
     sync();
   });
 
+  let previewRequestVersion = 0;
+  let previewPollTimer = null;
+  const previewModal = document.getElementById('evidencePreviewModal');
+  const previewTitle = document.getElementById('evidencePreviewTitle');
+  const previewFilename = previewModal?.querySelector('[data-preview-filename]');
+  const previewLoading = previewModal?.querySelector('[data-preview-loading]');
+  const previewStatus = previewModal?.querySelector('[data-preview-status]');
+  const previewMessage = previewModal?.querySelector('[data-preview-message]');
+  const previewFrame = previewModal?.querySelector('[data-preview-frame]');
+  const previewMeta = previewModal?.querySelector('[data-preview-meta]');
+  const previewDownload = previewModal?.querySelector('[data-preview-download]');
+  const setPreviewMessage = (message, kind = 'secondary') => {
+    if (previewLoading) previewLoading.classList.add('d-none');
+    if (previewFrame) {
+      previewFrame.classList.add('d-none');
+      previewFrame.src = 'about:blank';
+    }
+    if (!previewMessage) return;
+    previewMessage.className = `p-4 text-${kind}`;
+    previewMessage.textContent = message;
+    previewMessage.classList.remove('d-none');
+  };
+  const resetPreviewModal = () => {
+    previewRequestVersion += 1;
+    if (previewPollTimer) clearTimeout(previewPollTimer);
+    previewPollTimer = null;
+    if (previewTitle) previewTitle.textContent = '证据预览';
+    if (previewFilename) previewFilename.textContent = '';
+    if (previewMeta) previewMeta.textContent = '';
+    if (previewMessage) {
+      previewMessage.textContent = '';
+      previewMessage.classList.add('d-none');
+    }
+    if (previewDownload) {
+      previewDownload.classList.add('d-none');
+      previewDownload.removeAttribute('href');
+    }
+    if (previewFrame) {
+      previewFrame.classList.add('d-none');
+      previewFrame.src = 'about:blank';
+    }
+    if (previewLoading) previewLoading.classList.remove('d-none');
+    if (previewStatus) previewStatus.textContent = '正在加载预览…';
+  };
+  const showPreviewReady = (info, id) => {
+    if (previewLoading) previewLoading.classList.add('d-none');
+    if (previewMessage) previewMessage.classList.add('d-none');
+    if (previewFrame) {
+      previewFrame.src = `/evidence/${encodeURIComponent(id)}/preview-content`;
+      previewFrame.classList.remove('d-none');
+    }
+    if (previewMeta) {
+      previewMeta.textContent = [ info.evidence?.filename, formatBytes(info.sizeBytes) ].filter(Boolean).join(' · ');
+    }
+  };
+  const pollPreview = async (id, version) => {
+    if (version !== previewRequestVersion) return;
+    try {
+      const response = await fetch(`/api/evidence/${encodeURIComponent(id)}/preview-info`, {
+        headers: { Accept: 'application/json' }, credentials: 'same-origin',
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.message || '预览信息加载失败');
+      if (version !== previewRequestVersion) return;
+      if (previewFilename) previewFilename.textContent = payload.evidence?.filename || '';
+      if (previewStatus) previewStatus.textContent = payload.status === 'processing' ? 'Office 文件正在转换为 PDF…' : '正在排队生成预览…';
+      if (payload.status === 'ready') {
+        showPreviewReady(payload, id);
+        return;
+      }
+      if (payload.status === 'failed') {
+        setPreviewMessage(payload.error || '预览生成失败，请下载原文件。', 'danger');
+        return;
+      }
+      if (payload.kind === 'download_only') {
+        setPreviewMessage(payload.reason === 'conversion_size_limit'
+          ? `该 Office 文件超过 ${payload.convertLimitMb || 50} MB，暂不支持在线转换，请下载原文件。`
+          : '该文件类型暂不支持在线预览，请下载原文件。', 'warning');
+        return;
+      }
+      previewPollTimer = setTimeout(() => pollPreview(id, version), 1600);
+    } catch (error) {
+      if (version !== previewRequestVersion) return;
+      setPreviewMessage(error.message || '预览加载失败，请下载原文件。', 'danger');
+    }
+  };
+  const openEvidencePreview = button => {
+    if (!previewModal) return;
+    resetPreviewModal();
+    const version = previewRequestVersion;
+    const id = button.dataset.evidenceId;
+    if (!id) return;
+    if (previewTitle) previewTitle.textContent = button.dataset.evidenceName || '证据预览';
+    if (previewFilename) previewFilename.textContent = button.dataset.evidenceFilename || '';
+    if (previewDownload) {
+      previewDownload.href = `/evidence/${encodeURIComponent(id)}/download`;
+      previewDownload.classList.remove('d-none');
+    }
+    bootstrap.Modal.getOrCreateInstance(previewModal).show();
+    pollPreview(id, version);
+  };
+  previewModal?.addEventListener('hidden.bs.modal', resetPreviewModal);
+
   let bindEvidenceTableActions = () => {
+    document.querySelectorAll('[data-evidence-preview]').forEach(button => {
+      if (button.dataset.bound === 'true') return;
+      button.dataset.bound = 'true';
+      button.addEventListener('click', () => openEvidencePreview(button));
+    });
     document.querySelectorAll('[data-evidence-rename]').forEach(button => {
       if (button.dataset.bound === 'true') return;
       button.dataset.bound = 'true';

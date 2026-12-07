@@ -1,0 +1,36 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+
+test('exposes preview metadata and streamed content routes before evidence detail routes', () => {
+  const router = fs.readFileSync(path.join(root, 'app/router.js'), 'utf8');
+  const info = router.indexOf("router.get('/api/evidence/:evidenceId/preview-info'");
+  const content = router.indexOf("router.get('/evidence/:evidenceId/preview-content'");
+  assert.ok(info >= 0);
+  assert.ok(content >= 0);
+  assert.ok(content < router.indexOf("router.get('/evidence/:evidenceId/download'"));
+});
+
+test('preview service uses the same conversion limit for UI and content requests', () => {
+  const service = fs.readFileSync(path.join(root, 'app/service/evidence.js'), 'utf8');
+  const config = fs.readFileSync(path.join(root, 'config/config.default.js'), 'utf8');
+  assert.match(config, /previewConvertMaxMb: Number\(process\.env\.EVIDENCE_PREVIEW_CONVERT_MAX_MB \|\| 50\)/);
+  assert.match(service, /previewKind\(file, maxConvertBytes\)/);
+  assert.match(service, /queuePreview\(\{ blobId: file\.blob_id \}\)/);
+  assert.match(service, /storage\.createReadStream\(preview\.storage\.key, range \|\| \{\}\)/);
+  assert.match(service, /this\.requireRead\(projectId\)/);
+});
+
+test('preview controller sends inline content with safe response headers', () => {
+  const controller = fs.readFileSync(path.join(root, 'app/controller/evidence.js'), 'utf8');
+  assert.match(controller, /async previewInfo\(\)/);
+  assert.match(controller, /async previewContent\(\)/);
+  assert.match(controller, /Content-Disposition', `inline;/);
+  assert.match(controller, /X-Content-Type-Options/);
+  assert.match(controller, /Cache-Control', 'private, max-age=300'/);
+});

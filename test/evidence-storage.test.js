@@ -26,6 +26,19 @@ test('local evidence storage writes, reads, heads, copies, and removes objects',
   }
 });
 
+test('local evidence storage streams a generated preview file into its object key', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'evidence-storage-preview-'));
+  const source = path.join(root, 'source.pdf');
+  try {
+    await fs.writeFile(source, 'preview-pdf');
+    const storage = new LocalStorageProvider(path.join(root, 'objects'));
+    await storage.putFile('evidence-previews/sha256/ab/preview.pdf', source, { sizeBytes: 11 });
+    assert.equal((await storage.get('evidence-previews/sha256/ab/preview.pdf')).toString(), 'preview-pdf');
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
 test('local evidence storage rejects traversal and malformed object keys', async () => {
   assert.throws(() => normalizeStorageKey('../secret'), /无效/);
   assert.throws(() => normalizeStorageKey('/absolute/path'), /无效/);

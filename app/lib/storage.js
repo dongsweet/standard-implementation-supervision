@@ -228,8 +228,11 @@ class S3StorageProvider {
     return Buffer.from(await response.arrayBuffer());
   }
 
-  async createReadStream(key) {
-    const response = await this.signedFetch({ method: 'GET', key });
+  async createReadStream(key, { start = null, end = null } = {}) {
+    const extraHeaders = Number.isSafeInteger(start) && start >= 0
+      ? { range: `bytes=${start}-${Number.isSafeInteger(end) ? end : ''}` }
+      : {};
+    const response = await this.signedFetch({ method: 'GET', key, extraHeaders });
     return response.body ? Readable.fromWeb(response.body) : Readable.from([]);
   }
 
@@ -332,12 +335,35 @@ class LocalStorageProvider {
     return { key: normalizeStorageKey(key), sizeBytes: buffer.length, driver: this.driver };
   }
 
+  async putFile(key, filename, { sizeBytes } = {}) {
+    const target = this.resolveKey(key);
+    const expectedSize = Number(sizeBytes);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    const temporary = `${target}.${process.pid}.${crypto.randomBytes(8).toString('hex')}.tmp`;
+    try {
+      await fs.copyFile(filename, temporary, nativeFs.constants.COPYFILE_EXCL);
+      await fs.chmod(temporary, 0o600);
+      const stat = await fs.stat(temporary);
+      if (!stat.isFile() || (Number.isFinite(expectedSize) && stat.size !== expectedSize)) {
+        throw new Error('本地预览文件大小不一致');
+      }
+      await fs.rename(temporary, target);
+      return { key: normalizeStorageKey(key), sizeBytes: stat.size, driver: this.driver };
+    } catch (error) {
+      await fs.rm(temporary, { force: true }).catch(() => {});
+      throw error;
+    }
+  }
+
   async get(key) {
     return fs.readFile(this.resolveKey(key));
   }
 
-  async createReadStream(key) {
-    return nativeFs.createReadStream(this.resolveKey(key));
+  async createReadStream(key, { start = null, end = null } = {}) {
+    return nativeFs.createReadStream(this.resolveKey(key), {
+      ...(Number.isSafeInteger(start) ? { start } : {}),
+      ...(Number.isSafeInteger(end) ? { end } : {}),
+    });
   }
 
   async head(key) {

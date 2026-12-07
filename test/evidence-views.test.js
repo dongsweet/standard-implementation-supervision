@@ -22,6 +22,12 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /return branch === '公共' \? '<虚拟目录>' : `分支：\$\{branch\}`/);
   assert.match(view, /category\.is_virtual[\s\S]*virtualFolderLabel\(category\)/);
   assert.match(view, /evidence-directory-properties/);
+  assert.match(view, /data-evidence-preview/);
+  assert.match(view, /id="evidencePreviewModal"/);
+  assert.match(view, /data-preview-frame/);
+  assert.match(view, /\/api\/evidence\/\$\{encodeURIComponent\(id\)\}\/preview-info/);
+  assert.match(view, /conversion_size_limit/);
+  assert.match(view, /预览生成失败，请下载原文件/);
   assert.match(view, /const metadataSources = Array\.isArray\(row\.import_source_paths\)/);
   assert.match(view, /原始来源<% if \(metadataSources\.length > 1\)/);
   assert.match(view, /metadataSources\.forEach\(source =>/);

@@ -3,6 +3,7 @@
 const Controller = require('egg').Controller;
 const { appendNotice } = require('../lib/redirectNotice');
 const { categoryPathLabel } = require('../lib/evidenceCategoryTree');
+const { parseByteRange } = require('../lib/httpRange');
 const {
   moveEvidenceTargets,
   moveFolderTargets,
@@ -560,6 +561,69 @@ class EvidenceController extends Controller {
     this.ctx.set('X-Content-Type-Options', 'nosniff');
     this.ctx.set('Content-Disposition', `attachment; filename="${asciiFilename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
     this.ctx.body = data;
+  }
+
+  async previewInfo() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const preview = await this.ctx.service.evidence.preview(
+      project.id,
+      this.ctx.params.evidenceId
+    );
+    this.ctx.type = 'application/json';
+    this.ctx.body = {
+      kind: preview.kind,
+      status: preview.status || 'ready',
+      contentType: preview.storage?.contentType || preview.contentType || null,
+      sizeBytes: preview.storage?.sizeBytes ?? Number(preview.file?.size_bytes || 0),
+      reason: preview.reason || null,
+      error: preview.error || null,
+      convertLimitMb: Number(this.ctx.app.config.evidence.previewConvertMaxMb || 50),
+      evidence: preview.file ? {
+        id: preview.file.evidence_id,
+        name: preview.file.evidence_name,
+        filename: preview.file.original_filename,
+        sha256: preview.file.sha256,
+      } : null,
+    };
+  }
+
+  async previewContent() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const rangeValue = this.ctx.get('range');
+    const target = await this.ctx.service.evidence.preview(
+      project.id,
+      this.ctx.params.evidenceId
+    );
+    const range = rangeValue ? parseByteRange(rangeValue, target.storage?.sizeBytes) : null;
+    if (rangeValue && !range) {
+      this.ctx.status = 416;
+      this.ctx.set('Content-Range', `bytes */${Number(target.storage?.sizeBytes || 0)}`);
+      return;
+    }
+    const preview = await this.ctx.service.evidence.openPreviewContent(
+      project.id,
+      this.ctx.params.evidenceId,
+      range
+    );
+    if (!['direct', 'convert'].includes(preview.kind)) {
+      this.ctx.throw(415, '该文件类型暂不支持在线预览');
+    }
+    if (preview.status !== 'ready' || !preview.stream) {
+      this.ctx.throw(409, preview.status === 'failed' ? '预览生成失败，请下载原文件' : '预览正在生成，请稍后重试');
+    }
+    const filename = String(preview.file.original_filename || 'evidence');
+    const asciiFilename = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+    this.ctx.status = range ? 206 : 200;
+    this.ctx.set('Content-Type', preview.storage.contentType || 'application/octet-stream');
+    this.ctx.set('Content-Length', String(range?.length || preview.storage.sizeBytes || 0));
+    this.ctx.set('Accept-Ranges', 'bytes');
+    if (range) this.ctx.set('Content-Range', `bytes ${range.start}-${range.end}/${range.size}`);
+    this.ctx.set('X-Content-Type-Options', 'nosniff');
+    this.ctx.set('Content-Disposition', `inline; filename="${asciiFilename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+    this.ctx.set('Cache-Control', 'private, max-age=300');
+    this.ctx.body = preview.stream;
   }
 
   async categoryTree() {

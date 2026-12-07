@@ -6,6 +6,7 @@ const Service = require('egg').Service;
 const EvidenceRepository = require('../repository/evidence');
 const { validateEvidenceFile } = require('../lib/evidenceFile');
 const { normalizeEvidencePeriod } = require('../lib/evidencePeriods');
+const { previewKind } = require('../lib/evidencePreview');
 const {
   categoryDescendantIds,
   categoryMoveIsValid,
@@ -624,22 +625,34 @@ class EvidenceService extends Service {
       const deleted = await this.repository.batchDeleteEvidence({ projectId, evidenceIds: ids, actorId });
       const objectResults = [];
       for (const blob of deleted.orphanBlobs) {
+        const errors = [];
         try {
           const storage = await this.ctx.service.storage.createProvider({
             driver: blob.storage_driver,
             s3Bucket: blob.storage_bucket || undefined,
           });
           await storage.remove(blob.storage_key);
-          objectResults.push({
-            evidenceId: blob.evidence_id, blobId: blob.id,
-            storageKey: blob.storage_key, deleted: true,
-          });
         } catch (error) {
-          objectResults.push({
-            evidenceId: blob.evidence_id, blobId: blob.id,
-            storageKey: blob.storage_key, deleted: false, error: error.message,
-          });
+          errors.push(error.message);
         }
+        if (blob.preview_storage_key) {
+          try {
+            const previewStorage = await this.ctx.service.storage.createProvider({
+              driver: blob.preview_storage_driver,
+              s3Bucket: blob.preview_storage_bucket || undefined,
+            });
+            await previewStorage.remove(blob.preview_storage_key);
+          } catch (error) {
+            errors.push(error.message);
+          }
+        }
+        objectResults.push({
+          evidenceId: blob.evidence_id, blobId: blob.id,
+          storageKey: blob.storage_key,
+          previewStorageKey: blob.preview_storage_key || null,
+          deleted: errors.length === 0,
+          ...(errors.length ? { error: errors.join('；') } : {}),
+        });
       }
       await this.repository.recordBatchEvidenceObjectCleanup({
         evidenceIds: ids,
@@ -682,21 +695,34 @@ class EvidenceService extends Service {
     }
     const objectResults = [];
     for (const blob of deleted.orphanBlobs) {
+      const errors = [];
       try {
         const storage = await this.ctx.service.storage.createProvider({
           driver: blob.storage_driver,
           s3Bucket: blob.storage_bucket || undefined,
         });
         await storage.remove(blob.storage_key);
-        objectResults.push({ blobId: blob.id, storageKey: blob.storage_key, deleted: true });
       } catch (error) {
-        objectResults.push({
-          blobId: blob.id,
-          storageKey: blob.storage_key,
-          deleted: false,
-          error: error.message,
-        });
+        errors.push(error.message);
       }
+      if (blob.preview_storage_key) {
+        try {
+          const previewStorage = await this.ctx.service.storage.createProvider({
+            driver: blob.preview_storage_driver,
+            s3Bucket: blob.preview_storage_bucket || undefined,
+          });
+          await previewStorage.remove(blob.preview_storage_key);
+        } catch (error) {
+          errors.push(error.message);
+        }
+      }
+      objectResults.push({
+        blobId: blob.id,
+        storageKey: blob.storage_key,
+        previewStorageKey: blob.preview_storage_key || null,
+        deleted: errors.length === 0,
+        ...(errors.length ? { error: errors.join('；') } : {}),
+      });
     }
     await this.repository.recordEvidenceObjectCleanup({
       evidenceId,
@@ -764,6 +790,74 @@ class EvidenceService extends Service {
       if (!allowed) this.ctx.throw(403, '仅项目管理员或该标准项所属章节负责人可解除证据');
     }
     return this.repository.unlinkAnswer({ answerId, projectId, evidenceId, actorId });
+  }
+
+  async preview(projectId, evidenceId) {
+    this.requireRead(projectId);
+    const file = await this.repository.findPreviewTarget({ projectId, evidenceId });
+    if (!file) this.ctx.throw(404, '证据文件不存在');
+    const maxConvertBytes = Number(this.config.evidence.previewConvertMaxMb || 50) * 1024 * 1024;
+    const decision = previewKind(file, maxConvertBytes);
+    if (decision.kind === 'download_only') {
+      return { ...decision, file };
+    }
+    if (decision.kind === 'direct') {
+      return {
+        ...decision,
+        file,
+        status: 'ready',
+        storage: {
+          driver: file.storage_driver,
+          bucket: file.storage_bucket,
+          key: file.storage_key,
+          contentType: file.mime_type || decision.contentType,
+          sizeBytes: Number(file.size_bytes),
+        },
+      };
+    }
+    if (file.preview_status === 'ready'
+      && file.preview_storage_key
+      && file.preview_content_type) {
+      return {
+        ...decision,
+        file,
+        status: 'ready',
+        storage: {
+          driver: file.preview_storage_driver,
+          bucket: file.preview_storage_bucket,
+          key: file.preview_storage_key,
+          contentType: file.preview_content_type,
+          sizeBytes: Number(file.preview_size_bytes || 0),
+        },
+      };
+    }
+    if (file.preview_status === 'failed') {
+      return { ...decision, file, status: 'failed', error: file.preview_error };
+    }
+    await this.repository.queuePreview({ blobId: file.blob_id });
+    const job = await this.repository.previewJobForBlob(file.blob_id);
+    return {
+      ...decision,
+      file,
+      status: job?.status === 'ready' ? 'processing' : (job?.status || 'pending'),
+      error: job?.error_message || null,
+    };
+  }
+
+  async openPreviewContent(projectId, evidenceId, range = null) {
+    const preview = await this.preview(projectId, evidenceId);
+    if (!['direct', 'convert'].includes(preview.kind)) return preview;
+    if (preview.status !== 'ready' || !preview.storage) {
+      return preview;
+    }
+    const storage = await this.ctx.service.storage.createProvider({
+      driver: preview.storage.driver,
+      s3Bucket: preview.storage.bucket || undefined,
+    });
+    return {
+      ...preview,
+      stream: await storage.createReadStream(preview.storage.key, range || {}),
+    };
   }
 
   async download(projectId, evidenceId, versionId = null) {

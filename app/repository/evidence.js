@@ -79,6 +79,7 @@ class EvidenceRepository {
              e.approved_by, e.approved_at, e.created_at, e.updated_at,
              v.id AS current_version_id, v.version_no, v.original_filename, v.uploaded_at,
              b.id AS blob_id, b.sha256, b.size_bytes, b.mime_type,
+             b.storage_driver, b.storage_bucket, b.storage_key,
              cc.name AS cloud_center_name,
              u.display_name AS created_by_name,
              au.display_name AS approved_by_name,
@@ -615,6 +616,72 @@ class EvidenceRepository {
     }));
   }
 
+  async findPreviewTarget({ projectId, evidenceId }) {
+    const result = await this.pool.query(`
+      SELECT e.id AS evidence_id, e.name AS evidence_name, e.status AS evidence_status,
+             v.id AS version_id, v.original_filename, b.id AS blob_id,
+             b.size_bytes, b.mime_type, b.sha256,
+             b.storage_driver, b.storage_bucket, b.storage_key,
+             asset.status AS preview_status,
+             asset.preview_storage_driver, asset.preview_storage_bucket,
+             asset.preview_storage_key, asset.preview_content_type,
+             asset.preview_size_bytes, asset.preview_sha256,
+             asset.error_message AS preview_error
+      FROM evidence_materials e
+      JOIN evidence_versions v ON v.evidence_id=e.id AND v.is_current=true
+      JOIN evidence_blobs b ON b.id=v.blob_id
+      LEFT JOIN evidence_preview_assets asset ON asset.blob_id=b.id
+      WHERE e.project_id=$1 AND e.id=$2 AND e.evidence_kind='file'`,
+    [ projectId, evidenceId ]);
+    return result.rows[0] || null;
+  }
+
+  async queuePreview({ blobId }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`
+        INSERT INTO evidence_preview_assets (blob_id,status,updated_at)
+        VALUES ($1,'pending',now())
+        ON CONFLICT (blob_id) DO UPDATE SET
+          status=CASE
+            WHEN evidence_preview_assets.status='ready' THEN 'ready'
+            WHEN evidence_preview_assets.status='processing' THEN 'processing'
+            ELSE 'pending'
+          END,
+          error_message=CASE
+            WHEN evidence_preview_assets.status='ready' THEN evidence_preview_assets.error_message
+            WHEN evidence_preview_assets.status='processing' THEN evidence_preview_assets.error_message
+            ELSE NULL
+          END,
+          updated_at=now()`, [ blobId ]);
+      await client.query(`
+        INSERT INTO evidence_preview_jobs (blob_id,status,available_at,updated_at)
+        VALUES ($1,'pending',now(),now())
+        ON CONFLICT (blob_id) DO UPDATE SET
+          status=CASE WHEN evidence_preview_jobs.status='processing' THEN evidence_preview_jobs.status ELSE 'pending' END,
+          attempts=CASE WHEN evidence_preview_jobs.status='failed' THEN 0 ELSE evidence_preview_jobs.attempts END,
+          available_at=CASE WHEN evidence_preview_jobs.status='processing' THEN evidence_preview_jobs.available_at ELSE now() END,
+          last_error=CASE WHEN evidence_preview_jobs.status='processing' THEN evidence_preview_jobs.last_error ELSE NULL END,
+          updated_at=now()`, [ blobId ]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async previewJobForBlob(blobId) {
+    const result = await this.pool.query(`
+      SELECT a.status,a.error_message,j.status AS job_status,j.attempts
+      FROM evidence_preview_assets a
+      LEFT JOIN evidence_preview_jobs j ON j.blob_id=a.blob_id
+      WHERE a.blob_id=$1`, [ blobId ]);
+    return result.rows[0] || null;
+  }
+
   async findDownload({ projectId, evidenceId, versionId = null }) {
     const values = [ projectId, evidenceId ];
     let versionPredicate = 'v.is_current = true';
@@ -1145,8 +1212,9 @@ class EvidenceRepository {
       let orphanBlobs = [];
       if (blobIds.length) {
         const cleanup = await client.query(`
-          SELECT b.*
+          SELECT b.*, a.preview_storage_driver, a.preview_storage_bucket, a.preview_storage_key
           FROM evidence_blobs b
+          LEFT JOIN evidence_preview_assets a ON a.blob_id = b.id
           WHERE b.id = ANY($1::uuid[])
             AND NOT EXISTS (SELECT 1 FROM evidence_versions v WHERE v.blob_id = b.id)
             AND NOT EXISTS (SELECT 1 FROM evidence_package_members m WHERE m.blob_id = b.id)
@@ -1280,8 +1348,9 @@ class EvidenceRepository {
       let orphanBlobs = [];
       if (blobIds.length) {
         const cleanup = await client.query(`
-          SELECT b.*
+          SELECT b.*, a.preview_storage_driver, a.preview_storage_bucket, a.preview_storage_key
           FROM evidence_blobs b
+          LEFT JOIN evidence_preview_assets a ON a.blob_id = b.id
           WHERE b.id = ANY($1::uuid[])
             AND NOT EXISTS (SELECT 1 FROM evidence_versions v WHERE v.blob_id = b.id)
             AND NOT EXISTS (SELECT 1 FROM evidence_package_members m WHERE m.blob_id = b.id)

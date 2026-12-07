@@ -30,6 +30,8 @@ module.exports = app => {
   router.post('/evidence/batch/reject', controller.evidence.batchReject);
   router.post('/evidence/batch/archive', controller.evidence.batchArchive);
   router.post('/evidence/batch/delete', controller.evidence.batchDelete);
+  router.get('/api/evidence/:evidenceId/preview-info', controller.evidence.previewInfo);
+  router.get('/evidence/:evidenceId/preview-content', controller.evidence.previewContent);
   router.get('/evidence/:evidenceId/download', controller.evidence.download);
   router.post('/evidence/:evidenceId/rename', controller.evidence.renameEvidence);
   router.post('/evidence/:evidenceId/archive', controller.evidence.archive);

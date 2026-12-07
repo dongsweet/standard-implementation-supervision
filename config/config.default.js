@@ -56,6 +56,7 @@ module.exports = appInfo => {
   };
   config.evidence = {
     maxMb: Number(process.env.EVIDENCE_MAX_MB || 50),
+    previewConvertMaxMb: Number(process.env.EVIDENCE_PREVIEW_CONVERT_MAX_MB || 50),
   };
   return config;
 };
