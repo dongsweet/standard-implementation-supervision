@@ -361,12 +361,13 @@ class EvidenceService extends Service {
     }
   }
 
-  async options(projectId, search = '', limit = 100) {
+  async options(projectId, search = '', limit = 100, { curatedOnly = false } = {}) {
     this.requireRead(projectId);
     return this.repository.listOptions(
       projectId,
       String(search || '').trim().slice(0, 200),
       limit,
+      { curatedOnly },
     );
   }
 

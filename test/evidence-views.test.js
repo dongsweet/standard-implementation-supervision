@@ -89,11 +89,13 @@ test('offers descriptor-level evidence linking and pinned-version unlink control
   const descriptorRepository = fs.readFileSync(path.join(__dirname, '../app/repository/answerEvidenceDescriptors.js'), 'utf8');
   assert.match(view, /partials\/evidence-descriptors/);
   assert.match(view, /partials\/descriptor-link-modal/);
-  assert.match(descriptors, /\/evidence-descriptors\/<%= descriptor\.id %>\/link/);
+  assert.match(descriptors, /evidence-lookup-button/);
   assert.match(descriptors, /\/evidence-descriptors\/<%= descriptor\.id %>\/unlink/);
   assert.match(modal, /id="descriptorLinkModal"/);
   assert.match(repository, /COALESCE\(psa\.id::text, ''\) AS answer_id/);
   assert.match(descriptorRepository, /descriptor_evidence_links/);
+  assert.match(view, /本章关联工作台/);
+  assert.match(modal, /curatedOnly=1/);
 });
 
 test('registers evidence pages and answer-link APIs before generic application pages', () => {

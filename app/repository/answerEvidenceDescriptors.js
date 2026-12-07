@@ -278,6 +278,23 @@ class AnswerEvidenceDescriptorRepository {
     return result.rows;
   }
 
+  async chapterDescriptors({ projectId, standardVersionId, chapterCode }) {
+    const result = await this.pool.query(`
+      SELECT d.id, d.value, d.answer_id, psi.standard_number_snapshot, psi.item_code_snapshot,
+             l.evidence_id, l.evidence_category_id, e.name AS evidence_name,
+             fc.name AS folder_name
+      FROM answer_evidence_descriptors d
+      JOIN project_standard_answers pa ON pa.id = d.answer_id AND pa.project_id = $1 AND pa.cloud_center_id IS NULL
+      JOIN project_standard_items psi ON psi.project_id = pa.project_id AND psi.standard_item_id = pa.standard_item_id
+      JOIN standard_items si ON si.id = psi.standard_item_id AND si.standard_version_id = $2
+      LEFT JOIN descriptor_evidence_links l ON l.descriptor_id = d.id
+      LEFT JOIN evidence_materials e ON e.id = l.evidence_id
+      LEFT JOIN evidence_categories fc ON fc.id = l.evidence_category_id
+      WHERE d.project_id = $1 AND d.is_active = true AND psi.chapter_code_snapshot = $3
+      ORDER BY psi.standard_number_snapshot, d.ordinal, d.id`, [ projectId, standardVersionId, chapterCode ]);
+    return result.rows;
+  }
+
   async removeLegacyEvidenceDescriptors(projectId, externalClient = null) {
     const client = externalClient || await this.pool.connect();
     const ownTransaction = !externalClient;
@@ -312,6 +329,7 @@ class AnswerEvidenceDescriptorRepository {
         FROM evidence_materials e
         JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
         WHERE e.project_id = $1 AND e.id = $2 AND e.evidence_kind = 'file'
+          AND e.category_id IS NOT NULL
           AND e.candidate_eligible = true
           AND e.status IN ('pending_review', 'active')
           AND NOT EXISTS (

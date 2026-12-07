@@ -41,6 +41,7 @@ module.exports = app => {
   router.post('/api/answers/:answerId/evidence/link', controller.evidence.linkAnswer);
   router.post('/api/answers/:answerId/evidence/:evidenceId/unlink', controller.evidence.unlinkAnswer);
   router.get('/api/evidence-descriptors/:descriptorId/suggestions', controller.answerEvidenceDescriptors.suggestions);
+  router.get('/api/chapter-answers/:standardVersionId/evidence-descriptors', controller.answerEvidenceDescriptors.chapter);
   router.post('/api/chapter-answers/:standardVersionId/evidence-match', controller.evidenceMatch.createChapter);
   router.get('/api/evidence-match-jobs/:jobId', controller.evidenceMatch.status);
   router.post('/evidence-descriptors/:descriptorId/link', controller.answerEvidenceDescriptors.link);

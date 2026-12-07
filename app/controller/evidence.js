@@ -603,6 +603,7 @@ class EvidenceController extends Controller {
         project.id,
         this.ctx.query.search || '',
         Math.min(Math.max(Number(this.ctx.query.limit) || 20, 1), 50),
+        { curatedOnly: String(this.ctx.query.curatedOnly || '') === '1' },
       ),
     };
   }

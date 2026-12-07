@@ -1,24 +1,17 @@
 <% const descriptorItems = Array.isArray(item.evidence_descriptors) ? item.evidence_descriptors : []; %>
 <% if (descriptorItems.length) { %>
   <div class="evidence-descriptor-list">
-    <% descriptorItems.forEach(descriptor => { const suggestions = Array.isArray(descriptor.suggestions) ? descriptor.suggestions : []; const linkedFolder = Boolean(descriptor.evidence_category_id); const linked = descriptor.evidence_id || linkedFolder; %>
-      <div class="evidence-descriptor-item">
-        <div class="d-flex flex-wrap align-items-center gap-1">
-          <span class="evidence-descriptor-value"><%= descriptor.value %></span>
-          <% if (linkedFolder) { %><span class="badge text-bg-light border">目录</span><% } else if (linked) { %><span class="badge text-bg-light border">单体文件</span><% } %>
-          <% if (linked) { %><span class="badge text-bg-success">已关联</span><% } else if (suggestions.length) { %><span class="badge text-bg-warning">待确认</span><% } else if (descriptor.state === 'suggested') { %><span class="badge text-bg-warning">待匹配</span><% } else { %><span class="badge text-bg-secondary">未关联</span><% } %>
-        </div>
-        <% if (linked) { %>
-          <% if (linkedFolder) { %>
-            <div class="small mt-1"><a href="/evidence?categoryId=<%= descriptor.evidence_category_id %>"><%= descriptor.folder_name %></a><span class="text-secondary"> · <%= descriptor.folder_visibility === 'branch' ? '特有·' + descriptor.folder_branch_name : '公共' %> · 文件夹及其全部成员</span></div>
-          <% } else { %>
-            <div class="small mt-1"><a href="/evidence/<%= descriptor.evidence_id %>/download"><%= descriptor.evidence_name %></a><span class="text-secondary"> · <%= descriptor.topic || '未标注范围' %></span><% if (descriptor.evidence_status === 'pending_review') { %><span class="badge text-bg-warning ms-1">证据待审核</span><% } %></div>
-          <% } %>
-          <% if (item.answer_editable) { %><form method="post" action="/evidence-descriptors/<%= descriptor.id %>/unlink" data-confirm="确认解除这条证据描述的关联？"><input type="hidden" name="_csrf" value="<%= evidenceLinkCsrf || csrf %>"><input type="hidden" name="returnTo" value="<%= evidenceLinkReturnTo %>"><button class="btn btn-link btn-sm text-danger p-0 mt-1" type="submit">解除关联</button></form><% } %>
-        <% } else { %>
-          <% if (suggestions.length) { %><div class="small text-secondary mt-1">匹配候选：</div><% suggestions.forEach(candidate => { %><form class="d-flex align-items-center gap-2 mt-1" method="post" action="/evidence-descriptors/<%= descriptor.id %>/link"><input type="hidden" name="_csrf" value="<%= evidenceLinkCsrf || csrf %>"><input type="hidden" name="returnTo" value="<%= evidenceLinkReturnTo %>"><input type="hidden" name="evidenceId" value="<%= candidate.id %>"><span class="small flex-grow-1"><%= candidate.name %><span class="text-secondary"> · <%= candidate.topic || '未标注范围' %></span></span><button class="btn btn-sm btn-outline-primary" type="submit">关联</button></form><% }) %><% } else if (descriptor.state === 'suggested') { %><button type="button" class="btn btn-link btn-sm p-0 mt-1 evidence-show-suggestions" data-descriptor-id="<%= descriptor.id %>">查看候选</button><div class="evidence-suggestion-results small mt-1" data-descriptor-results></div><% } %>
-          <% if (item.answer_editable) { %><button class="btn btn-link btn-sm p-0 mt-1" type="button" data-bs-toggle="modal" data-bs-target="#descriptorLinkModal" data-descriptor-id="<%= descriptor.id %>" data-descriptor-value="<%= descriptor.value %>">手动选择文件</button><% } %>
+    <% descriptorItems.forEach(descriptor => { const linkedFolder = Boolean(descriptor.evidence_category_id); const linked = descriptor.evidence_id || linkedFolder; %>
+      <div class="evidence-descriptor-item d-flex align-items-center gap-1" data-descriptor-id="<%= descriptor.id %>" data-descriptor-value="<%= descriptor.value %>">
+        <span class="evidence-descriptor-value flex-grow-1"><%= descriptor.value %></span>
+        <% if (linkedFolder) { %>
+          <a class="small text-truncate" style="max-width:55%" href="/evidence?categoryId=<%= descriptor.evidence_category_id %>" title="打开证据目录"><span class="visually-hidden">目录</span><%= descriptor.folder_name %></a>
+        <% } else if (linked) { %>
+          <a class="small text-truncate" style="max-width:55%" href="/evidence/<%= descriptor.evidence_id %>/download" title="下载已关联证据"><%= descriptor.evidence_name %></a>
+        <% } else if (item.answer_editable) { %>
+          <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 evidence-lookup-button" data-bs-toggle="modal" data-bs-target="#descriptorLinkModal" data-descriptor-id="<%= descriptor.id %>" data-descriptor-value="<%= descriptor.value %>" aria-label="查找已归类证据" title="查找已归类证据">&#128269;</button>
         <% } %>
+        <% if (linked && item.answer_editable) { %><form method="post" action="/evidence-descriptors/<%= descriptor.id %>/unlink" class="m-0" data-confirm="确认解除这条证据描述的关联？"><input type="hidden" name="_csrf" value="<%= evidenceLinkCsrf || csrf %>"><input type="hidden" name="returnTo" value="<%= evidenceLinkReturnTo %>"><button class="btn btn-sm btn-link text-danger p-0" type="submit" title="解除关联" aria-label="解除关联">×</button></form><% } %>
       </div>
     <% }) %>
   </div>
@@ -28,7 +21,7 @@
   if (window.__evidenceSuggestionBinding) return;
   window.__evidenceSuggestionBinding = true;
   document.addEventListener('click', async event => {
-    const button = event.target.closest('.evidence-show-suggestions');
+  const button = event.target.closest('.evidence-show-suggestions');
     if (!button) return;
       const container = button.parentElement.querySelector('[data-descriptor-results]');
       button.disabled = true;

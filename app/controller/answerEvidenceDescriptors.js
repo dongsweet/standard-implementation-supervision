@@ -20,6 +20,16 @@ class AnswerEvidenceDescriptorController extends Controller {
     };
   }
 
+  async chapter() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const chapterCode = String(this.ctx.query.chapterCode || '').trim();
+    if (!chapterCode) this.ctx.throw(400, '缺少章节编号');
+    this.ctx.body = { data: await this.ctx.service.answerEvidenceDescriptors.chapter(
+      project.id, this.ctx.params.standardVersionId, chapterCode,
+    ) };
+  }
+
   async link() {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');

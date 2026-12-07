@@ -9,14 +9,14 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
         </div>
         <div class="modal-body">
-          <label class="form-label" for="descriptorEvidenceSearch">搜索证据文件或文件夹包</label>
+          <label class="form-label" for="descriptorEvidenceSearch">搜索已归类的证据</label>
           <input class="form-control mb-2" id="descriptorEvidenceSearch" type="search" placeholder="输入证据名称、文件名或范围" autocomplete="off">
           <select class="form-select" id="descriptorEvidenceSelect" name="evidenceId" size="10" required>
             <% (typeof evidenceOptions === 'undefined' ? [] : evidenceOptions).forEach(evidence => { %>
               <option value="<%= evidence.select_value || evidence.id %>"><%= evidence.target_type === 'folder' ? '[目录]' : '[单体文件]' %> · <%= evidence.name %> · <%= evidence.topic || '未标注范围' %> · <%= evidence.original_filename %></option>
             <% }) %>
           </select>
-          <div class="form-text" id="descriptorEvidenceStatus">请输入关键词后搜索当前项目的文件证据。</div>
+          <div class="form-text" id="descriptorEvidenceStatus">仅显示已归入证据目录、且可用于关联的材料。</div>
         </div>
         <div class="modal-footer">
           <a class="btn btn-outline-secondary" href="/evidence">打开证据库</a>
@@ -49,7 +49,7 @@
         const status = document.getElementById('descriptorEvidenceStatus');
         try {
           status.textContent = '正在搜索…';
-          const response = await fetch('/api/evidence/options?search=' + encodeURIComponent(query), {
+          const response = await fetch('/api/evidence/options?curatedOnly=1&search=' + encodeURIComponent(query), {
             headers: { accept: 'application/json' },
           });
           if (!response.ok) throw new Error('搜索失败');
@@ -67,7 +67,7 @@
               evidence.select_value || evidence.id,
             ));
           });
-          status.textContent = rows.length ? `找到 ${rows.length} 项，可继续缩小关键词。` : '没有匹配项，请调整关键词。';
+          status.textContent = rows.length ? `找到 ${rows.length} 项已归类材料。` : (query ? '没有匹配项，请调整关键词。' : '请输入关键词搜索已归类材料。');
           document.getElementById('descriptorEvidenceSubmit').disabled = !rows.length;
         } catch (error) {
           status.textContent = error.message || '搜索失败';

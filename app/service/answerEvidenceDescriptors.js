@@ -12,6 +12,10 @@ class AnswerEvidenceDescriptorService extends Service {
     return this.repository.linkedDescriptors(projectId, answerIds.filter(Boolean));
   }
 
+  async chapter(projectId, standardVersionId, chapterCode) {
+    return this.repository.chapterDescriptors({ projectId, standardVersionId, chapterCode });
+  }
+
   async suggestions(projectId, descriptorId) {
     const [ files, folders ] = await Promise.all([
       this.repository.suggestions(projectId, descriptorId),

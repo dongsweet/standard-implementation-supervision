@@ -550,7 +550,7 @@ class EvidenceRepository {
     return new Set(result.rows.map(row => row.name));
   }
 
-  async listOptions(projectId, search = '', limit = 100) {
+  async listOptions(projectId, search = '', limit = 100, { curatedOnly = false } = {}) {
     const values = [ projectId ];
     let fileSearch = '';
     if (search) {
@@ -578,6 +578,7 @@ class EvidenceRepository {
         WHERE e.project_id = $1 AND e.evidence_kind = 'file'
           AND e.candidate_eligible = true
           AND e.status IN ('pending_review', 'active')
+          ${curatedOnly ? 'AND e.category_id IS NOT NULL' : ''}
           AND (e.effective_to IS NULL OR e.effective_to >= CURRENT_DATE)
           AND NOT EXISTS (
             WITH RECURSIVE category_path AS (

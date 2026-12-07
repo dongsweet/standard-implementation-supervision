@@ -29,8 +29,9 @@ test('chapter answer view exposes an explicit evidence match action and lazy evi
   assert.match(view, /匹配本章节证据/);
   assert.match(view, /api\/chapter-answers/);
   assert.match(view, /api\/evidence-match-jobs/);
-  assert.match(modal, /请输入关键词后搜索/);
-  assert.match(descriptors, /查看候选/);
+  assert.match(modal, /curatedOnly=1/);
+  assert.match(view, /本章关联工作台/);
+  assert.match(descriptors, /evidence-lookup-button/);
 });
 
 test('normalizes numbered and copy-suffixed evidence names into one duplicate group key', () => {
