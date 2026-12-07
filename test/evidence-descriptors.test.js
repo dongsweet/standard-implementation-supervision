@@ -61,6 +61,9 @@ test('answer pages show descriptors and no longer create descriptor evidence ent
   const migration = fs.readFileSync(path.join(root, 'db/migrations/046_answer_evidence_descriptors.js'), 'utf8');
   const linkModal = fs.readFileSync(path.join(root, 'app/view/projects/partials/descriptor-link-modal.ejs'), 'utf8');
   assert.match(chapterView, /partials\/evidence-descriptors/);
+  assert.match(chapterView, /evidenceDescriptors\.forEach\(descriptor =>/);
+  assert.match(chapterView, /data-descriptor-id="<%= descriptor\.id %>"><%= descriptor\.value %>/);
+  assert.doesNotMatch(chapterView, /item\.actual_evidence \|\| descriptor\.value/);
   assert.match(branchView, /partials\/evidence-descriptors/);
   assert.match(linkModal, /fetch\('\/api\/evidence\/options\?curatedOnly=1&search='/);
   assert.doesNotMatch(linkModal, /option\.hidden/);
