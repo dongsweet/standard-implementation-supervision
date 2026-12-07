@@ -1,0 +1,267 @@
+<%
+const browserItems = (items || []).map(item => ({
+  descriptorId: item.descriptor_id,
+  ordinal: Number(item.ordinal),
+  value: item.value,
+  targetType: item.evidence_id ? 'file' : 'folder',
+  evidenceId: item.evidence_id || null,
+  categoryId: item.evidence_category_id || null,
+  evidenceName: item.evidence_name || null,
+  folderName: item.folder_name || null,
+  topic: item.evidence_topic || null,
+  filename: item.original_filename || null,
+  sizeBytes: Number(item.size_bytes || 0),
+  mimeType: item.mime_type || null,
+}));
+const initialIndex = Math.max(0, browserItems.findIndex(item => item.descriptorId === initialDescriptorId));
+%>
+<style>
+  .answer-evidence-browser { --aeb-panel:#20252b; min-width:0; }
+  .answer-evidence-browser-header { display:flex; flex-wrap:wrap; align-items:flex-start; gap:.75rem; }
+  .answer-evidence-browser-title { min-width:0; overflow-wrap:anywhere; }
+  .answer-evidence-browser-nav { display:grid; grid-template-columns:3rem minmax(0,1fr) 3rem; align-items:stretch; min-height:min(72vh,48rem); border:1px solid var(--bs-border-color); border-radius:.5rem; overflow:hidden; background:var(--aeb-panel); }
+  .answer-evidence-browser-arrow { border:0; border-radius:0; background:rgba(255,255,255,.06); color:#fff; font-size:1.6rem; line-height:1; }
+  .answer-evidence-browser-arrow:hover:not(:disabled) { background:rgba(255,255,255,.14); }
+  .answer-evidence-browser-arrow:disabled { color:rgba(255,255,255,.25); }
+  .answer-evidence-browser-stage { min-width:0; position:relative; display:flex; align-items:stretch; background:var(--aeb-panel); }
+  .answer-evidence-browser-frame { width:100%; min-height:min(72vh,48rem); border:0; background:#fff; }
+  .answer-evidence-browser-state { width:100%; min-height:min(72vh,48rem); display:flex; align-items:center; justify-content:center; padding:2rem; color:#fff; text-align:center; }
+  .answer-evidence-browser-folder { width:min(100%,40rem); padding:2rem; border:1px solid rgba(255,255,255,.18); border-radius:.5rem; background:rgba(255,255,255,.06); }
+  .answer-evidence-filmstrip { display:flex; gap:.5rem; overflow-x:auto; padding:.65rem .1rem; scrollbar-width:thin; }
+  .answer-evidence-film-item { min-width:12rem; max-width:17rem; padding:.55rem .7rem; border:1px solid var(--bs-border-color); border-radius:.4rem; background:var(--bs-body-bg); color:var(--bs-body-color); text-align:left; }
+  .answer-evidence-film-item:hover { border-color:var(--bs-primary); }
+  .answer-evidence-film-item.is-active { border-color:var(--bs-primary); box-shadow:0 0 0 .12rem rgba(var(--bs-primary-rgb),.16); }
+  .answer-evidence-film-index { font-variant-numeric:tabular-nums; color:var(--bs-secondary-color); }
+  .answer-evidence-film-name { display:block; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .answer-evidence-browser-meta { overflow-wrap:anywhere; }
+  @media (max-width:575.98px) {
+    .answer-evidence-browser-nav { grid-template-columns:2.5rem minmax(0,1fr) 2.5rem; min-height:64vh; }
+    .answer-evidence-browser-frame,.answer-evidence-browser-state { min-height:64vh; }
+    .answer-evidence-film-item { min-width:10rem; }
+  }
+</style>
+
+<div class="answer-evidence-browser">
+  <div class="answer-evidence-browser-header mb-3">
+    <div class="answer-evidence-browser-title">
+      <div class="small text-secondary"><%= context.chapter_code_snapshot %> · <%= context.chapter_name %></div>
+      <h1 class="h5 mb-1"><%= context.standard_number_snapshot %> · <%= context.item_code_snapshot %></h1>
+      <% if (context.title_snapshot) { %><div class="text-secondary"><%= context.title_snapshot %></div><% } %>
+    </div>
+    <div class="ms-auto d-flex align-items-center gap-2">
+      <span class="small text-secondary">当前应答证据</span>
+      <span class="badge text-bg-light border" data-browser-position><%= browserItems.length ? `${initialIndex + 1} / ${browserItems.length}` : '0 / 0' %></span>
+      <a class="btn btn-sm btn-outline-secondary" href="<%= returnTo %>">返回章节应答</a>
+    </div>
+  </div>
+
+  <div class="mb-2 d-flex flex-wrap align-items-center gap-2">
+    <div class="min-w-0 flex-grow-1">
+      <div class="fw-semibold answer-evidence-browser-meta" data-browser-title><%= browserItems[initialIndex]?.value || '当前应答尚未关联证据' %></div>
+      <div class="small text-secondary answer-evidence-browser-meta" data-browser-subtitle></div>
+    </div>
+    <span class="small text-secondary">方向键 ← → 切换</span>
+  </div>
+
+  <div class="answer-evidence-browser-nav" aria-label="应答证据浏览器">
+    <button type="button" class="answer-evidence-browser-arrow" data-browser-prev aria-label="上一个证据" title="上一个证据（←）" <%= browserItems.length <= 1 ? 'disabled' : '' %>>←</button>
+    <div class="answer-evidence-browser-stage">
+      <div class="answer-evidence-browser-state" data-browser-loading><div><div class="spinner-border spinner-border-sm me-2" role="status"></div>正在加载证据…</div></div>
+      <div class="answer-evidence-browser-state d-none" data-browser-message></div>
+      <div class="answer-evidence-browser-state d-none" data-browser-folder>
+        <div class="answer-evidence-browser-folder">
+          <div class="fs-1 mb-2" aria-hidden="true">▰</div>
+          <h2 class="h5" data-folder-name>证据目录</h2>
+          <p class="text-white-50 mb-3">当前证据点关联的是证据目录。可打开证据材料页浏览目录中的文件。</p>
+          <a class="btn btn-primary" data-folder-link href="#">打开证据目录</a>
+        </div>
+      </div>
+      <iframe class="answer-evidence-browser-frame d-none" title="应答证据内容" data-browser-frame></iframe>
+    </div>
+    <button type="button" class="answer-evidence-browser-arrow" data-browser-next aria-label="下一个证据" title="下一个证据（→）" <%= browserItems.length <= 1 ? 'disabled' : '' %>>→</button>
+  </div>
+
+  <div class="d-flex align-items-center gap-2 mt-2">
+    <a class="btn btn-sm btn-outline-primary d-none" data-browser-download>下载原文件</a>
+    <span class="small text-secondary" data-browser-status aria-live="polite"></span>
+  </div>
+
+  <% if (browserItems.length) { %>
+  <div class="answer-evidence-filmstrip" aria-label="当前应答全部证据">
+    <% browserItems.forEach((item, index) => { %>
+      <button type="button" class="answer-evidence-film-item <%= index === initialIndex ? 'is-active' : '' %>" data-film-index="<%= index %>" aria-current="<%= index === initialIndex ? 'true' : 'false' %>">
+        <span class="answer-evidence-film-index"><%= index + 1 %>.</span>
+        <span class="answer-evidence-film-name"><%= item.value %></span>
+      </button>
+    <% }) %>
+  </div>
+  <% } else { %>
+    <div class="alert alert-light border mt-3 mb-0">当前应答尚未关联可浏览的证据。</div>
+  <% } %>
+</div>
+
+<script>
+(() => {
+  const items = <%- JSON.stringify(browserItems).replace(/</g, '\\u003c') %>;
+  if (!items.length) return;
+
+  let currentIndex = Math.min(<%= initialIndex %>, items.length - 1);
+  let requestVersion = 0;
+  let pollTimer = null;
+
+  const title = document.querySelector('[data-browser-title]');
+  const subtitle = document.querySelector('[data-browser-subtitle]');
+  const position = document.querySelector('[data-browser-position]');
+  const status = document.querySelector('[data-browser-status]');
+  const loading = document.querySelector('[data-browser-loading]');
+  const message = document.querySelector('[data-browser-message]');
+  const folder = document.querySelector('[data-browser-folder]');
+  const folderName = document.querySelector('[data-folder-name]');
+  const folderLink = document.querySelector('[data-folder-link]');
+  const frame = document.querySelector('[data-browser-frame]');
+  const download = document.querySelector('[data-browser-download]');
+  const previous = document.querySelector('[data-browser-prev]');
+  const next = document.querySelector('[data-browser-next]');
+  const filmItems = Array.from(document.querySelectorAll('[data-film-index]'));
+
+  const formatBytes = value => {
+    const size = Number(value || 0);
+    if (!size) return '';
+    if (size < 1024) return size + ' B';
+    if (size < 1024 * 1024) return (size / 1024).toFixed(1) + ' KB';
+    if (size < 1024 * 1024 * 1024) return (size / 1024 / 1024).toFixed(1) + ' MB';
+    return (size / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+  };
+  const hideStages = () => {
+    loading?.classList.add('d-none');
+    message?.classList.add('d-none');
+    folder?.classList.add('d-none');
+    frame?.classList.add('d-none');
+    if (frame) frame.src = 'about:blank';
+  };
+  const showMessage = (text, kind = 'light') => {
+    hideStages();
+    if (!message) return;
+    message.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = `alert alert-${kind} mb-0`;
+    box.textContent = text;
+    message.append(box);
+    message.classList.remove('d-none');
+  };
+  const setControls = () => {
+    const item = items[currentIndex];
+    if (title) title.textContent = item.value || '应答证据';
+    if (subtitle) {
+      subtitle.textContent = item.targetType === 'folder'
+        ? [ item.folderName, '证据目录' ].filter(Boolean).join(' · ')
+        : [ item.filename, formatBytes(item.sizeBytes) ].filter(Boolean).join(' · ');
+    }
+    if (position) position.textContent = `${currentIndex + 1} / ${items.length}`;
+    if (previous) previous.disabled = currentIndex <= 0;
+    if (next) next.disabled = currentIndex >= items.length - 1;
+    if (download) {
+      download.classList.toggle('d-none', item.targetType !== 'file');
+      if (item.targetType === 'file') download.href = `/evidence/${encodeURIComponent(item.evidenceId)}/download`;
+      else download.removeAttribute('href');
+    }
+    if (status) status.textContent = '';
+    filmItems.forEach((button, index) => {
+      const active = index === currentIndex;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-current', String(active));
+      if (active) button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    const url = new URL(window.location.href);
+    url.searchParams.set('descriptorId', item.descriptorId);
+    window.history.replaceState(null, '', url);
+  };
+  const showReady = item => {
+    hideStages();
+    if (!frame) return;
+    frame.src = `/evidence/${encodeURIComponent(item.evidenceId)}/preview-content`;
+    frame.classList.remove('d-none');
+  };
+  const pollPreview = async (item, version) => {
+    if (version !== requestVersion) return;
+    try {
+      const response = await fetch(`/api/evidence/${encodeURIComponent(item.evidenceId)}/preview-info`, {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.message || '预览信息加载失败');
+      if (version !== requestVersion) return;
+      if (payload.status === 'ready') {
+        showReady(item);
+        return;
+      }
+      if (payload.status === 'failed') {
+        showMessage(payload.error || '预览生成失败，请下载原文件。', 'danger');
+        return;
+      }
+      if (payload.kind === 'download_only') {
+        showMessage(payload.reason === 'conversion_size_limit'
+          ? `该 Office 文件超过 ${payload.convertLimitMb || 50} MB，暂不支持在线转换，请下载原文件。`
+          : '该文件类型暂不支持在线预览，请下载原文件。', 'warning');
+        return;
+      }
+      if (loading) {
+        loading.innerHTML = '';
+        const box = document.createElement('div');
+        const spinner = document.createElement('div');
+        spinner.className = 'spinner-border spinner-border-sm me-2';
+        spinner.setAttribute('role', 'status');
+        box.append(spinner, document.createTextNode(payload.status === 'processing'
+          ? 'Office 文件正在转换为 PDF…'
+          : '正在排队生成预览…'));
+        loading.append(box);
+      }
+      loading?.classList.remove('d-none');
+      pollTimer = window.setTimeout(() => pollPreview(item, version), 1600);
+    } catch (error) {
+      if (version !== requestVersion) return;
+      showMessage(error.message || '预览加载失败，请下载原文件。', 'danger');
+    }
+  };
+  const render = index => {
+    requestVersion += 1;
+    if (pollTimer) window.clearTimeout(pollTimer);
+    pollTimer = null;
+    if (!items.length) return;
+    currentIndex = Math.max(0, Math.min(index, items.length - 1));
+    setControls();
+    const item = items[currentIndex];
+    if (item.targetType === 'folder') {
+      hideStages();
+      if (folderName) folderName.textContent = item.folderName || item.value || '证据目录';
+      if (folderLink) folderLink.href = `/evidence?categoryId=${encodeURIComponent(item.categoryId)}`;
+      folder?.classList.remove('d-none');
+      if (status) status.textContent = '证据目录';
+      return;
+    }
+    hideStages();
+    loading?.classList.remove('d-none');
+    if (status) status.textContent = '正在加载文件预览…';
+    pollPreview(item, requestVersion);
+  };
+  const move = delta => render(currentIndex + delta);
+
+  previous?.addEventListener('click', () => move(-1));
+  next?.addEventListener('click', () => move(1));
+  filmItems.forEach(button => button.addEventListener('click', () => render(Number(button.dataset.filmIndex))));
+  document.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.target.closest?.('input,textarea,select,[contenteditable="true"]')) return;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      move(-1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      move(1);
+    }
+  });
+
+  render(currentIndex);
+})();
+</script>

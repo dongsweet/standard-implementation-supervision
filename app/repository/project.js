@@ -450,6 +450,56 @@ class ProjectRepository {
     };
   }
 
+  async getProjectAnswerEvidenceBrowser({ projectId, standardVersionId, answerId }) {
+    const context = await this.pool.query(`
+      SELECT pa.id AS answer_id, pa.actual_evidence, pa.compliance_description,
+             psi.standard_item_id, psi.standard_number_snapshot, psi.item_code_snapshot,
+             psi.title_snapshot, psi.chapter_code_snapshot,
+             COALESCE(sc.name, psi.chapter_code_snapshot) AS chapter_name,
+             si.standard_version_id, p.id AS project_id, p.name AS project_name,
+             s.code AS standard_code, s.name AS standard_name, sv.version
+      FROM project_standard_answers pa
+      JOIN project_standard_items psi ON psi.project_id = pa.project_id
+        AND psi.standard_item_id = pa.standard_item_id
+      JOIN standard_items si ON si.id = psi.standard_item_id
+      JOIN project_standard_versions psv ON psv.project_id = pa.project_id
+        AND psv.standard_version_id = si.standard_version_id
+      JOIN standard_versions sv ON sv.id = si.standard_version_id
+      JOIN standards s ON s.id = sv.standard_id
+      JOIN projects p ON p.id = pa.project_id
+      LEFT JOIN standard_chapters sc ON sc.id = si.chapter_id
+      WHERE pa.project_id = $1 AND pa.id = $3 AND pa.cloud_center_id IS NULL
+        AND si.standard_version_id = $2`, [ projectId, standardVersionId, answerId ]);
+    if (!context.rowCount) return null;
+
+    const items = await this.pool.query(`
+      SELECT d.id AS descriptor_id, d.ordinal, d.value,
+             COALESCE(l.evidence_id, r.evidence_id) AS evidence_id,
+             COALESCE(l.evidence_version_id, r.evidence_version_id) AS evidence_version_id,
+             COALESCE(l.evidence_category_id, r.evidence_category_id) AS evidence_category_id,
+             e.name AS evidence_name, e.topic AS evidence_topic, e.status AS evidence_status,
+             v.original_filename, b.size_bytes, b.mime_type,
+             fc.name AS folder_name, fc.code AS folder_code
+      FROM answer_evidence_descriptors d
+      LEFT JOIN descriptor_evidence_links l ON l.descriptor_id = d.id
+      LEFT JOIN descriptor_evidence_rules r
+        ON r.project_id = d.project_id AND r.normalized_value = d.normalized_value
+       AND r.cloud_center_id IS NOT DISTINCT FROM d.cloud_center_id
+       AND l.descriptor_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_rule_exclusions x WHERE x.descriptor_id = d.id)
+      LEFT JOIN evidence_materials e ON e.id = COALESCE(l.evidence_id, r.evidence_id)
+      LEFT JOIN evidence_versions v ON v.id = COALESCE(l.evidence_version_id, r.evidence_version_id)
+      LEFT JOIN evidence_blobs b ON b.id = v.blob_id
+      LEFT JOIN evidence_categories fc ON fc.id = COALESCE(l.evidence_category_id, r.evidence_category_id)
+      WHERE d.project_id = $1 AND d.answer_id = $2 AND d.is_active = true
+        AND (
+          (e.id IS NOT NULL AND e.project_id = $1)
+          OR (fc.id IS NOT NULL AND fc.project_id = $1)
+        )
+      ORDER BY d.ordinal, d.id`, [ projectId, answerId ]);
+    return { context: context.rows[0], items: items.rows };
+  }
+
   async updateProjectName(projectId, name) {
     const result = await this.pool.query(`
       UPDATE projects SET name = $2, updated_at = now()

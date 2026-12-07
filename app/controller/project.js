@@ -102,6 +102,27 @@ class ProjectController extends Controller {
     });
   }
 
+  async answerEvidenceBrowser() {
+    const currentProject = this.ctx.state.currentProject;
+    if (!currentProject) {
+      await this.ctx.render('projects/overview-empty', { title: '章节应答', csrf: this.ctx.csrf });
+      return;
+    }
+    requireProject(this.ctx, currentProject.id);
+    const detail = await this.ctx.service.project.getProjectAnswerEvidenceBrowser(
+      currentProject.id,
+      this.ctx.params.standardVersionId,
+      this.ctx.params.answerId,
+    );
+    await this.ctx.render('projects/answer-evidence-browser', {
+      title: `证据浏览 · ${detail.context.standard_number_snapshot}`,
+      ...detail,
+      initialDescriptorId: String(this.ctx.query.descriptorId || ''),
+      returnTo: `/chapter-answers/${this.ctx.params.standardVersionId}?chapterCode=${encodeURIComponent(detail.context.chapter_code_snapshot || '')}`,
+      csrf: this.ctx.csrf,
+    });
+  }
+
   async standardMatrixOverview() {
     const currentProject = this.ctx.state.currentProject;
     if (!currentProject) {

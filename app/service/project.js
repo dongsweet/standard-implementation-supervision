@@ -78,6 +78,16 @@ class ProjectService extends Service {
     return this.repository.listAnswerTemplateRows(projectId);
   }
 
+  async getProjectAnswerEvidenceBrowser(projectId, standardVersionId, answerId) {
+    const result = await this.repository.getProjectAnswerEvidenceBrowser({
+      projectId,
+      standardVersionId,
+      answerId,
+    });
+    if (!result) this.ctx.throw(404, '章节应答不存在或不属于当前规范版本');
+    return result;
+  }
+
   async getProjectManageDetail(projectId) {
     const result = await this.repository.getProjectManageDetail(projectId);
     if (!result) this.ctx.throw(404, '项目不存在');
