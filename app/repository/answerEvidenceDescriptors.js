@@ -369,27 +369,6 @@ class AnswerEvidenceDescriptorRepository {
         UPDATE answer_evidence_descriptors
         SET state = 'linked', updated_at = now()
         WHERE id = $1`, [ descriptorId ]);
-      await client.query(`
-        INSERT INTO descriptor_evidence_links
-          (descriptor_id, evidence_id, evidence_version_id, match_method, confirmed_by)
-        SELECT sibling.id, $2, $3, 'propagated', $4
-        FROM answer_evidence_descriptors source
-        JOIN answer_evidence_descriptors sibling
-          ON sibling.project_id = source.project_id
-         AND sibling.normalized_value = source.normalized_value
-         AND sibling.cloud_center_id IS NOT DISTINCT FROM source.cloud_center_id
-         AND sibling.is_active = true
-         AND sibling.id <> source.id
-        WHERE source.id = $1 AND NOT EXISTS (
-          SELECT 1 FROM descriptor_evidence_links existing WHERE existing.descriptor_id = sibling.id
-        )
-        ON CONFLICT (descriptor_id) DO NOTHING`, [ descriptorId, evidenceId, evidence.rows[0].version_id, actorId ]);
-      await client.query(`
-        UPDATE answer_evidence_descriptors d SET state = 'linked', updated_at = now()
-        WHERE d.project_id = $1 AND d.is_active = true
-          AND d.normalized_value = (SELECT normalized_value FROM answer_evidence_descriptors WHERE id = $2)
-          AND d.cloud_center_id IS NOT DISTINCT FROM (SELECT cloud_center_id FROM answer_evidence_descriptors WHERE id = $2)
-          AND EXISTS (SELECT 1 FROM descriptor_evidence_links l WHERE l.descriptor_id = d.id)`, [ projectId, descriptorId ]);
       await client.query('COMMIT');
       return evidence.rows[0];
     } catch (error) {
@@ -441,27 +420,6 @@ class AnswerEvidenceDescriptorRepository {
           match_method = EXCLUDED.match_method, confirmed_by = EXCLUDED.confirmed_by,
           confirmed_at = now()`, [ descriptorId, folderCategoryId, method, actorId ]);
       await client.query(`UPDATE answer_evidence_descriptors SET state = 'linked', updated_at = now() WHERE id = $1`, [ descriptorId ]);
-      await client.query(`
-        INSERT INTO descriptor_evidence_links
-          (descriptor_id, evidence_category_id, match_method, confirmed_by)
-        SELECT sibling.id, $2, 'propagated', $3
-        FROM answer_evidence_descriptors source
-        JOIN answer_evidence_descriptors sibling
-          ON sibling.project_id = source.project_id
-         AND sibling.normalized_value = source.normalized_value
-         AND sibling.cloud_center_id IS NOT DISTINCT FROM source.cloud_center_id
-         AND sibling.is_active = true
-         AND sibling.id <> source.id
-        WHERE source.id = $1 AND NOT EXISTS (
-          SELECT 1 FROM descriptor_evidence_links existing WHERE existing.descriptor_id = sibling.id
-        )
-        ON CONFLICT (descriptor_id) DO NOTHING`, [ descriptorId, folderCategoryId, actorId ]);
-      await client.query(`
-        UPDATE answer_evidence_descriptors d SET state = 'linked', updated_at = now()
-        WHERE d.project_id = $1 AND d.is_active = true
-          AND d.normalized_value = (SELECT normalized_value FROM answer_evidence_descriptors WHERE id = $2)
-          AND d.cloud_center_id IS NOT DISTINCT FROM (SELECT cloud_center_id FROM answer_evidence_descriptors WHERE id = $2)
-          AND EXISTS (SELECT 1 FROM descriptor_evidence_links l WHERE l.descriptor_id = d.id)`, [ projectId, descriptorId ]);
       await client.query('COMMIT');
       return folder.rows[0];
     } catch (error) {
