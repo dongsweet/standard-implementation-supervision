@@ -25,6 +25,9 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /data-evidence-preview/);
   assert.match(view, /id="evidencePreviewModal"/);
   assert.match(view, /data-preview-frame/);
+  assert.match(view, /const previewFormatBytes = value =>/);
+  assert.match(view, /previewFormatBytes\(info\.sizeBytes\)/);
+  assert.doesNotMatch(view, /previewMeta\.textContent[^\n]*formatBytes\(/);
   assert.match(view, /\/api\/evidence\/\$\{encodeURIComponent\(id\)\}\/preview-info/);
   assert.match(view, /conversion_size_limit/);
   assert.match(view, /预览生成失败，请下载原文件/);

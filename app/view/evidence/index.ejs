@@ -701,6 +701,14 @@ const categoryUsable = category => {
 
   let previewRequestVersion = 0;
   let previewPollTimer = null;
+  const previewFormatBytes = value => {
+    const size = Number(value || 0);
+    if (!size) return '-';
+    if (size < 1024) return size + ' B';
+    if (size < 1024 * 1024) return (size / 1024).toFixed(1) + ' KB';
+    if (size < 1024 * 1024 * 1024) return (size / 1024 / 1024).toFixed(1) + ' MB';
+    return (size / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+  };
   const previewModal = document.getElementById('evidencePreviewModal');
   const previewTitle = document.getElementById('evidencePreviewTitle');
   const previewFilename = previewModal?.querySelector('[data-preview-filename]');
@@ -751,7 +759,7 @@ const categoryUsable = category => {
       previewFrame.classList.remove('d-none');
     }
     if (previewMeta) {
-      previewMeta.textContent = [ info.evidence?.filename, formatBytes(info.sizeBytes) ].filter(Boolean).join(' · ');
+      previewMeta.textContent = [ info.evidence?.filename, previewFormatBytes(info.sizeBytes) ].filter(Boolean).join(' · ');
     }
   };
   const pollPreview = async (id, version) => {
