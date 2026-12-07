@@ -120,7 +120,7 @@ const assignmentDisplayValue = detail => {
 <script>
 (() => {
   const modal = document.getElementById('chapterEvidenceWorkbench'); if (!modal) return;
-  modal.addEventListener('show.bs.modal', event => {
+  modal.addEventListener('show.bs.modal', async event => {
     const button = event.relatedTarget;
     document.getElementById('chapterEvidenceWorkbenchScope').textContent = `章节 ${button?.dataset.chapterCode || ''}`;
     const list = document.getElementById('chapterEvidenceWorkbenchRows'); list.replaceChildren();
@@ -148,7 +148,11 @@ const assignmentDisplayValue = detail => {
 <script>
 (() => {
   const modalElement = document.getElementById('evidenceMatchModal');
-  const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+  let modalInstance = null;
+  const getModal = () => {
+    if (!modalInstance) modalInstance = bootstrap.Modal.getOrCreateInstance(modalElement);
+    return modalInstance;
+  };
   const statusElement = document.getElementById('evidenceMatchModalStatus');
   const scopeElement = document.getElementById('evidenceMatchModalScope');
   const progressElement = document.getElementById('evidenceMatchModalProgress');
@@ -251,7 +255,7 @@ const assignmentDisplayValue = detail => {
     messageElement.className = 'alert alert-warning mt-3 mb-0';
     messageElement.textContent = message;
     reloadButton.classList.add('d-none');
-    modal.show();
+    getModal().show();
   };
   document.querySelectorAll('.evidence-match-button').forEach(button => {
     button.addEventListener('click', async () => {
@@ -264,7 +268,7 @@ const assignmentDisplayValue = detail => {
       reloadButton.classList.add('d-none');
       unresolvedPanel.classList.add('d-none');
       unresolvedList.replaceChildren();
-      modal.show();
+      getModal().show();
       try {
         const response = await fetch('/api/chapter-answers/' + encodeURIComponent(button.dataset.standardVersionId) + '/evidence-match', {
           method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': '<%= csrf %>', accept: 'application/json' },
