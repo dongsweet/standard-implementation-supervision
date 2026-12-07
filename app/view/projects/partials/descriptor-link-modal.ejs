@@ -225,7 +225,7 @@
         results.append(button);
       }
     };
-    const runSearch = async delay = 250 => {
+    const runSearch = async (delay = 250) => {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(async () => {
         const version = ++searchVersion;
