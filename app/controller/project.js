@@ -123,6 +123,19 @@ class ProjectController extends Controller {
     });
   }
 
+  async apiAnswerEvidenceBrowser() {
+    const currentProject = this.ctx.state.currentProject;
+    if (!currentProject) this.ctx.throw(400, '请先选择项目');
+    requireProject(this.ctx, currentProject.id);
+    const detail = await this.ctx.service.project.getProjectAnswerEvidenceBrowser(
+      currentProject.id,
+      this.ctx.params.standardVersionId,
+      this.ctx.params.answerId,
+    );
+    this.ctx.type = 'application/json';
+    this.ctx.body = { data: detail };
+  }
+
   async standardMatrixOverview() {
     const currentProject = this.ctx.state.currentProject;
     if (!currentProject) {

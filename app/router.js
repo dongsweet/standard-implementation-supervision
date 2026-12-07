@@ -81,6 +81,7 @@ module.exports = app => {
   router.post('/projects/:projectId/supervision-executions', controller.supervisionExecution.create);
   router.get('/project-overview', controller.project.overview);
   router.get('/chapter-answers', controller.project.answers);
+  router.get('/api/chapter-answers/:standardVersionId/answers/:answerId/evidence', controller.project.apiAnswerEvidenceBrowser);
   router.get('/chapter-answers/:standardVersionId/answers/:answerId/evidence', controller.project.answerEvidenceBrowser);
   router.get('/chapter-answers/:standardVersionId', controller.project.standardAnswers);
   router.get('/branch-answers', controller.projectBranchAnswer.index);

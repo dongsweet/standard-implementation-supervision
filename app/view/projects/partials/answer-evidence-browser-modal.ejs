@@ -1,0 +1,319 @@
+<style>
+  .answer-evidence-browser-modal .modal-dialog { width:min(96vw,90rem); max-width:min(96vw,90rem); }
+  .answer-evidence-browser-modal .modal-body { background:#f4f6f8; }
+  .answer-evidence-browser { --aeb-panel:#20252b; min-width:0; }
+  .answer-evidence-browser-nav { display:grid; grid-template-columns:3rem minmax(0,1fr) 3rem; align-items:stretch; height:min(68vh,44rem); min-height:25rem; border:1px solid var(--bs-border-color); border-radius:.5rem; overflow:hidden; background:var(--aeb-panel); }
+  .answer-evidence-browser-arrow { border:0; border-radius:0; background:rgba(255,255,255,.06); color:#fff; font-size:1.6rem; line-height:1; }
+  .answer-evidence-browser-arrow:hover:not(:disabled) { background:rgba(255,255,255,.14); }
+  .answer-evidence-browser-arrow:disabled { color:rgba(255,255,255,.25); }
+  .answer-evidence-browser-stage { min-width:0; min-height:0; position:relative; display:flex; align-items:stretch; background:var(--aeb-panel); }
+  .answer-evidence-browser-frame { width:100%; height:100%; border:0; background:#fff; }
+  .answer-evidence-browser-state { width:100%; min-height:100%; display:flex; align-items:center; justify-content:center; padding:2rem; color:#fff; text-align:center; }
+  .answer-evidence-browser-folder { width:min(100%,40rem); padding:2rem; border:1px solid rgba(255,255,255,.18); border-radius:.5rem; background:rgba(255,255,255,.06); }
+  .answer-evidence-filmstrip { display:flex; gap:.5rem; overflow-x:auto; padding:.55rem 0; scrollbar-width:thin; }
+  .answer-evidence-film-item { min-width:12rem; max-width:17rem; padding:.5rem .65rem; border:1px solid var(--bs-border-color); border-radius:.4rem; background:var(--bs-body-bg); color:var(--bs-body-color); text-align:left; }
+  .answer-evidence-film-item:hover { border-color:var(--bs-primary); }
+  .answer-evidence-film-item.is-active { border-color:var(--bs-primary); box-shadow:0 0 0 .12rem rgba(var(--bs-primary-rgb),.16); }
+  .answer-evidence-film-index { font-variant-numeric:tabular-nums; color:var(--bs-secondary-color); }
+  .answer-evidence-film-name { display:block; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .answer-evidence-browser-meta { overflow-wrap:anywhere; }
+  @media (max-width:767.98px) {
+    .answer-evidence-browser-modal .modal-dialog { width:100%; max-width:100%; margin:0; }
+    .answer-evidence-browser-modal .modal-content { min-height:100vh; border-radius:0; }
+    .answer-evidence-browser-nav { grid-template-columns:2.5rem minmax(0,1fr) 2.5rem; height:62vh; min-height:20rem; }
+    .answer-evidence-film-item { min-width:10rem; }
+  }
+</style>
+
+<div class="modal fade answer-evidence-browser-modal" id="answerEvidenceBrowserModal" tabindex="-1" aria-labelledby="answerEvidenceBrowserModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header">
+      <div class="min-w-0">
+        <h2 class="modal-title fs-5 text-truncate" id="answerEvidenceBrowserModalTitle">应答证据浏览</h2>
+        <div class="small text-secondary text-truncate" data-aeb-context></div>
+      </div>
+      <div class="ms-auto d-flex align-items-center gap-2">
+        <span class="badge text-bg-light border" data-aeb-position>0 / 0</span>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+    </div>
+    <div class="modal-body">
+      <div class="mb-2 d-flex flex-wrap align-items-center gap-2">
+        <div class="min-w-0 flex-grow-1">
+          <div class="fw-semibold answer-evidence-browser-meta" data-aeb-title>正在加载证据…</div>
+          <div class="small text-secondary answer-evidence-browser-meta" data-aeb-subtitle></div>
+        </div>
+        <span class="small text-secondary">方向键 ← → 切换</span>
+      </div>
+      <div class="answer-evidence-browser-nav" aria-label="应答证据浏览器">
+        <button type="button" class="answer-evidence-browser-arrow" data-aeb-prev aria-label="上一个证据" title="上一个证据（←）" disabled>←</button>
+        <div class="answer-evidence-browser-stage">
+          <div class="answer-evidence-browser-state" data-aeb-loading><div><div class="spinner-border spinner-border-sm me-2" role="status"></div>正在加载证据…</div></div>
+          <div class="answer-evidence-browser-state d-none" data-aeb-message></div>
+          <div class="answer-evidence-browser-state d-none" data-aeb-folder>
+            <div class="answer-evidence-browser-folder">
+              <div class="fs-1 mb-2" aria-hidden="true">▰</div>
+              <h3 class="h5" data-aeb-folder-name>证据目录</h3>
+              <p class="text-white-50 mb-3">当前证据点关联的是证据目录。可打开证据材料页浏览目录中的文件。</p>
+              <a class="btn btn-primary" data-aeb-folder-link href="#">打开证据目录</a>
+            </div>
+          </div>
+          <iframe class="answer-evidence-browser-frame d-none" title="应答证据内容" data-aeb-frame></iframe>
+        </div>
+        <button type="button" class="answer-evidence-browser-arrow" data-aeb-next aria-label="下一个证据" title="下一个证据（→）" disabled>→</button>
+      </div>
+      <div class="d-flex align-items-center gap-2 mt-2">
+        <a class="btn btn-sm btn-outline-primary d-none" data-aeb-download>下载原文件</a>
+        <span class="small text-secondary" data-aeb-status aria-live="polite"></span>
+      </div>
+      <div class="answer-evidence-filmstrip" aria-label="当前应答全部证据" data-aeb-filmstrip></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">关闭</button></div>
+  </div></div>
+</div>
+
+<script>
+(() => {
+  const modalElement = document.getElementById('answerEvidenceBrowserModal');
+  if (!modalElement) return;
+  let modalInstance = null;
+  const getModal = () => {
+    if (!modalInstance) modalInstance = bootstrap.Modal.getOrCreateInstance(modalElement);
+    return modalInstance;
+  };
+  const contextNode = modalElement.querySelector('[data-aeb-context]');
+  const positionNode = modalElement.querySelector('[data-aeb-position]');
+  const titleNode = modalElement.querySelector('[data-aeb-title]');
+  const subtitleNode = modalElement.querySelector('[data-aeb-subtitle]');
+  const statusNode = modalElement.querySelector('[data-aeb-status]');
+  const loadingNode = modalElement.querySelector('[data-aeb-loading]');
+  const messageNode = modalElement.querySelector('[data-aeb-message]');
+  const folderNode = modalElement.querySelector('[data-aeb-folder]');
+  const folderNameNode = modalElement.querySelector('[data-aeb-folder-name]');
+  const folderLinkNode = modalElement.querySelector('[data-aeb-folder-link]');
+  const frameNode = modalElement.querySelector('[data-aeb-frame]');
+  const downloadNode = modalElement.querySelector('[data-aeb-download]');
+  const previousNode = modalElement.querySelector('[data-aeb-prev]');
+  const nextNode = modalElement.querySelector('[data-aeb-next]');
+  const filmstripNode = modalElement.querySelector('[data-aeb-filmstrip]');
+  let items = [];
+  let currentIndex = 0;
+  let requestVersion = 0;
+  let pollTimer = null;
+
+  const formatBytes = value => {
+    const size = Number(value || 0);
+    if (!size) return '';
+    if (size < 1024) return size + ' B';
+    if (size < 1024 * 1024) return (size / 1024).toFixed(1) + ' KB';
+    if (size < 1024 * 1024 * 1024) return (size / 1024 / 1024).toFixed(1) + ' MB';
+    return (size / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+  };
+  const hideStages = () => {
+    loadingNode?.classList.add('d-none');
+    messageNode?.classList.add('d-none');
+    folderNode?.classList.add('d-none');
+    frameNode?.classList.add('d-none');
+    if (frameNode) frameNode.src = 'about:blank';
+  };
+  const showMessage = (text, kind = 'light') => {
+    hideStages();
+    if (!messageNode) return;
+    const box = document.createElement('div');
+    box.className = `alert alert-${kind} mb-0`;
+    box.textContent = text;
+    messageNode.replaceChildren(box);
+    messageNode.classList.remove('d-none');
+  };
+  const normalizeItems = rows => (Array.isArray(rows) ? rows : []).map(item => ({
+    descriptorId: item.descriptor_id,
+    ordinal: Number(item.ordinal),
+    value: item.value,
+    targetType: item.evidence_id ? 'file' : 'folder',
+    evidenceId: item.evidence_id || null,
+    categoryId: item.evidence_category_id || null,
+    evidenceName: item.evidence_name || null,
+    folderName: item.folder_name || null,
+    filename: item.original_filename || null,
+    sizeBytes: Number(item.size_bytes || 0),
+  }));
+  const renderFilmstrip = () => {
+    if (!filmstripNode) return;
+    filmstripNode.replaceChildren();
+    items.forEach((item, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `answer-evidence-film-item${index === currentIndex ? ' is-active' : ''}`;
+      button.setAttribute('aria-current', String(index === currentIndex));
+      button.dataset.aebFilmIndex = String(index);
+      const number = document.createElement('span');
+      number.className = 'answer-evidence-film-index';
+      number.textContent = `${index + 1}.`;
+      const name = document.createElement('span');
+      name.className = 'answer-evidence-film-name';
+      name.textContent = item.value || '证据';
+      button.append(number, name);
+      button.addEventListener('click', () => render(index));
+      filmstripNode.append(button);
+      if (index === currentIndex) button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+  };
+  const updateChrome = item => {
+    if (titleNode) titleNode.textContent = item?.value || '当前应答尚未关联证据';
+    if (subtitleNode) {
+      subtitleNode.textContent = item?.targetType === 'folder'
+        ? [ item.folderName, '证据目录' ].filter(Boolean).join(' · ')
+        : [ item?.filename, formatBytes(item?.sizeBytes) ].filter(Boolean).join(' · ');
+    }
+    if (positionNode) positionNode.textContent = items.length ? `${currentIndex + 1} / ${items.length}` : '0 / 0';
+    if (previousNode) previousNode.disabled = currentIndex <= 0;
+    if (nextNode) nextNode.disabled = !items.length || currentIndex >= items.length - 1;
+    if (downloadNode) {
+      const file = item?.targetType === 'file';
+      downloadNode.classList.toggle('d-none', !file);
+      if (file) downloadNode.href = `/evidence/${encodeURIComponent(item.evidenceId)}/download`;
+      else downloadNode.removeAttribute('href');
+    }
+    if (statusNode) statusNode.textContent = '';
+    modalElement.querySelectorAll('[data-aeb-film-index]').forEach(button => {
+      const active = Number(button.dataset.aebFilmIndex) === currentIndex;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-current', String(active));
+    });
+  };
+  const showReady = item => {
+    hideStages();
+    if (!frameNode) return;
+    frameNode.src = `/evidence/${encodeURIComponent(item.evidenceId)}/preview-content`;
+    frameNode.classList.remove('d-none');
+  };
+  const pollPreview = async (item, version) => {
+    if (version !== requestVersion) return;
+    try {
+      const response = await fetch(`/api/evidence/${encodeURIComponent(item.evidenceId)}/preview-info`, {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.message || '预览信息加载失败');
+      if (version !== requestVersion) return;
+      if (payload.status === 'ready') {
+        showReady(item);
+        return;
+      }
+      if (payload.status === 'failed') {
+        showMessage(payload.error || '预览生成失败，请下载原文件。', 'danger');
+        return;
+      }
+      if (payload.kind === 'download_only') {
+        showMessage(payload.reason === 'conversion_size_limit'
+          ? `该 Office 文件超过 ${payload.convertLimitMb || 50} MB，暂不支持在线转换，请下载原文件。`
+          : '该文件类型暂不支持在线预览，请下载原文件。', 'warning');
+        return;
+      }
+      if (loadingNode) {
+        const spinner = document.createElement('div');
+        const spinnerIcon = document.createElement('div');
+        spinnerIcon.className = 'spinner-border spinner-border-sm me-2';
+        spinnerIcon.setAttribute('role', 'status');
+        spinner.append(spinnerIcon, document.createTextNode(payload.status === 'processing'
+          ? 'Office 文件正在转换为 PDF…'
+          : '正在排队生成预览…'));
+        loadingNode.replaceChildren(spinner);
+      }
+      loadingNode?.classList.remove('d-none');
+      pollTimer = window.setTimeout(() => pollPreview(item, version), 1600);
+    } catch (error) {
+      if (version !== requestVersion) return;
+      showMessage(error.message || '预览加载失败，请下载原文件。', 'danger');
+    }
+  };
+  const render = index => {
+    requestVersion += 1;
+    if (pollTimer) window.clearTimeout(pollTimer);
+    pollTimer = null;
+    if (!items.length) {
+      hideStages();
+      updateChrome(null);
+      showMessage('当前应答尚未关联可浏览的证据。', 'light');
+      return;
+    }
+    currentIndex = Math.max(0, Math.min(index, items.length - 1));
+    const item = items[currentIndex];
+    updateChrome(item);
+    renderFilmstrip();
+    if (item.targetType === 'folder') {
+      hideStages();
+      if (folderNameNode) folderNameNode.textContent = item.folderName || item.value || '证据目录';
+      if (folderLinkNode) folderLinkNode.href = `/evidence?categoryId=${encodeURIComponent(item.categoryId)}`;
+      folderNode?.classList.remove('d-none');
+      if (statusNode) statusNode.textContent = '证据目录';
+      return;
+    }
+    hideStages();
+    loadingNode?.classList.remove('d-none');
+    if (statusNode) statusNode.textContent = '正在加载文件预览…';
+    pollPreview(item, requestVersion);
+  };
+  const move = delta => render(currentIndex + delta);
+
+  document.addEventListener('click', async event => {
+    const trigger = event.target.closest('[data-answer-evidence-open]');
+    if (!trigger) return;
+    event.preventDefault();
+    requestVersion += 1;
+    if (pollTimer) window.clearTimeout(pollTimer);
+    pollTimer = null;
+    items = [];
+    currentIndex = 0;
+    if (contextNode) contextNode.textContent = '正在加载当前应答的证据…';
+    if (titleNode) titleNode.textContent = '正在加载证据…';
+    if (subtitleNode) subtitleNode.textContent = '';
+    if (positionNode) positionNode.textContent = '0 / 0';
+    if (filmstripNode) filmstripNode.replaceChildren();
+    hideStages();
+    loadingNode?.classList.remove('d-none');
+    getModal().show();
+    try {
+      const standardVersionId = trigger.dataset.standardVersionId || '';
+      const answerId = trigger.dataset.answerId || '';
+      const response = await fetch(`/api/chapter-answers/${encodeURIComponent(standardVersionId)}/answers/${encodeURIComponent(answerId)}/evidence`, {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.message || '应答证据加载失败');
+      const context = payload.data?.context || {};
+      items = normalizeItems(payload.data?.items);
+      if (contextNode) contextNode.textContent = [ context.chapter_code_snapshot, context.chapter_name, context.standard_number_snapshot, context.item_code_snapshot ].filter(Boolean).join(' · ');
+      const initialDescriptorId = trigger.dataset.descriptorId || '';
+      const initialIndex = Math.max(0, items.findIndex(item => item.descriptorId === initialDescriptorId));
+      render(initialIndex);
+    } catch (error) {
+      items = [];
+      showMessage(error.message || '应答证据加载失败', 'danger');
+    }
+  });
+  previousNode?.addEventListener('click', () => move(-1));
+  nextNode?.addEventListener('click', () => move(1));
+  document.addEventListener('keydown', event => {
+    if (!modalElement.classList.contains('show')) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.target.closest?.('input,textarea,select,[contenteditable="true"]')) return;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      move(-1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      move(1);
+    }
+  });
+  modalElement.addEventListener('hidden.bs.modal', () => {
+    requestVersion += 1;
+    if (pollTimer) window.clearTimeout(pollTimer);
+    pollTimer = null;
+    hideStages();
+    items = [];
+  });
+})();
+</script>

@@ -8,12 +8,17 @@ const ProjectRepository = require('../app/repository/project');
 
 const root = path.join(__dirname, '..');
 
-test('registers the answer evidence browser before the generic chapter answer route', async () => {
+test('registers JSON and fallback browser routes before the generic chapter answer route', async () => {
   const router = await fs.readFile(path.join(root, 'app/router.js'), 'utf8');
+  const api = router.indexOf("router.get('/api/chapter-answers/:standardVersionId/answers/:answerId/evidence'");
   const specific = router.indexOf("router.get('/chapter-answers/:standardVersionId/answers/:answerId/evidence'");
   const generic = router.indexOf("router.get('/chapter-answers/:standardVersionId'");
-  assert.ok(specific >= 0);
+  assert.ok(api >= 0);
+  assert.ok(specific > api);
   assert.ok(generic > specific);
+  const controller = await fs.readFile(path.join(root, 'app/controller/project.js'), 'utf8');
+  assert.match(controller, /async apiAnswerEvidenceBrowser\(\)/);
+  assert.match(controller, /this\.ctx\.body = \{ data: detail \}/);
 });
 
 test('query keeps answer evidence in authored ordinal order and validates project context', async () => {
@@ -65,10 +70,35 @@ test('defines a browsable viewer with mouse, keyboard, deep-link, and folder fal
   assert.match(source, /JSON\.stringify\(browserItems\)\.replace/);
 });
 
-test('chapter answer evidence points link to the current answer browser', async () => {
+test('chapter answer evidence points open the modal without navigating away', async () => {
   const source = await fs.readFile(path.join(root, 'app/view/projects/answer-standard.ejs'), 'utf8');
-  assert.match(source, /const answerEvidenceBrowserUrl = \(item, descriptor\)/);
-  assert.match(source, /answers\/' \+ encodeURIComponent\(item\.answer_id\)/);
-  assert.match(source, /\/evidence\?descriptorId='/);
-  assert.match(source, /answers\/' \+ encodeURIComponent\(source\.answer_id\)/);
+  assert.match(source, /data-answer-evidence-open/);
+  assert.match(source, /data-answer-id="<%= item\.answer_id %>"/);
+  assert.match(source, /data-standard-version-id="<%= project\.standard_version_id %>"/);
+  assert.match(source, /data-descriptor-id="<%= descriptor\.id %>"/);
+  assert.match(source, /include\('\.\/partials\/answer-evidence-browser-modal'\)/);
+  assert.doesNotMatch(source, /const answerEvidenceBrowserUrl/);
+  assert.doesNotMatch(source, /\/evidence\?descriptorId=/);
+  assert.doesNotMatch(source, /answers\/' \+ encodeURIComponent\(source\.answer_id\)/);
+});
+
+test('modal loads answer evidence by API and preserves navigation inside the dialog', async () => {
+  const source = await fs.readFile(
+    path.join(root, 'app/view/projects/partials/answer-evidence-browser-modal.ejs'),
+    'utf8'
+  );
+  assert.match(source, /id="answerEvidenceBrowserModal"/);
+  assert.match(source, /const getModal = \(\) =>/);
+  assert.match(source, /getModal\(\)\.show\(\)/);
+  assert.doesNotMatch(source, /^  const modal = bootstrap\.Modal/m);
+  assert.match(source, /event\.target\.closest\('\[data-answer-evidence-open\]'\)/);
+  assert.match(source, /event\.preventDefault\(\)/);
+  assert.match(source, /fetch\(`\/api\/chapter-answers\/\$\{encodeURIComponent\(standardVersionId\)\}/);
+  assert.match(source, /item\.descriptorId === initialDescriptorId/);
+  assert.match(source, /event\.key === 'ArrowLeft'/);
+  assert.match(source, /event\.key === 'ArrowRight'/);
+  assert.match(source, /data-aeb-filmstrip/);
+  assert.match(source, /当前证据点关联的是证据目录/);
+  assert.match(source, /preview-info/);
+  assert.doesNotMatch(source, /history\.(pushState|replaceState)/);
 });
