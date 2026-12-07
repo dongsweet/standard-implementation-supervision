@@ -1276,7 +1276,7 @@ class EvidenceRepository {
               SELECT 1 FROM standard_import_jobs j
               WHERE j.storage_key = b.storage_key OR j.comparison_storage_key = b.storage_key
             )
-          FOR UPDATE`, [ blobIds ]);
+          FOR UPDATE OF b`, [ blobIds ]);
         orphanBlobs = cleanup.rows.map(blob => {
           const source = blobs.rows.find(item => item.id === blob.id);
           return { ...blob, evidence_id: source?.evidence_id || null };
@@ -1418,7 +1418,7 @@ class EvidenceRepository {
               SELECT 1 FROM standard_import_jobs j
               WHERE j.storage_key = b.storage_key OR j.comparison_storage_key = b.storage_key
             )
-          FOR UPDATE`, [ blobIds ]);
+          FOR UPDATE OF b`, [ blobIds ]);
         orphanBlobs = cleanup.rows;
         if (orphanBlobs.length) {
           await client.query('DELETE FROM evidence_blobs WHERE id = ANY($1::uuid[])', [

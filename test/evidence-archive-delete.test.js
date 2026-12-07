@@ -158,6 +158,8 @@ test('deletes only rejected unreferenced evidence and returns orphan objects', a
   const cleanup = statements.find(call =>
     call.statement.startsWith('SELECT b.*, a.preview_storage_driver'));
   assert.match(cleanup.statement, /evidence_preview_assets/);
+  assert.match(cleanup.statement, /FOR UPDATE OF b/);
+  assert.doesNotMatch(cleanup.statement, /FOR UPDATE$\)/);
   assert.match(cleanup.statement, /evidence_package_members/);
   assert.match(cleanup.statement, /archive_storage_key/);
   assert.match(cleanup.statement, /standard_import_jobs/);
