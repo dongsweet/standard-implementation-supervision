@@ -264,7 +264,7 @@ class AnswerEvidenceDescriptorRepository {
              COALESCE(l.evidence_category_id, r.evidence_category_id) AS evidence_category_id,
              e.name AS evidence_name, e.evidence_kind, e.topic, e.status AS evidence_status,
              v.original_filename,
-             fc.name AS folder_name, fc.code AS folder_code, ep.id AS package_id, ep.name AS package_name,
+             fc.name AS folder_name, fc.code AS folder_code, ep.id AS package_id, epv.name AS package_name,
              fc.reference_visibility AS folder_visibility,
              COALESCE((
                SELECT string_agg(branch.name, '、' ORDER BY branch.name)
@@ -296,7 +296,7 @@ class AnswerEvidenceDescriptorRepository {
              COALESCE(l.evidence_id, r.evidence_id) AS evidence_id,
              COALESCE(l.evidence_category_id, r.evidence_category_id) AS evidence_category_id,
              COALESCE(l.package_version_id, r.package_version_id) AS package_version_id,
-             e.name AS evidence_name, fc.name AS folder_name, ep.id AS package_id, ep.name AS package_name
+             e.name AS evidence_name, fc.name AS folder_name, ep.id AS package_id, epv.name AS package_name
       FROM answer_evidence_descriptors d
       JOIN project_standard_answers pa ON pa.id = d.answer_id AND pa.project_id = $1 AND pa.cloud_center_id IS NULL
       JOIN project_standard_items psi ON psi.project_id = pa.project_id AND psi.standard_item_id = pa.standard_item_id
