@@ -16,7 +16,7 @@
               <option value="<%= evidence.select_value || evidence.id %>"><%= evidence.target_type === 'folder' ? '[目录]' : '[单体文件]' %> · <%= evidence.name %> · <%= evidence.topic || '未标注范围' %> · <%= evidence.original_filename %></option>
             <% }) %>
           </select>
-          <div class="form-text" id="descriptorEvidenceStatus">仅显示已归入证据目录、且可用于关联的材料。</div>
+          <div class="form-text" id="descriptorEvidenceStatus">关联会保存为当前项目内相同检查中心范围、相同规范化描述的共用映射；已有条款级覆盖优先保留。</div>
         </div>
         <div class="modal-footer">
           <a class="btn btn-outline-secondary" href="/evidence">打开证据库</a>

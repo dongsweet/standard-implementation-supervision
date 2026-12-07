@@ -82,3 +82,18 @@ test('answer pages show descriptors and no longer create descriptor evidence ent
   assert.match(migration, /descriptor_evidence_links/);
   assert.match(migration, /evidence_aliases/);
 });
+
+test('stores shared evidence description mappings once per project and center scope', () => {
+  const migration = fs.readFileSync(path.join(root, 'db/migrations/058_descriptor_evidence_rules.js'), 'utf8');
+  const repository = fs.readFileSync(path.join(root, 'app/repository/answerEvidenceDescriptors.js'), 'utf8');
+  const matching = fs.readFileSync(path.join(root, 'app/repository/evidenceMatch.js'), 'utf8');
+  assert.match(migration, /descriptor_evidence_rules/);
+  assert.match(migration, /descriptor_evidence_rule_exclusions/);
+  assert.match(migration, /normalized_value/);
+  assert.match(migration, /target_count/);
+  assert.match(repository, /upsertEvidenceRule/);
+  assert.match(repository, /descriptor_evidence_rules/);
+  assert.match(repository, /IS NOT DISTINCT FROM d\.cloud_center_id/);
+  assert.match(matching, /INSERT INTO descriptor_evidence_rules/);
+  assert.doesNotMatch(repository, /match_method = 'propagated'/);
+});

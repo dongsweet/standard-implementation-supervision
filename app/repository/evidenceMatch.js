@@ -16,6 +16,8 @@ class EvidenceMatchRepository {
          AND a.cloud_center_id IS NULL
         JOIN answer_evidence_descriptors d ON d.answer_id = a.id AND d.is_active = true
         AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_links l WHERE l.descriptor_id = d.id)
+        AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_rules r WHERE r.project_id = d.project_id AND r.normalized_value = d.normalized_value AND r.cloud_center_id IS NOT DISTINCT FROM d.cloud_center_id)
+        AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_rule_exclusions x WHERE x.descriptor_id = d.id)
         WHERE psi.project_id = $1 AND psi.chapter_code_snapshot = $3
       )
       INSERT INTO evidence_match_jobs (project_id, standard_version_id, chapter_code, created_by, total_count)
@@ -42,7 +44,9 @@ class EvidenceMatchRepository {
         AND a.standard_item_id = psi.standard_item_id AND a.cloud_center_id IS NULL
       JOIN answer_evidence_descriptors d ON d.answer_id = a.id AND d.is_active = true
       LEFT JOIN descriptor_evidence_links l ON l.descriptor_id = d.id
-      WHERE j.id = $1 AND l.descriptor_id IS NULL
+      LEFT JOIN descriptor_evidence_rules r ON r.project_id = d.project_id AND r.normalized_value = d.normalized_value AND r.cloud_center_id IS NOT DISTINCT FROM d.cloud_center_id
+      WHERE j.id = $1 AND l.descriptor_id IS NULL AND r.id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_rule_exclusions x WHERE x.descriptor_id = d.id)
       ORDER BY d.evidence_code NULLS LAST, d.evidence_title, d.value
       LIMIT 300`, [ jobId ]);
     return result.rows;
@@ -67,6 +71,8 @@ class EvidenceMatchRepository {
        AND a.cloud_center_id IS NULL
       JOIN answer_evidence_descriptors d ON d.answer_id = a.id AND d.is_active = true
       AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_links l WHERE l.descriptor_id = d.id)
+      AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_rules r WHERE r.project_id = d.project_id AND r.normalized_value = d.normalized_value AND r.cloud_center_id IS NOT DISTINCT FROM d.cloud_center_id)
+      AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_rule_exclusions x WHERE x.descriptor_id = d.id)
       WHERE psi.project_id = $1 AND psi.chapter_code_snapshot = $3
       ORDER BY d.id`, [ job.project_id, job.standard_version_id, job.chapter_code ]);
     return result.rows.map(row => row.id);
@@ -136,17 +142,22 @@ class EvidenceMatchRepository {
       await client.query('BEGIN');
       let linked = 0;
       for (const match of matches.filter(row => Number(row.match_count) === 1)) {
-        const result = await client.query(`
-          INSERT INTO descriptor_evidence_links
-            (descriptor_id, evidence_id, evidence_version_id, evidence_category_id, match_method, match_score)
-          VALUES ($1, $2, $3, $4, 'exact_auto', 1)
-          ON CONFLICT (descriptor_id) DO NOTHING`, [ match.descriptor_id, match.evidence_id, match.version_id, match.folder_category_id ]);
-        if (result.rowCount) {
-          linked += 1;
-          await client.query(`
-            UPDATE answer_evidence_descriptors SET state = 'linked', updated_at = now()
-            WHERE id = $1`, [ match.descriptor_id ]);
-        }
+        const descriptor = await client.query(`SELECT project_id, cloud_center_id, normalized_value FROM answer_evidence_descriptors WHERE id = $1`, [ match.descriptor_id ]);
+        if (!descriptor.rowCount) continue;
+        const scope = descriptor.rows[0];
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text), hashtext($2))', [ scope.project_id, `${scope.cloud_center_id || 'public'}:${scope.normalized_value}` ]);
+        const existingRule = await client.query(`SELECT id FROM descriptor_evidence_rules
+          WHERE project_id = $1 AND normalized_value = $2 AND cloud_center_id IS NOT DISTINCT FROM $3::uuid`,
+        [ scope.project_id, scope.normalized_value, scope.cloud_center_id ]);
+        if (existingRule.rowCount) continue;
+        await client.query(`
+          INSERT INTO descriptor_evidence_rules
+            (project_id, cloud_center_id, normalized_value, evidence_id, evidence_version_id, evidence_category_id, match_method)
+          VALUES ($1, $2, $3, $4, $5, $6, 'exact_auto')`, [ scope.project_id, scope.cloud_center_id, scope.normalized_value, match.evidence_id, match.version_id, match.folder_category_id ]);
+        linked += 1;
+        await client.query(`UPDATE answer_evidence_descriptors SET state = 'linked', updated_at = now()
+          WHERE project_id = $1 AND normalized_value = $2 AND cloud_center_id IS NOT DISTINCT FROM $3::uuid`,
+        [ scope.project_id, scope.normalized_value, scope.cloud_center_id ]);
       }
       await client.query('COMMIT');
       return linked;

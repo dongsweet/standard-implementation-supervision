@@ -255,8 +255,12 @@ class AnswerEvidenceDescriptorRepository {
   async linkedDescriptors(projectId, answerIds) {
     if (!answerIds.length) return [];
     const result = await this.pool.query(`
-      SELECT d.id, d.answer_id, d.value, d.state,
-             l.evidence_id, l.evidence_version_id, l.evidence_category_id,
+      SELECT d.id, d.answer_id, d.value,
+             CASE WHEN COALESCE(l.evidence_id, r.evidence_id) IS NOT NULL OR COALESCE(l.evidence_category_id, r.evidence_category_id) IS NOT NULL THEN 'linked' ELSE d.state END AS state,
+             r.id AS evidence_rule_id,
+             COALESCE(l.evidence_id, r.evidence_id) AS evidence_id,
+             COALESCE(l.evidence_version_id, r.evidence_version_id) AS evidence_version_id,
+             COALESCE(l.evidence_category_id, r.evidence_category_id) AS evidence_category_id,
              e.name AS evidence_name, e.evidence_kind, e.topic, e.status AS evidence_status,
              v.original_filename,
              fc.name AS folder_name, fc.code AS folder_code,
@@ -269,9 +273,14 @@ class AnswerEvidenceDescriptorRepository {
              NULL::jsonb AS suggestions
       FROM answer_evidence_descriptors d
       LEFT JOIN descriptor_evidence_links l ON l.descriptor_id = d.id
-      LEFT JOIN evidence_materials e ON e.id = l.evidence_id
-      LEFT JOIN evidence_versions v ON v.id = l.evidence_version_id
-      LEFT JOIN evidence_categories fc ON fc.id = l.evidence_category_id
+      LEFT JOIN descriptor_evidence_rules r
+        ON r.project_id = d.project_id AND r.normalized_value = d.normalized_value
+       AND r.cloud_center_id IS NOT DISTINCT FROM d.cloud_center_id
+       AND l.descriptor_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_rule_exclusions x WHERE x.descriptor_id = d.id)
+      LEFT JOIN evidence_materials e ON e.id = COALESCE(l.evidence_id, r.evidence_id)
+      LEFT JOIN evidence_versions v ON v.id = COALESCE(l.evidence_version_id, r.evidence_version_id)
+      LEFT JOIN evidence_categories fc ON fc.id = COALESCE(l.evidence_category_id, r.evidence_category_id)
       LEFT JOIN cloud_centers fcc ON fcc.id = fc.reference_cloud_center_id
       WHERE d.project_id = $1 AND d.answer_id = ANY($2::uuid[]) AND d.is_active = true
       ORDER BY d.answer_id, d.ordinal`, [ projectId, answerIds ]);
@@ -281,15 +290,21 @@ class AnswerEvidenceDescriptorRepository {
   async chapterDescriptors({ projectId, standardVersionId, chapterCode }) {
     const result = await this.pool.query(`
       SELECT d.id, d.value, d.answer_id, psi.standard_number_snapshot, psi.item_code_snapshot,
-             l.evidence_id, l.evidence_category_id, e.name AS evidence_name,
+             COALESCE(l.evidence_id, r.evidence_id) AS evidence_id,
+             COALESCE(l.evidence_category_id, r.evidence_category_id) AS evidence_category_id, e.name AS evidence_name,
              fc.name AS folder_name
       FROM answer_evidence_descriptors d
       JOIN project_standard_answers pa ON pa.id = d.answer_id AND pa.project_id = $1 AND pa.cloud_center_id IS NULL
       JOIN project_standard_items psi ON psi.project_id = pa.project_id AND psi.standard_item_id = pa.standard_item_id
       JOIN standard_items si ON si.id = psi.standard_item_id AND si.standard_version_id = $2
       LEFT JOIN descriptor_evidence_links l ON l.descriptor_id = d.id
-      LEFT JOIN evidence_materials e ON e.id = l.evidence_id
-      LEFT JOIN evidence_categories fc ON fc.id = l.evidence_category_id
+      LEFT JOIN descriptor_evidence_rules r
+        ON r.project_id = d.project_id AND r.normalized_value = d.normalized_value
+       AND r.cloud_center_id IS NOT DISTINCT FROM d.cloud_center_id
+       AND l.descriptor_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_rule_exclusions x WHERE x.descriptor_id = d.id)
+      LEFT JOIN evidence_materials e ON e.id = COALESCE(l.evidence_id, r.evidence_id)
+      LEFT JOIN evidence_categories fc ON fc.id = COALESCE(l.evidence_category_id, r.evidence_category_id)
       WHERE d.project_id = $1 AND d.is_active = true AND psi.chapter_code_snapshot = $3
       ORDER BY psi.standard_number_snapshot, d.ordinal, d.id`, [ projectId, standardVersionId, chapterCode ]);
     return result.rows;
@@ -320,6 +335,41 @@ class AnswerEvidenceDescriptorRepository {
     }
   }
 
+  async upsertEvidenceRule(client, { projectId, cloudCenterId, normalizedValue, evidenceId = null, evidenceVersionId = null, evidenceCategoryId = null, method, actorId }) {
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text), hashtext($2))', [
+      projectId,
+      `${cloudCenterId || 'public'}:${normalizedValue}`,
+    ]);
+    const existing = await client.query(`
+      SELECT id FROM descriptor_evidence_rules
+      WHERE project_id = $1 AND normalized_value = $2
+        AND cloud_center_id IS NOT DISTINCT FROM $3::uuid
+      FOR UPDATE`, [ projectId, normalizedValue, cloudCenterId ]);
+    if (existing.rowCount) {
+      await client.query(`
+        UPDATE descriptor_evidence_rules
+        SET evidence_id = $2, evidence_version_id = $3, package_version_id = NULL,
+            evidence_category_id = $4, match_method = $5, updated_by = $6, updated_at = now()
+        WHERE id = $1`, [ existing.rows[0].id, evidenceId, evidenceVersionId, evidenceCategoryId, method, actorId ]);
+      await client.query(`DELETE FROM descriptor_evidence_rule_exclusions x USING answer_evidence_descriptors d
+        WHERE x.descriptor_id = d.id AND d.project_id = $1 AND d.normalized_value = $2
+          AND d.cloud_center_id IS NOT DISTINCT FROM $3::uuid`, [ projectId, normalizedValue, cloudCenterId ]);
+      return existing.rows[0].id;
+    }
+    const inserted = await client.query(`
+      INSERT INTO descriptor_evidence_rules
+        (project_id, cloud_center_id, normalized_value, evidence_id, evidence_version_id,
+         evidence_category_id, match_method, created_by, updated_by)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8) RETURNING id`, [
+      projectId, cloudCenterId, normalizedValue, evidenceId, evidenceVersionId,
+      evidenceCategoryId, method, actorId,
+    ]);
+    await client.query(`DELETE FROM descriptor_evidence_rule_exclusions x USING answer_evidence_descriptors d
+      WHERE x.descriptor_id = d.id AND d.project_id = $1 AND d.normalized_value = $2
+        AND d.cloud_center_id IS NOT DISTINCT FROM $3::uuid`, [ projectId, normalizedValue, cloudCenterId ]);
+    return inserted.rows[0].id;
+  }
+
   async link({ projectId, descriptorId, evidenceId, actorId, method = 'manual' }) {
     const client = await this.pool.connect();
     try {
@@ -347,7 +397,7 @@ class AnswerEvidenceDescriptorRepository {
         throw error;
       }
       const descriptor = await client.query(`
-        SELECT id FROM answer_evidence_descriptors
+        SELECT id, normalized_value, cloud_center_id FROM answer_evidence_descriptors
         WHERE id = $1 AND project_id = $2 AND is_active = true
         FOR UPDATE`, [ descriptorId, projectId ]);
       if (!descriptor.rowCount) {
@@ -355,16 +405,12 @@ class AnswerEvidenceDescriptorRepository {
         error.code = 'DESCRIPTOR_NOT_FOUND';
         throw error;
       }
-      await client.query(`
-        INSERT INTO descriptor_evidence_links
-          (descriptor_id, evidence_id, evidence_version_id, match_method, confirmed_by)
-        VALUES ($1, $2, $3, $4, $5)
-        ON CONFLICT (descriptor_id) DO UPDATE SET
-          evidence_id = EXCLUDED.evidence_id,
-          evidence_version_id = EXCLUDED.evidence_version_id,
-          match_method = EXCLUDED.match_method,
-          confirmed_by = EXCLUDED.confirmed_by,
-          confirmed_at = now()`, [ descriptorId, evidenceId, evidence.rows[0].version_id, method, actorId ]);
+      await this.upsertEvidenceRule(client, {
+        projectId, cloudCenterId: descriptor.rows[0].cloud_center_id,
+        normalizedValue: descriptor.rows[0].normalized_value,
+        evidenceId, evidenceVersionId: evidence.rows[0].version_id, method, actorId,
+      });
+      await client.query('DELETE FROM descriptor_evidence_links WHERE descriptor_id = $1', [ descriptorId ]);
       await client.query(`
         UPDATE answer_evidence_descriptors
         SET state = 'linked', updated_at = now()
@@ -384,7 +430,7 @@ class AnswerEvidenceDescriptorRepository {
     try {
       await client.query('BEGIN');
       const descriptor = await client.query(`
-        SELECT id, cloud_center_id FROM answer_evidence_descriptors
+        SELECT id, cloud_center_id, normalized_value FROM answer_evidence_descriptors
         WHERE id = $1 AND project_id = $2 AND is_active = true FOR UPDATE`, [ descriptorId, projectId ]);
       if (!descriptor.rowCount) {
         const error = new Error('证据描述不存在');
@@ -410,15 +456,12 @@ class AnswerEvidenceDescriptorRepository {
         error.code = 'FOLDER_NOT_AVAILABLE';
         throw error;
       }
-      await client.query(`
-        INSERT INTO descriptor_evidence_links
-          (descriptor_id, evidence_id, evidence_version_id, package_version_id, evidence_category_id, match_method, confirmed_by)
-        VALUES ($1, NULL, NULL, NULL, $2, $3, $4)
-        ON CONFLICT (descriptor_id) DO UPDATE SET
-          evidence_id = NULL, evidence_version_id = NULL, package_version_id = NULL,
-          evidence_category_id = EXCLUDED.evidence_category_id,
-          match_method = EXCLUDED.match_method, confirmed_by = EXCLUDED.confirmed_by,
-          confirmed_at = now()`, [ descriptorId, folderCategoryId, method, actorId ]);
+      await this.upsertEvidenceRule(client, {
+        projectId, cloudCenterId: descriptor.rows[0].cloud_center_id,
+        normalizedValue: descriptor.rows[0].normalized_value,
+        evidenceCategoryId: folderCategoryId, method, actorId,
+      });
+      await client.query('DELETE FROM descriptor_evidence_links WHERE descriptor_id = $1', [ descriptorId ]);
       await client.query(`UPDATE answer_evidence_descriptors SET state = 'linked', updated_at = now() WHERE id = $1`, [ descriptorId ]);
       await client.query('COMMIT');
       return folder.rows[0];
@@ -431,18 +474,23 @@ class AnswerEvidenceDescriptorRepository {
   }
 
   async unlink({ projectId, descriptorId }) {
-    const result = await this.pool.query(`
-      DELETE FROM descriptor_evidence_links l
-      USING answer_evidence_descriptors d
-      WHERE l.descriptor_id = d.id AND d.id = $1 AND d.project_id = $2
-      RETURNING d.id`, [ descriptorId, projectId ]);
-    if (result.rowCount) {
-      await this.pool.query(`
-        UPDATE answer_evidence_descriptors
-        SET state = 'unmatched', updated_at = now()
-        WHERE id = $1`, [ descriptorId ]);
-    }
-    return result.rowCount > 0;
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const direct = await client.query('DELETE FROM descriptor_evidence_links WHERE descriptor_id = $1 RETURNING descriptor_id', [ descriptorId ]);
+      const rule = await client.query(`
+        SELECT r.id FROM descriptor_evidence_rules r
+        JOIN answer_evidence_descriptors d ON d.project_id = r.project_id
+          AND d.normalized_value = r.normalized_value
+          AND d.cloud_center_id IS NOT DISTINCT FROM r.cloud_center_id
+        WHERE d.id = $1 AND d.project_id = $2`, [ descriptorId, projectId ]);
+      if (rule.rowCount) await client.query('INSERT INTO descriptor_evidence_rule_exclusions (descriptor_id) VALUES ($1) ON CONFLICT DO NOTHING', [ descriptorId ]);
+      if (direct.rowCount || rule.rowCount) await client.query('UPDATE answer_evidence_descriptors SET state = \'unmatched\', updated_at = now() WHERE id = $1', [ descriptorId ]);
+      await client.query('COMMIT');
+      return direct.rowCount > 0 || rule.rowCount > 0;
+    } catch (error) {
+      await client.query('ROLLBACK'); throw error;
+    } finally { client.release(); }
   }
 }
 
