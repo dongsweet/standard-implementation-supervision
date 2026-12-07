@@ -315,7 +315,8 @@ test('exposes archive, delete, batch selection, move, and rename controls', () =
   assert.match(view, /name="evidenceIds"/);
   assert.match(view, /data-evidence-select-all/);
   assert.match(view, /data-evidence-selected-count/);
-  assert.match(view, /id="evidenceMoveModal"/);
+  assert.match(view, /<% if \(canReview\) \{ %>\s*<div class="modal fade" id="evidenceMoveModal"/);
+  assert.match(view, /批量移动窗口加载失败，请刷新页面后重试/);
   assert.match(view, /action="\/evidence\/batch\/move"/);
   assert.match(view, /data-evidence-move-open/);
   assert.match(view, /formaction="\/evidence\/batch\/reject"/);

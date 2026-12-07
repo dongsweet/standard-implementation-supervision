@@ -626,6 +626,19 @@ const categoryUsable = category => {
     </form>
   </div></div>
 </div>
+<div class="modal fade" id="evidenceRenameModal" tabindex="-1" aria-labelledby="evidenceRenameTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <form method="post" id="evidenceRenameForm">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="returnTo" value="<%= returnUrl %>">
+      <div class="modal-header"><h2 class="modal-title fs-5" id="evidenceRenameTitle">重命名证据</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+      <div class="modal-body"><label class="form-label" for="evidenceRenameInput">证据名称</label><input class="form-control" id="evidenceRenameInput" name="name" maxlength="500" required></div>
+      <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存名称</button></div>
+    </form>
+  </div></div>
+</div>
+<% } %>
+<% if (canReview) { %>
 <div class="modal fade" id="evidenceMoveModal" tabindex="-1" aria-labelledby="evidenceMoveTitle" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
     <form method="post" action="/evidence/batch/move" id="evidenceMoveForm">
@@ -648,17 +661,6 @@ const categoryUsable = category => {
         <div class="form-text">目标目录会决定移动后的分支范围和候选资格。文件可以移动到虚拟目录中保存，但会从独立证据候选中排除。</div>
       </div>
       <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">移动到所选目录</button></div>
-    </form>
-  </div></div>
-</div>
-<div class="modal fade" id="evidenceRenameModal" tabindex="-1" aria-labelledby="evidenceRenameTitle" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-    <form method="post" id="evidenceRenameForm">
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <input type="hidden" name="returnTo" value="<%= returnUrl %>">
-      <div class="modal-header"><h2 class="modal-title fs-5" id="evidenceRenameTitle">重命名证据</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
-      <div class="modal-body"><label class="form-label" for="evidenceRenameInput">证据名称</label><input class="form-control" id="evidenceRenameInput" name="name" maxlength="500" required></div>
-      <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存名称</button></div>
     </form>
   </div></div>
 </div>
@@ -1099,7 +1101,10 @@ const categoryUsable = category => {
       window.showAppToast?.('请先选择证据');
       return;
     }
-    if (!moveModalElement || !moveForm || !moveIds) return;
+    if (!moveModalElement || !moveForm || !moveIds) {
+      window.showAppToast?.('批量移动窗口加载失败，请刷新页面后重试');
+      return;
+    }
     moveIds.replaceChildren(...selected.map(input => {
       const hidden = document.createElement('input');
       hidden.type = 'hidden';
