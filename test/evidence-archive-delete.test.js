@@ -55,6 +55,57 @@ test('archives evidence without deleting its versions, blobs, or sources', async
   });
 });
 
+test('resubmits a rejected evidence item and clears its previous approval', async () => {
+  const statements = [];
+  const client = transactionClient((statement, values) => {
+    statements.push({ statement, values });
+    if (statement.startsWith('SELECT id, status FROM evidence_materials')) {
+      return { rows: [ { id: 'evidence-1', status: 'rejected' } ], rowCount: 1 };
+    }
+    if (statement.startsWith('UPDATE evidence_materials SET status')) {
+      return { rows: [ { id: 'evidence-1', status: 'pending_review' } ], rowCount: 1 };
+    }
+    if (statement.startsWith('INSERT INTO audit_logs')) return { rows: [], rowCount: 1 };
+    throw new Error(`Unexpected query: ${statement}`);
+  });
+  const repository = new EvidenceRepository({ async connect() { return client; } });
+  const result = await repository.review({
+    projectId: 'project-1',
+    evidenceId: 'evidence-1',
+    status: 'pending_review',
+    actorId: 'user-1',
+  });
+  assert.equal(result.status, 'pending_review');
+  const update = statements.find(call => call.statement.startsWith('UPDATE evidence_materials SET status'));
+  assert.deepEqual(update.values, [ 'evidence-1', 'project-1', 'pending_review', false, 'user-1', true ]);
+  assert.match(update.statement, /WHEN \$6 THEN NULL/);
+  const audit = statements.find(call => call.statement.startsWith('INSERT INTO audit_logs'));
+  assert.match(audit.values[1], /resubmit_review/);
+  assert.deepEqual(JSON.parse(audit.values[3]), {
+    previousStatus: 'rejected',
+    status: 'pending_review',
+  });
+});
+
+test('does not resubmit evidence that is not rejected', async () => {
+  const client = transactionClient((statement) => {
+    if (statement.startsWith('SELECT id, status FROM evidence_materials')) {
+      return { rows: [ { id: 'evidence-1', status: 'active' } ], rowCount: 1 };
+    }
+    throw new Error(`Unexpected query: ${statement}`);
+  });
+  const repository = new EvidenceRepository({ async connect() { return client; } });
+  await assert.rejects(
+    () => repository.review({
+      projectId: 'project-1',
+      evidenceId: 'evidence-1',
+      status: 'pending_review',
+      actorId: 'user-1',
+    }),
+    error => error.code === 'INVALID_REVIEW_TRANSITION',
+  );
+});
+
 test('deletes only rejected unreferenced evidence and returns orphan objects', async () => {
   const statements = [];
   const blob = {
@@ -358,6 +409,9 @@ test('exposes archive, delete, batch selection, move, and rename controls', () =
   assert.match(view, /data-evidence-rename/);
   assert.match(view, /action="\/evidence\/<%= row\.id %>\/archive"/);
   assert.match(view, /action="\/evidence\/<%= row\.id %>\/delete"/);
+  assert.match(view, /row\.status === 'rejected'/);
+  assert.match(view, /重新提交审核/);
+  assert.match(view, /value="pending_review"/);
   assert.match(view, /\['rejected', 'archived'\]\.includes\(row\.status\)/);
   assert.match(view, /原始来源目录不会被修改/);
 });

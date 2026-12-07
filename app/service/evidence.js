@@ -498,11 +498,14 @@ class EvidenceService extends Service {
 
   async review(projectId, evidenceId, status, actorId) {
     this.requireReview(projectId);
-    if (!FILE_STATUSES.has(status) || !['active', 'rejected'].includes(status)) this.ctx.throw(400, '无效的审核结论');
+    if (!FILE_STATUSES.has(status) || !['active', 'rejected', 'pending_review'].includes(status)) {
+      this.ctx.throw(400, '无效的审核结论');
+    }
     try {
       return await this.repository.review({ projectId, evidenceId, status, actorId });
     } catch (error) {
       if (error.code === 'EVIDENCE_NOT_FOUND') this.ctx.throw(404, error.message);
+      if (error.code === 'INVALID_REVIEW_TRANSITION') this.ctx.throw(409, error.message);
       throw error;
     }
   }

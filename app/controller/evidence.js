@@ -172,14 +172,25 @@ class EvidenceController extends Controller {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');
     const status = String((this.ctx.request.body || {}).status || '');
-    await this.ctx.service.evidence.review(
-      project.id,
-      this.ctx.params.evidenceId,
-      status,
-      this.ctx.session.userId
-    );
-    const target = safeReturnTo(this.ctx.request.body?.returnTo, status === 'active' ? '/evidence/inbox' : '/evidence/inbox');
-    this.ctx.redirect(appendNotice(target, status === 'active' ? '证据审核通过' : '证据已驳回'));
+    const returnTo = safeReturnTo(this.ctx.request.body?.returnTo, '/evidence/inbox');
+    try {
+      await this.ctx.service.evidence.review(
+        project.id,
+        this.ctx.params.evidenceId,
+        status,
+        this.ctx.session.userId
+      );
+      const message = status === 'active'
+        ? '证据审核通过'
+        : (status === 'pending_review' ? '证据已重新提交审核' : '证据已驳回');
+      this.ctx.redirect(appendNotice(returnTo, message));
+    } catch (error) {
+      if (error.status === 400 || error.status === 404 || error.status === 409) {
+        this.ctx.redirect(appendNotice(returnTo, '证据审核失败：' + error.message, { kind: 'modal' }));
+        return;
+      }
+      throw error;
+    }
   }
 
   async createCategory() {

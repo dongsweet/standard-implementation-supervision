@@ -851,19 +851,42 @@ class EvidenceRepository {
         error.code = 'EVIDENCE_NOT_FOUND';
         throw error;
       }
+      const previousStatus = current.rows[0].status;
+      if (status === 'pending_review' && previousStatus !== 'rejected') {
+        const error = new Error('仅已驳回证据可以重新提交审核');
+        error.code = 'INVALID_REVIEW_TRANSITION';
+        throw error;
+      }
+      if (status !== 'pending_review' && previousStatus !== 'pending_review') {
+        const error = new Error('仅待审核证据可以通过或驳回');
+        error.code = 'INVALID_REVIEW_TRANSITION';
+        throw error;
+      }
       const approved = status === 'active';
+      const resubmitted = status === 'pending_review';
       const result = await client.query(`
         UPDATE evidence_materials
         SET status = $3,
-            approved_by = CASE WHEN $4 THEN $5 ELSE approved_by END,
-            approved_at = CASE WHEN $4 THEN now() ELSE approved_at END,
+            approved_by = CASE
+              WHEN $4 THEN $5
+              WHEN $6 THEN NULL
+              ELSE approved_by
+            END,
+            approved_at = CASE
+              WHEN $4 THEN now()
+              WHEN $6 THEN NULL
+              ELSE approved_at
+            END,
             updated_at = now()
         WHERE id = $1 AND project_id = $2
-        RETURNING *`, [ evidenceId, projectId, status, approved, actorId ]);
-      await this.recordAudit(client, actorId, approved ? 'approve' : 'reject', evidenceId, {
-        previousStatus: current.rows[0].status,
-        status,
-      });
+        RETURNING *`, [ evidenceId, projectId, status, approved, actorId, resubmitted ]);
+      await this.recordAudit(
+        client,
+        actorId,
+        approved ? 'approve' : (resubmitted ? 'resubmit_review' : 'reject'),
+        evidenceId,
+        { previousStatus: current.rows[0].status, status }
+      );
       await client.query('COMMIT');
       return result.rows[0];
     } catch (error) {
