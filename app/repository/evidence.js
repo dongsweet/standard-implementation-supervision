@@ -551,9 +551,12 @@ class EvidenceRepository {
 
   async listOptions(projectId, search = '', limit = 100, { curatedOnly = false, categoryId = null } = {}) {
     const values = [ projectId ];
+    let rawSearchParam = null;
     let searchParam = null;
     if (search) {
       values.push(`%${search}%`);
+      rawSearchParam = `$${values.length}`;
+      values.push(`%${search.replace(/[与和]/g, '_')}%`);
       searchParam = `$${values.length}`;
     }
     let categoryParam = null;
@@ -564,10 +567,14 @@ class EvidenceRepository {
     values.push(limit);
     const limitParam = `$${values.length}`;
     const fileSearch = searchParam
-      ? `AND (e.name ILIKE ${searchParam} OR COALESCE(e.topic, '') ILIKE ${searchParam} OR COALESCE(v.original_filename, '') ILIKE ${searchParam})`
+      ? `AND (e.name ILIKE ${rawSearchParam} OR COALESCE(e.topic, '') ILIKE ${rawSearchParam}
+           OR COALESCE(v.original_filename, '') ILIKE ${rawSearchParam}
+           OR e.name ILIKE ${searchParam} OR COALESCE(e.topic, '') ILIKE ${searchParam}
+           OR COALESCE(v.original_filename, '') ILIKE ${searchParam})`
       : '';
     const folderSearch = searchParam
-      ? `AND (c.name ILIKE ${searchParam} OR c.code ILIKE ${searchParam})`
+      ? `AND (c.name ILIKE ${rawSearchParam} OR c.code ILIKE ${rawSearchParam}
+           OR c.name ILIKE ${searchParam} OR c.code ILIKE ${searchParam})`
       : '';
     const categoryScope = categoryParam
       ? `AND EXISTS (

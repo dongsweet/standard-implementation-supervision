@@ -82,12 +82,30 @@ test('evidence option search supports a selected directory subtree', async () =>
   assert.match(captured.sql, /WITH RECURSIVE category_scope AS/);
   assert.match(captured.sql, /category_scope WHERE id = e\.category_id/);
   assert.match(captured.sql, /category_scope WHERE id = c\.id/);
+  assert.match(captured.sql, /e\.name ILIKE \$2/);
+  assert.match(captured.sql, /e\.name ILIKE \$3/);
   assert.deepEqual(captured.values, [
     'project-1',
+    '%供应链%',
     '%供应链%',
     '11111111-1111-4111-8111-111111111111',
     50,
   ]);
+});
+
+test('evidence search treats 和 and 与 as equivalent connectors', async () => {
+  const EvidenceRepository = require('../app/repository/evidence');
+  let captured = null;
+  const repository = new EvidenceRepository({
+    async query(sql, values) {
+      captured = { sql: String(sql), values };
+      return { rows: [] };
+    },
+  });
+  await repository.listOptions('project-1', '风险评估和持续监控管理规范', 50, { curatedOnly: true });
+  assert.ok(captured.values.includes('%风险评估_持续监控管理规范%'));
+  assert.match(captured.sql, /e\.name ILIKE \$2/);
+  assert.match(captured.sql, /e\.name ILIKE \$3/);
 });
 
 test('answer pages show descriptors and no longer create descriptor evidence entities', () => {
