@@ -94,9 +94,13 @@ test('database category query computes subtree and direct totals', async () => {
   assert.match(statement, /ARRAY\[name\]::text\[\] AS path_names/);
   assert.match(statement, /ARRAY\[sort_order\] AS path_order/);
   assert.match(statement, /ORDER BY tree\.path_order/);
-  assert.match(statement, /JOIN category_tree descendant ON descendant\.path_ids @> ARRAY\[ancestor\.id\]/);
-  assert.match(statement, /direct_total/);
-  assert.match(statement, /child_count/);
+  assert.match(statement, /JOIN direct d ON d\.category_id = descendant\.id/);
+  assert.match(statement, /CROSS JOIN LATERAL unnest\(descendant\.path_ids\) ancestor_id/);
+  assert.match(statement, /child_counts AS \( SELECT parent_id, count\(\*\)::integer AS child_count/);
+  assert.match(statement, /LEFT JOIN child_counts cc ON cc\.parent_id = c\.id/);
+  assert.match(statement, /direct_size_bytes/);
+  assert.doesNotMatch(statement, /descendant\.path_ids @> ARRAY\[ancestor\.id\]/);
+  assert.doesNotMatch(statement, /SELECT count\(\*\)::integer FROM category_tree child/);
   const application = fs.readFileSync(path.join(__dirname, '../app/extend/application.js'), 'utf8');
   assert.match(application, /options: '-c jit=off'/);
 });

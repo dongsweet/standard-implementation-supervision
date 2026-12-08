@@ -35,7 +35,8 @@ test('lists every project category including categories with zero evidence', asy
   const repository = new EvidenceRepository({
     async query(sql, values = []) {
       assert.match(String(sql), /FROM evidence_categories c/);
-      assert.match(String(sql), /LEFT JOIN evidence_materials e/);
+      assert.match(String(sql), /FROM evidence_materials e/);
+      assert.match(String(sql), /CROSS JOIN LATERAL unnest\(descendant\.path_ids\)/);
       assert.deepEqual(values, [ 'project-1' ]);
       return {
         rows: [ {

@@ -127,32 +127,31 @@ class EvidenceRepository {
         JOIN category_tree parent ON child.parent_id = parent.id
         WHERE child.project_id = $1
       ), direct AS (
-        SELECT category_id,
+        SELECT e.category_id,
                count(*)::integer AS direct_total,
-               count(*) FILTER (WHERE status = 'active')::integer AS direct_active_count,
-               count(*) FILTER (WHERE status = 'pending_review')::integer AS direct_pending_count
-        FROM evidence_materials
-        WHERE project_id = $1 AND category_id IS NOT NULL
-        GROUP BY category_id
-      ), direct_size AS (
-        SELECT e.category_id, COALESCE(sum(b.size_bytes), 0)::bigint AS direct_size_bytes
+               count(*) FILTER (WHERE e.status = 'active')::integer AS direct_active_count,
+               count(*) FILTER (WHERE e.status = 'pending_review')::integer AS direct_pending_count,
+               COALESCE(sum(b.size_bytes), 0)::bigint AS direct_size_bytes
         FROM evidence_materials e
         LEFT JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
         LEFT JOIN evidence_blobs b ON b.id = v.blob_id
         WHERE e.project_id = $1 AND e.category_id IS NOT NULL
         GROUP BY e.category_id
       ), subtree AS (
-        SELECT ancestor.id AS category_id,
-               count(e.id)::integer AS total,
-               count(e.id) FILTER (WHERE e.status = 'active')::integer AS active_count,
-               count(e.id) FILTER (WHERE e.status = 'pending_review')::integer AS pending_count,
-               COALESCE(sum(b.size_bytes), 0)::bigint AS size_bytes
-        FROM category_tree ancestor
-        JOIN category_tree descendant ON descendant.path_ids @> ARRAY[ancestor.id]
-        LEFT JOIN evidence_materials e ON e.category_id = descendant.id AND e.project_id = $1
-        LEFT JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
-        LEFT JOIN evidence_blobs b ON b.id = v.blob_id
-        GROUP BY ancestor.id
+        SELECT ancestor_id AS category_id,
+               sum(d.direct_total)::integer AS total,
+               sum(d.direct_active_count)::integer AS active_count,
+               sum(d.direct_pending_count)::integer AS pending_count,
+               COALESCE(sum(d.direct_size_bytes), 0)::bigint AS size_bytes
+        FROM category_tree descendant
+        JOIN direct d ON d.category_id = descendant.id
+        CROSS JOIN LATERAL unnest(descendant.path_ids) ancestor_id
+        GROUP BY ancestor_id
+      ), child_counts AS (
+        SELECT parent_id, count(*)::integer AS child_count
+        FROM evidence_categories
+        WHERE project_id = $1 AND parent_id IS NOT NULL
+        GROUP BY parent_id
       )
       SELECT c.id, c.parent_id, c.subject_id, c.code, c.name, c.description, c.sort_order,
              c.is_active, c.is_periodic, c.content_periodicity, c.is_virtual, c.is_referenceable, c.reference_visibility,
@@ -168,16 +167,15 @@ class EvidenceRepository {
              COALESCE(d.direct_total, 0)::integer AS direct_total,
              COALESCE(d.direct_active_count, 0)::integer AS direct_active_count,
              COALESCE(d.direct_pending_count, 0)::integer AS direct_pending_count,
-             COALESCE(ds.direct_size_bytes, 0)::bigint AS direct_size_bytes,
-             (SELECT count(*)::integer FROM category_tree child
-              WHERE child.parent_id = c.id) AS child_count
+             COALESCE(d.direct_size_bytes, 0)::bigint AS direct_size_bytes,
+             COALESCE(cc.child_count, 0)::integer AS child_count
       FROM evidence_categories c
       JOIN category_tree tree ON tree.id = c.id
       LEFT JOIN evidence_package_versions ref_version ON ref_version.id = c.reference_package_version_id
       LEFT JOIN evidence_packages ref_pkg ON ref_pkg.id = ref_version.package_id
       LEFT JOIN subtree st ON st.category_id = c.id
       LEFT JOIN direct d ON d.category_id = c.id
-      LEFT JOIN direct_size ds ON ds.category_id = c.id
+      LEFT JOIN child_counts cc ON cc.parent_id = c.id
       WHERE c.project_id = $1
       ORDER BY tree.path_order, tree.path_ids, c.name`, [ projectId ]);
     return result.rows;
