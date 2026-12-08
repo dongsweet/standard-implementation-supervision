@@ -251,12 +251,12 @@
               toggle.setAttribute('aria-expanded', 'false');
               toggle.addEventListener('click', event => {
                 event.stopPropagation();
-                const expanded = toggle.getAttribute('aria-expanded') === 'true';
+                const expand = toggle.getAttribute('aria-expanded') !== 'true';
                 list.querySelectorAll('li').forEach((item, index) => {
-                  item.hidden = !expanded && index >= 2;
+                  item.hidden = !expand && index >= 2;
                 });
-                toggle.setAttribute('aria-expanded', String(!expanded));
-                toggle.textContent = expanded ? `展开全部（${sourcePaths.length}）` : '收起来源';
+                toggle.setAttribute('aria-expanded', String(expand));
+                toggle.textContent = expand ? '收起来源' : `展开全部（${sourcePaths.length}）`;
               });
               source.append(toggle);
             }

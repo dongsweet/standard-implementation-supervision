@@ -110,6 +110,8 @@ test('matching results show the current folder path and original source, not sta
   assert.match(modal, /item\.hidden = index >= 2/);
   assert.match(modal, /展开全部（\$\{sourcePaths\.length\}）/);
   assert.match(modal, /收起来源/);
+  assert.match(modal, /const expand = toggle\.getAttribute\('aria-expanded'\) !== 'true'/);
+  assert.match(modal, /item\.hidden = !expand && index >= 2/);
   assert.match(modal, /event\.stopPropagation\(\)/);
   assert.match(modal, /result\.setAttribute\('aria-pressed', 'false'\)/);
   assert.match(modal, /if \(event\.target !== result\) return/);
