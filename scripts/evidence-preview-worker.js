@@ -209,7 +209,7 @@ async function completeJob(task, pdfPath) {
   }
   await pool.query(`
     UPDATE evidence_preview_jobs
-    SET status='failed', locked_at=NULL, locked_by=NULL, last_error=NULL, updated_at=now()
+    SET status='done', locked_at=NULL, locked_by=NULL, last_error=NULL, updated_at=now()
     WHERE id=$1 AND status='processing'`, [ task.job.id ]);
 }
 

@@ -187,7 +187,7 @@
     frameNode.src = `/evidence/${encodeURIComponent(item.evidenceId)}/preview-content`;
     frameNode.classList.remove('d-none');
   };
-  const pollPreview = async (item, version) => {
+  const pollPreview = async (item, version, retryCount = 0) => {
     if (version !== requestVersion) return;
     try {
       const response = await fetch(`/api/evidence/${encodeURIComponent(item.evidenceId)}/preview-info`, {
@@ -195,7 +195,22 @@
         credentials: 'same-origin',
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.message || '预览信息加载失败');
+      if (!response.ok) {
+        if ([ 502, 503, 504 ].includes(response.status) && retryCount < 8) {
+          if (loadingNode) {
+            const retry = document.createElement('div');
+            const spinnerIcon = document.createElement('div');
+            spinnerIcon.className = 'spinner-border spinner-border-sm me-2';
+            spinnerIcon.setAttribute('role', 'status');
+            retry.append(spinnerIcon, document.createTextNode('服务正在重新连接，预览稍后自动恢复…'));
+            loadingNode.replaceChildren(retry);
+          }
+          loadingNode?.classList.remove('d-none');
+          pollTimer = window.setTimeout(() => pollPreview(item, version, retryCount + 1), 2000);
+          return;
+        }
+        throw new Error(payload.message || '预览信息加载失败');
+      }
       if (version !== requestVersion) return;
       if (payload.status === 'ready') {
         showReady(item);
@@ -225,6 +240,19 @@
       pollTimer = window.setTimeout(() => pollPreview(item, version), 1600);
     } catch (error) {
       if (version !== requestVersion) return;
+      if (retryCount < 8) {
+        if (loadingNode) {
+          const retry = document.createElement('div');
+          const spinnerIcon = document.createElement('div');
+          spinnerIcon.className = 'spinner-border spinner-border-sm me-2';
+          spinnerIcon.setAttribute('role', 'status');
+          retry.append(spinnerIcon, document.createTextNode('服务正在重新连接，预览稍后自动恢复…'));
+          loadingNode.replaceChildren(retry);
+        }
+        loadingNode?.classList.remove('d-none');
+        pollTimer = window.setTimeout(() => pollPreview(item, version, retryCount + 1), 2000);
+        return;
+      }
       showMessage(error.message || '预览加载失败，请下载原文件。', 'danger');
     }
   };

@@ -26,6 +26,16 @@ test('preview service uses the same conversion limit for UI and content requests
   assert.match(service, /this\.requireRead\(projectId\)/);
 });
 
+test('preview worker marks completed jobs as done and migration repairs prior successes', () => {
+  const worker = fs.readFileSync(path.join(root, 'scripts/evidence-preview-worker.js'), 'utf8');
+  const migration = fs.readFileSync(path.join(root, 'db/migrations/061_preview_job_done_status.js'), 'utf8');
+  assert.match(worker, /SET status='done', locked_at=NULL, locked_by=NULL, last_error=NULL/);
+  assert.match(worker, /WHERE id=\$1 AND status='processing'/);
+  assert.match(migration, /status IN \('pending','processing','done','failed'\)/);
+  assert.match(migration, /asset\.status = 'ready'/);
+  assert.match(migration, /job\.status = 'failed'/);
+});
+
 test('preview controller sends inline content with safe response headers', () => {
   const controller = fs.readFileSync(path.join(root, 'app/controller/evidence.js'), 'utf8');
   assert.match(controller, /async previewInfo\(\)/);

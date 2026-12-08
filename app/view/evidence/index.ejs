@@ -775,14 +775,22 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
       previewMeta.textContent = [ info.evidence?.filename, previewFormatBytes(info.sizeBytes) ].filter(Boolean).join(' · ');
     }
   };
-  const pollPreview = async (id, version) => {
+  const pollPreview = async (id, version, retryCount = 0) => {
     if (version !== previewRequestVersion) return;
     try {
       const response = await fetch(`/api/evidence/${encodeURIComponent(id)}/preview-info`, {
         headers: { Accept: 'application/json' }, credentials: 'same-origin',
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.message || '预览信息加载失败');
+      if (!response.ok) {
+        if ([ 502, 503, 504 ].includes(response.status) && retryCount < 8) {
+          if (previewLoading) previewLoading.classList.remove('d-none');
+          if (previewStatus) previewStatus.textContent = '服务正在重新连接，预览稍后自动恢复…';
+          previewPollTimer = setTimeout(() => pollPreview(id, version, retryCount + 1), 2000);
+          return;
+        }
+        throw new Error(payload.message || '预览信息加载失败');
+      }
       if (version !== previewRequestVersion) return;
       if (previewFilename) previewFilename.textContent = payload.evidence?.filename || '';
       if (previewStatus) previewStatus.textContent = payload.status === 'processing' ? 'Office 文件正在转换为 PDF…' : '正在排队生成预览…';
@@ -803,6 +811,12 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
       previewPollTimer = setTimeout(() => pollPreview(id, version), 1600);
     } catch (error) {
       if (version !== previewRequestVersion) return;
+      if (retryCount < 8) {
+        if (previewLoading) previewLoading.classList.remove('d-none');
+        if (previewStatus) previewStatus.textContent = '服务正在重新连接，预览稍后自动恢复…';
+        previewPollTimer = setTimeout(() => pollPreview(id, version, retryCount + 1), 2000);
+        return;
+      }
       setPreviewMessage(error.message || '预览加载失败，请下载原文件。', 'danger');
     }
   };

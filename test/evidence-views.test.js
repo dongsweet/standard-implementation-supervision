@@ -30,6 +30,8 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.doesNotMatch(view, /previewMeta\.textContent[^\n]*formatBytes\(/);
   assert.match(view, /\/api\/evidence\/\$\{encodeURIComponent\(id\)\}\/preview-info/);
   assert.match(view, /conversion_size_limit/);
+  assert.match(view, /\[ 502, 503, 504 \]\.includes\(response\.status\) && retryCount < 8/);
+  assert.match(view, /服务正在重新连接，预览稍后自动恢复/);
   assert.match(view, /预览生成失败，请下载原文件/);
   assert.match(view, /const metadataSources = Array\.isArray\(row\.import_source_paths\)/);
   assert.match(view, /原始来源<% if \(metadataSources\.length > 1\)/);
