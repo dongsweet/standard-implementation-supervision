@@ -78,6 +78,7 @@ class JointReviewRepository {
                COALESCE(psa.actual_evidence, '') AS actual_evidence,
                COALESCE(psa.pending_evidence, '') AS pending_evidence,
                COALESCE(psa.answer_notes, '') AS answer_notes,
+               COALESCE(psa.id::text, '') AS answer_id,
                COALESCE(review_note.note, '') AS review_note,
                review_note.updated_at AS review_note_updated_at,
                review_user.display_name AS review_note_updated_by,
@@ -112,10 +113,42 @@ class JointReviewRepository {
                  psi.title_snapshot, psi.explanation_snapshot, psi.content_snapshot,
                  psi.chapter_code_snapshot, psi.heading_path_snapshot, psi.response_requirement_snapshot,
                  psa.is_key, psa.clause_assignment,
-                 psa.assignment_details, psa.applicability, psa.status, psa.compliance_description,
+                 psa.id, psa.assignment_details, psa.applicability, psa.status, psa.compliance_description,
                  psa.actual_evidence, psa.pending_evidence, psa.answer_notes,
                  review_note.note, review_note.updated_at, review_user.display_name
         ORDER BY psi.standard_number_snapshot`, dataParams);
+
+      const answerIds = [ ...new Set(items.rows.map(item => item.answer_id).filter(Boolean)) ];
+      const countsByAnswer = new Map();
+      if (answerIds.length) {
+        const countResult = await this.pool.query(`
+          SELECT d.answer_id, count(DISTINCT d.id)::integer AS evidence_count
+          FROM answer_evidence_descriptors d
+          LEFT JOIN descriptor_evidence_links l ON l.descriptor_id = d.id
+          LEFT JOIN descriptor_evidence_rules r
+            ON r.project_id = d.project_id AND r.normalized_value = d.normalized_value
+           AND r.cloud_center_id IS NOT DISTINCT FROM d.cloud_center_id
+           AND l.descriptor_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_rule_exclusions x WHERE x.descriptor_id = d.id)
+          LEFT JOIN evidence_materials e ON e.id = COALESCE(l.evidence_id, r.evidence_id)
+          LEFT JOIN evidence_categories fc ON fc.id = COALESCE(l.evidence_category_id, r.evidence_category_id)
+          WHERE d.project_id = $1 AND d.answer_id = ANY($2::uuid[]) AND d.is_active = true
+            AND (
+              (e.id IS NOT NULL AND e.project_id = $1)
+              OR (fc.id IS NOT NULL AND fc.project_id = $1)
+            )
+          GROUP BY d.answer_id`, [ projectId, answerIds ]);
+        for (const row of countResult.rows) {
+          countsByAnswer.set(String(row.answer_id), Number(row.evidence_count));
+        }
+      }
+      items = {
+        ...items,
+        rows: items.rows.map(item => ({
+          ...item,
+          evidence_browser_count: countsByAnswer.get(String(item.answer_id || '')) || 0,
+        })),
+      };
     }
     return {
       project: version.rows[0], chapters, items: items.rows,

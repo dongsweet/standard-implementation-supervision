@@ -33,9 +33,12 @@ test('loads chapter-paged standard, answer, and active supervision plan matrix',
         title: '检查项', explanation_snapshot: '', content_snapshot: '检查内容', chapter_code_snapshot: '2',
         heading_path_snapshot: [], is_key: true, clause_assignment: '', assignment_details: [], applicability: 'applicable',
         response_requirement: 'required', answer_status: 'satisfied', compliance_description: '', actual_evidence: '', pending_evidence: '',
-        answer_notes: '', review_note: '专家意见', review_note_updated_at: null, review_note_updated_by: '专家',
+        answer_id: 'answer-1', answer_notes: '', review_note: '专家意见', review_note_updated_at: null, review_note_updated_by: '专家',
         supervision_plans: [ { id: 'plan-1', planNumber: 1, objectName: '业务系统', centers: [ '统一运维中心' ], standardItemIds: [ 'item-1' ] } ],
       } ], rowCount: 1 };
+      if (statement.startsWith('SELECT d.answer_id')) return { rows: [
+        { answer_id: 'answer-1', evidence_count: 3 },
+      ], rowCount: 1 };
       throw new Error('Unexpected query: ' + statement);
     },
   };
@@ -47,15 +50,21 @@ test('loads chapter-paged standard, answer, and active supervision plan matrix',
 
   assert.equal(result.chapters[0].code, '2');
   assert.equal(result.items[0].supervision_plans[0].objectName, '业务系统');
+  assert.equal(result.items[0].answer_id, 'answer-1');
+  assert.equal(result.items[0].evidence_browser_count, 3);
   assert.deepEqual(result.chapterOptions.map(chapter => chapter.code), [ '1', '2' ]);
   assert.deepEqual(result.pagination, {
     page: 2, pageSize: '1', pageCount: 2, totalChapters: 2, firstChapter: 2, lastChapter: 2, totalItems: 2,
   });
-  const itemQuery = calls.at(-1);
+  const itemQuery = calls.find(call => call.statement.startsWith('SELECT psi.standard_item_id'));
+  const countingQuery = calls.at(-1);
   assert.match(itemQuery.statement, /d\.status = 'active'/);
   assert.match(itemQuery.statement, /ANY\(\$5::text\[\]\)/);
+  assert.match(itemQuery.statement, /psa\.id::text, ''\) AS answer_id/);
   assert.deepEqual(itemQuery.values.slice(0, 4), [ 'project-1', 'version-1', '%检查%', 'satisfied' ]);
   assert.deepEqual(itemQuery.values[4], [ '2' ]);
+  assert.match(countingQuery.statement, /count\(DISTINCT d\.id\)::integer AS evidence_count/);
+  assert.deepEqual(countingQuery.values, [ 'project-1', [ 'answer-1' ] ]);
 });
 
 test('renders the standard implementation review with inline answer, plan, and expert-note controls', { skip: !ejs }, async () => {
@@ -70,6 +79,7 @@ test('renders the standard implementation review with inline answer, plan, and e
       standard_item_id: 'item-1', standard_number_snapshot: 'STD-1-001', item_code_snapshot: '1.1', title: '条款标题',
       explanation_snapshot: '', content_snapshot: '标准内容', chapter_code_snapshot: '1',
       response_requirement: 'required', answer_editable: true, answer_status: 'satisfied', applicability: 'applicable', assignment_details: [], is_key: true,
+      answer_id: 'answer-1', evidence_browser_count: 2,
       clause_assignment: '', compliance_description: '制度已落实', actual_evidence: '', answer_notes: '',
       review_note: '请专家确认适用范围', review_note_updated_by: '核对人',
       assignment_form: { hasStructuredControls: false, controls: [] },
@@ -110,6 +120,11 @@ test('renders the standard implementation review with inline answer, plan, and e
   assert.match(html, /id="answerEditorModal-item-1"/);
   assert.match(html, /data-answer-editor-form/);
   assert.doesNotMatch(html, /id="matrixAnswerModal-item-1"/);
+  assert.match(html, /data-answer-evidence-open/);
+  assert.match(html, /data-answer-id="answer-1"/);
+  assert.match(html, /data-standard-version-id="version-1"/);
+  assert.match(html, />查看证据（2）<\/button>/);
+  assert.match(html, /id="answerEvidenceBrowserModal"/);
   assert.match(html, /id="matrixPlanModal"/);
   assert.match(html, /id="matrixPlanForm"/);
   assert.match(html, /id="matrixReferenceResult"/);
@@ -151,6 +166,7 @@ test('does not show edit controls to a read-only reviewer', { skip: !ejs }, asyn
     items: [ {
       standard_item_id: 'item-1', standard_number_snapshot: 'STD-1-001', item_code_snapshot: '1.1',
       content_snapshot: '标准内容', chapter_code_snapshot: '1', response_requirement: 'required', answer_status: 'unassessed',
+      answer_id: 'answer-readonly', evidence_browser_count: 1,
       applicability: 'unspecified', assignment_details: [], supervision_plans: [],
     } ],
     canEditAnswer: false, canEditPlan: false, objectOptions: [], checkMethodOptions: [],
@@ -158,6 +174,8 @@ test('does not show edit controls to a read-only reviewer', { skip: !ejs }, asyn
     answerEditorProjectId: 'project-1', answerEditorReturnTo: '/standard-joint-check/version-1', answerEditorCsrf: 'test-token',
   });
   assert.match(html, /章节核对/);
+  assert.match(html, /data-answer-id="answer-readonly"/);
+  assert.match(html, />查看证据（1）<\/button>/);
   assert.doesNotMatch(html, />编辑应答</);
   assert.doesNotMatch(html, />新增检查</);
   assert.doesNotMatch(html, />核对备注</);
