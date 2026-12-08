@@ -54,6 +54,13 @@ const categoryUrl = categoryId => '/evidence?categoryId=' + encodeURIComponent(c
 const yearUrl = year => '/evidence?categoryId=' + encodeURIComponent(filters.categoryId)
   + '&year=' + encodeURIComponent(year);
 const categoryOptions = categories.slice();
+const categoriesById = new Map(categories.map(category => [ category.id, category ]));
+const categoriesByParent = new Map();
+for (const category of categories) {
+  const parentId = category.parent_id || '';
+  if (!categoriesByParent.has(parentId)) categoriesByParent.set(parentId, []);
+  categoriesByParent.get(parentId).push(category);
+}
 const parentReferenceScope = typeof inheritedReferenceScope === 'undefined'
   ? { visibility: 'public', cloudCenterIds: [] }
   : inheritedReferenceScope;
@@ -82,16 +89,15 @@ const virtualFolderLabel = category => {
   return branch === '公共' ? '<虚拟目录>' : `分支：${branch}`;
 };
 const folderChildSummary = category => {
-  const children = categories.filter(item => item.parent_id === category.id);
+  const children = categoriesByParent.get(category.id) || [];
   return {
     virtual: children.filter(item => item.is_virtual).length,
     regular: children.filter(item => !item.is_virtual).length,
   };
 };
 const categoryOptionLabel = category => {
-  const byId = new Map(categories.map(item => [ item.id, item ]));
   const path = (category.path_ids || [ category.id ])
-    .map(id => byId.get(id)).filter(Boolean)
+    .map(id => categoriesById.get(id)).filter(Boolean)
     .map(item => item.is_virtual ? virtualFolderLabel(item) : item.name);
   const label = path.join(' / ');
   return (label || category.name) + (category.is_active ? '' : '（已停用）');
@@ -99,8 +105,10 @@ const categoryOptionLabel = category => {
 const categoryUsable = category => {
   if (!category.is_active) return false;
   const ancestry = (category.path_ids || [ category.id ]).slice(0, -1);
-  return ancestry.every(id => categories.find(item => item.id === id)?.is_active);
+  return ancestry.every(id => categoriesById.get(id)?.is_active);
 };
+const usableCategoryOptions = categoryOptions.filter(categoryUsable);
+const usableCategoryIds = new Set(usableCategoryOptions.map(category => category.id));
 
 %>
 <style>
@@ -537,7 +545,7 @@ const categoryUsable = category => {
         <label class="form-label" for="evidenceCopyCategory">目标目录</label>
         <select class="form-select" id="evidenceCopyCategory" name="categoryId" required>
           <option value="">请选择目标目录</option>
-          <% categoryOptions.filter(categoryUsable).forEach(category => { %><option value="<%= category.id %>"><%= categoryOptionLabel(category) %></option><% }) %>
+          <% usableCategoryOptions.forEach(category => { %><option value="<%= category.id %>"><%= categoryOptionLabel(category) %></option><% }) %>
         </select>
         <div class="form-text mt-2">系统会新建一条业务证据记录，但复用同一文件版本和底层存储内容。两条记录之后可以独立审核、移动和维护。</div>
       </div>
@@ -568,7 +576,7 @@ const categoryUsable = category => {
       <div class="col-md-4"><label class="form-label" for="evidenceConfidentiality">敏感级别</label><select class="form-select" id="evidenceConfidentiality" name="confidentiality"><option value="internal">内部</option><option value="confidential">机密</option><option value="public">公开</option></select></div>
       <div class="col-md-8"><label class="form-label" for="evidenceName">证据名称</label><input class="form-control" id="evidenceName" name="name" maxlength="500" required></div>
       <div class="col-md-4"><label class="form-label" for="evidenceCode">证据编号</label><input class="form-control" id="evidenceCode" name="code" maxlength="100"></div>
-      <div class="col-md-6"><label class="form-label" for="evidenceCategory">目录</label><select class="form-select" id="evidenceCategory" name="categoryId" required><option value="">请选择目录</option><% categoryOptions.filter(categoryUsable).forEach(category => { %><option value="<%= category.id %>" <%= filters.categoryId === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %></option><% }) %></select></div>
+      <div class="col-md-6"><label class="form-label" for="evidenceCategory">目录</label><select class="form-select" id="evidenceCategory" name="categoryId" required><option value="">请选择目录</option><% usableCategoryOptions.forEach(category => { %><option value="<%= category.id %>" <%= filters.categoryId === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %></option><% }) %></select></div>
       <div class="col-md-6"><label class="form-label" for="evidenceTopic">业务主题</label><input class="form-control" id="evidenceTopic" name="topic" maxlength="500"></div>
       <div class="col-md-6"><label class="form-label" for="evidencePeriod">证据周期</label><input class="form-control" id="evidencePeriod" name="period" maxlength="20" placeholder="baseline、2026、2026-06 或 2026-Q2" value="<%= filters.period || (filters.year ? filters.year : 'baseline') %>"><div class="form-text">baseline 表示无明确周期；周期的年、月、季度会根据此字段形成目录。</div></div>
       <div class="col-12"><label class="form-label" for="evidenceDescription">说明</label><textarea class="form-control" id="evidenceDescription" name="description" rows="3" maxlength="2000"></textarea></div>
@@ -589,7 +597,7 @@ const categoryUsable = category => {
   <form method="post" action="/evidence/<%= row.id %>/metadata"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>">
     <div class="modal-header"><h2 class="modal-title fs-5">维护证据信息</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
     <div class="modal-body"><div class="row g-3">
-      <div class="col-md-6"><label class="form-label">目录</label><select class="form-select" name="categoryId" required><option value="">请选择目录</option><% categoryOptions.filter(category => categoryUsable(category) || category.id === row.category_id).forEach(category => { %><option value="<%= category.id %>" <%= row.category_id === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %></option><% }) %></select></div>
+      <div class="col-md-6"><label class="form-label">目录</label><select class="form-select" name="categoryId" required><option value="">请选择目录</option><% categoryOptions.filter(category => usableCategoryIds.has(category.id) || category.id === row.category_id).forEach(category => { %><option value="<%= category.id %>" <%= row.category_id === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %></option><% }) %></select></div>
       <div class="col-md-6"><label class="form-label">业务主题</label><input class="form-control" name="topic" maxlength="500" value="<%= row.topic || '' %>"></div>
       <div class="col-md-6"><label class="form-label">证据周期</label><input class="form-control" name="period" maxlength="20" value="<%= row.evidence_period || 'baseline' %>" placeholder="baseline、2026、2026-06 或 2026-Q2"></div>
       <div class="col-12"><label class="form-label">原始来源<% if (metadataSources.length > 1) { %> · <%= metadataSources.length %> 处<% } %></label>

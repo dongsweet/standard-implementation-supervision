@@ -76,8 +76,16 @@ test('virtual containers have internal names and remain manageable without a tec
   assert.ok(usableStart >= 0 && usableEnd > usableStart);
   const usableSource = view.slice(usableStart, usableEnd);
   assert.doesNotMatch(usableSource, /is_virtual/);
-  assert.match(view, /categoryOptions\.filter\(categoryUsable\)/);
+  assert.match(view, /const usableCategoryOptions = categoryOptions\.filter\(categoryUsable\)/);
+  assert.match(view, /const categoriesById = new Map/);
+  assert.match(view, /categoriesById\.get\(id\)\?\.is_active/);
   assert.match(view, /!category\.is_active/);
+  const categoryOptionLabelStart = view.indexOf('const categoryOptionLabel = category =>');
+  const categoryUsableEnd = view.indexOf('const usableCategoryOptions', categoryOptionLabelStart);
+  assert.ok(categoryOptionLabelStart >= 0 && categoryUsableEnd > categoryOptionLabelStart);
+  const optionHelperSource = view.slice(categoryOptionLabelStart, categoryUsableEnd);
+  assert.doesNotMatch(optionHelperSource, /new Map\(categories\.map/);
+  assert.doesNotMatch(view, /ancestry\.every\(id => categories\.find/);
 });
 
 test('virtual container branch scope remains editable and is inherited by descendants', () => {
