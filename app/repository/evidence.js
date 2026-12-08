@@ -594,12 +594,12 @@ class EvidenceRepository {
     const result = await this.pool.query(`
       WITH RECURSIVE category_paths AS (
         SELECT id, parent_id,
-               ARRAY[code || ' · ' || name]::text[] AS label_parts
+               ARRAY[name]::text[] AS label_parts
         FROM evidence_categories
         WHERE project_id = $1 AND parent_id IS NULL
         UNION ALL
         SELECT child.id, child.parent_id,
-               parent.label_parts || (child.code || ' · ' || child.name)
+               parent.label_parts || child.name
         FROM evidence_categories child
         JOIN category_paths parent ON child.parent_id = parent.id
         WHERE child.project_id = $1

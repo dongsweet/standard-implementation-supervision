@@ -10,11 +10,17 @@
   .descriptor-picker-toggle[aria-expanded="true"] .descriptor-picker-toggle-icon { transform:rotate(90deg); }
   .descriptor-picker-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .descriptor-evidence-results { min-height:14rem; max-height:27rem; overflow:auto; display:grid; gap:.45rem; align-content:start; }
-  .descriptor-evidence-result { width:100%; border:1px solid var(--bs-border-color); border-radius:.45rem; background:var(--bs-body-bg); color:var(--bs-body-color); text-align:left; padding:.6rem .7rem; }
+  .descriptor-evidence-result { width:100%; border:1px solid var(--bs-border-color); border-radius:.45rem; background:var(--bs-body-bg); color:var(--bs-body-color); text-align:left; padding:.6rem .7rem; cursor:pointer; }
   .descriptor-evidence-result:hover { border-color:var(--bs-primary); }
+  .descriptor-evidence-result:focus-visible { outline:2px solid var(--bs-primary); outline-offset:2px; }
   .descriptor-evidence-result.is-selected { border-color:var(--bs-primary); box-shadow:0 0 0 .12rem rgba(var(--bs-primary-rgb),.14); }
   .descriptor-evidence-result-title { font-weight:600; overflow-wrap:anywhere; }
   .descriptor-evidence-result-meta { margin-top:.18rem; color:var(--bs-secondary-color); font-size:.76rem; overflow-wrap:anywhere; }
+  .descriptor-evidence-source { margin-top:.4rem; padding-top:.4rem; border-top:1px solid var(--bs-border-color-translucent); color:var(--bs-secondary-color); font-size:.76rem; }
+  .descriptor-evidence-source-list { margin:.2rem 0 0; padding-left:1.15rem; overflow-wrap:anywhere; }
+  .descriptor-evidence-source-list li { margin-top:.12rem; }
+  .descriptor-evidence-source-list li[hidden] { display:none; }
+  .descriptor-evidence-source-toggle { margin-top:.25rem; padding:0; border:0; background:transparent; color:var(--bs-primary); font-size:.76rem; }
   @media (max-width:991.98px) { .descriptor-picker-tree { max-height:14rem; } .descriptor-evidence-results { max-height:20rem; } }
 </style>
 
@@ -201,33 +207,81 @@
         return;
       }
       for (const evidence of rows) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'descriptor-evidence-result';
-        button.dataset.evidenceValue = evidence.select_value || evidence.id;
+        const result = document.createElement('div');
+        result.className = 'descriptor-evidence-result';
+        result.dataset.evidenceValue = evidence.select_value || evidence.id;
+        result.tabIndex = 0;
+        result.setAttribute('role', 'button');
+        result.setAttribute('aria-pressed', 'false');
         const title = document.createElement('div');
         title.className = 'descriptor-evidence-result-title';
         title.textContent = `${evidence.target_type === 'folder' ? '[证据目录]' : '[文件]'} ${evidence.name}`;
         const meta = document.createElement('div');
         meta.className = 'descriptor-evidence-result-meta';
-        const sourcePaths = Array.isArray(evidence.import_source_paths)
-          ? evidence.import_source_paths.filter(Boolean)
-          : [];
-        const sourceLabel = sourcePaths.length
-          ? `原始来源：${sourcePaths[0]}${sourcePaths.length > 1 ? `（共 ${sourcePaths.length} 处）` : ''}`
-          : '原始来源待补充';
         meta.textContent = [
           evidence.category_path || evidence.category_name,
-          evidence.target_type === 'folder' ? '关联目录内全部证据' : sourceLabel,
+          evidence.target_type === 'folder' ? '关联目录内全部证据' : '选择后可关联此证据',
         ].filter(Boolean).join(' · ');
-        button.append(title, meta);
-        button.addEventListener('click', () => {
-          results.querySelectorAll('.descriptor-evidence-result').forEach(item => item.classList.toggle('is-selected', item === button));
+        result.append(title, meta);
+
+        if (evidence.target_type === 'file') {
+          const sourcePaths = Array.isArray(evidence.import_source_paths)
+            ? evidence.import_source_paths.filter(Boolean)
+            : [];
+          const source = document.createElement('div');
+          source.className = 'descriptor-evidence-source';
+          const sourceHeading = document.createElement('div');
+          sourceHeading.textContent = sourcePaths.length ? `原始来源 · ${sourcePaths.length} 处` : '原始来源待补充';
+          source.append(sourceHeading);
+          if (sourcePaths.length) {
+            const list = document.createElement('ol');
+            list.className = 'descriptor-evidence-source-list';
+            sourcePaths.forEach((path, index) => {
+              const item = document.createElement('li');
+              item.textContent = path;
+              item.hidden = index >= 2;
+              list.append(item);
+            });
+            source.append(list);
+            if (sourcePaths.length > 2) {
+              const toggle = document.createElement('button');
+              toggle.type = 'button';
+              toggle.className = 'descriptor-evidence-source-toggle';
+              toggle.textContent = `展开全部（${sourcePaths.length}）`;
+              toggle.setAttribute('aria-expanded', 'false');
+              toggle.addEventListener('click', event => {
+                event.stopPropagation();
+                const expanded = toggle.getAttribute('aria-expanded') === 'true';
+                list.querySelectorAll('li').forEach((item, index) => {
+                  item.hidden = !expanded && index >= 2;
+                });
+                toggle.setAttribute('aria-expanded', String(!expanded));
+                toggle.textContent = expanded ? `展开全部（${sourcePaths.length}）` : '收起来源';
+              });
+              source.append(toggle);
+            }
+          }
+          result.append(source);
+        }
+
+        const selectResult = () => {
+          results.querySelectorAll('.descriptor-evidence-result').forEach(item => {
+            const selected = item === result;
+            item.classList.toggle('is-selected', selected);
+            item.setAttribute('aria-pressed', String(selected));
+          });
           selectedInput.value = evidence.select_value || evidence.id;
           submit.disabled = false;
           status.textContent = `已选择：${evidence.name}`;
+        };
+        result.addEventListener('click', selectResult);
+        result.addEventListener('keydown', event => {
+          if (event.target !== result) return;
+          if (!['Enter', ' '].includes(event.key)) return;
+          event.preventDefault();
+          selectResult();
         });
-        results.append(button);
+        results.append(result);
       }
     };
     const runSearch = async (delay = 250) => {

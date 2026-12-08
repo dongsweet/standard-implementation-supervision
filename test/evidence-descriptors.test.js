@@ -80,8 +80,11 @@ test('evidence option search supports a selected directory subtree', async () =>
     { curatedOnly: true, categoryId: '11111111-1111-4111-8111-111111111111' },
   );
   assert.match(captured.sql, /WITH RECURSIVE category_paths AS/);
+  assert.match(captured.sql, /ARRAY\[name\]::text\[\] AS label_parts/);
+  assert.match(captured.sql, /parent\.label_parts \|\| child\.name/);
   assert.match(captured.sql, /array_to_string\(ec_path\.label_parts, ' \/ '\) AS category_path/);
   assert.match(captured.sql, /e\.import_source_paths/);
+  assert.doesNotMatch(captured.sql, /ARRAY\[code \|\| ' · ' \|\| name\]/);
   assert.match(captured.sql, /WITH RECURSIVE category_scope AS/);
   assert.match(captured.sql, /category_scope WHERE id = e\.category_id/);
   assert.match(captured.sql, /category_scope WHERE id = c\.id/);
@@ -103,7 +106,13 @@ test('matching results show the current folder path and original source, not sta
   );
   assert.match(modal, /evidence\.category_path \|\| evidence\.category_name/);
   assert.match(modal, /evidence\.import_source_paths/);
-  assert.match(modal, /原始来源：\$\{sourcePaths\[0\]\}/);
+  assert.match(modal, /descriptor-evidence-source/);
+  assert.match(modal, /item\.hidden = index >= 2/);
+  assert.match(modal, /展开全部（\$\{sourcePaths\.length\}）/);
+  assert.match(modal, /收起来源/);
+  assert.match(modal, /event\.stopPropagation\(\)/);
+  assert.match(modal, /result\.setAttribute\('aria-pressed', 'false'\)/);
+  assert.match(modal, /if \(event\.target !== result\) return/);
   assert.doesNotMatch(modal, /evidence\.original_filename/);
 });
 
