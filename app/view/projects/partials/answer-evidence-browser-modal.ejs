@@ -134,7 +134,7 @@
     categoryId: item.evidence_category_id || null,
     evidenceName: item.evidence_name || null,
     folderName: item.folder_name || null,
-    filename: item.original_filename || null,
+    filename: String(item.original_filename || '').split(/[\\/]/).pop() || null,
     sizeBytes: Number(item.size_bytes || 0),
   }));
   const renderFilmstrip = () => {
@@ -184,6 +184,7 @@
   const showReady = item => {
     hideStages();
     if (!frameNode) return;
+    if (statusNode) statusNode.textContent = '';
     frameNode.src = `/evidence/${encodeURIComponent(item.evidenceId)}/preview-content`;
     frameNode.classList.remove('d-none');
   };

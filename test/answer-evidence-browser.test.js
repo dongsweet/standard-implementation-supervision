@@ -106,5 +106,7 @@ test('modal loads answer evidence by API and preserves navigation inside the dia
   assert.match(source, /preview-info/);
   assert.match(source, /\[ 502, 503, 504 \]\.includes\(response\.status\) && retryCount < 8/);
   assert.match(source, /服务正在重新连接，预览稍后自动恢复/);
+  assert.match(source, /split\(\/\[\\\\\/\]\/\)\.pop\(\)/);
+  assert.match(source, /if \(statusNode\) statusNode\.textContent = ''/);
   assert.doesNotMatch(source, /history\.(pushState|replaceState)/);
 });
