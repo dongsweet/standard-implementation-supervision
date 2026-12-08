@@ -79,6 +79,9 @@ test('evidence option search supports a selected directory subtree', async () =>
     50,
     { curatedOnly: true, categoryId: '11111111-1111-4111-8111-111111111111' },
   );
+  assert.match(captured.sql, /WITH RECURSIVE category_paths AS/);
+  assert.match(captured.sql, /array_to_string\(ec_path\.label_parts, ' \/ '\) AS category_path/);
+  assert.match(captured.sql, /e\.import_source_paths/);
   assert.match(captured.sql, /WITH RECURSIVE category_scope AS/);
   assert.match(captured.sql, /category_scope WHERE id = e\.category_id/);
   assert.match(captured.sql, /category_scope WHERE id = c\.id/);
@@ -91,6 +94,17 @@ test('evidence option search supports a selected directory subtree', async () =>
     '11111111-1111-4111-8111-111111111111',
     50,
   ]);
+});
+
+test('matching results show the current folder path and original source, not staging path', () => {
+  const modal = fs.readFileSync(
+    path.join(root, 'app/view/projects/partials/descriptor-link-modal.ejs'),
+    'utf8'
+  );
+  assert.match(modal, /evidence\.category_path \|\| evidence\.category_name/);
+  assert.match(modal, /evidence\.import_source_paths/);
+  assert.match(modal, /原始来源：\$\{sourcePaths\[0\]\}/);
+  assert.doesNotMatch(modal, /evidence\.original_filename/);
 });
 
 test('evidence search treats 和 and 与 as equivalent connectors', async () => {

@@ -210,10 +210,15 @@
         title.textContent = `${evidence.target_type === 'folder' ? '[证据目录]' : '[文件]'} ${evidence.name}`;
         const meta = document.createElement('div');
         meta.className = 'descriptor-evidence-result-meta';
+        const sourcePaths = Array.isArray(evidence.import_source_paths)
+          ? evidence.import_source_paths.filter(Boolean)
+          : [];
+        const sourceLabel = sourcePaths.length
+          ? `原始来源：${sourcePaths[0]}${sourcePaths.length > 1 ? `（共 ${sourcePaths.length} 处）` : ''}`
+          : '原始来源待补充';
         meta.textContent = [
-          evidence.category_name,
-          evidence.topic || '未标注范围',
-          evidence.target_type === 'folder' ? '关联目录内全部证据' : evidence.original_filename,
+          evidence.category_path || evidence.category_name,
+          evidence.target_type === 'folder' ? '关联目录内全部证据' : sourceLabel,
         ].filter(Boolean).join(' · ');
         button.append(title, meta);
         button.addEventListener('click', () => {

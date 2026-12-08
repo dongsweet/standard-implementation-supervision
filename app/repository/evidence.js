@@ -592,13 +592,28 @@ class EvidenceRepository {
     const fileCategoryScope = categoryScope.replace('%CATEGORY_COLUMN%', 'e.category_id');
     const folderCategoryScope = categoryScope.replace('%CATEGORY_COLUMN%', 'c.id');
     const result = await this.pool.query(`
+      WITH RECURSIVE category_paths AS (
+        SELECT id, parent_id,
+               ARRAY[code || ' · ' || name]::text[] AS label_parts
+        FROM evidence_categories
+        WHERE project_id = $1 AND parent_id IS NULL
+        UNION ALL
+        SELECT child.id, child.parent_id,
+               parent.label_parts || (child.code || ' · ' || child.name)
+        FROM evidence_categories child
+        JOIN category_paths parent ON child.parent_id = parent.id
+        WHERE child.project_id = $1
+      )
       SELECT target.id, target.name, target.category_id, target.category_name,
+             target.category_path, target.import_source_paths,
              target.category, target.topic, target.cloud_center_id, target.version_id,
              target.original_filename, target.size_bytes, target.mime_type,
              target.status, target.target_type, target.package_version_id,
              target.folder_category_id
       FROM (
         SELECT e.id, e.name, e.category_id, ec.name AS category_name,
+               array_to_string(ec_path.label_parts, ' / ') AS category_path,
+               e.import_source_paths,
                e.category, e.topic, e.cloud_center_id, v.id AS version_id,
                v.original_filename, b.size_bytes, b.mime_type, e.status,
                'file'::text AS target_type, NULL::uuid AS package_version_id,
@@ -606,6 +621,7 @@ class EvidenceRepository {
                e.name AS sort_name
         FROM evidence_materials e
         LEFT JOIN evidence_categories ec ON ec.id = e.category_id
+        LEFT JOIN category_paths ec_path ON ec_path.id = e.category_id
         JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
         JOIN evidence_blobs b ON b.id = v.blob_id
         WHERE e.project_id = $1 AND e.evidence_kind = 'file'
@@ -625,9 +641,11 @@ class EvidenceRepository {
           ${fileSearch}
         UNION ALL
         SELECT c.id, (CASE WHEN c.reference_visibility = 'branch' THEN '【特有·' || COALESCE(cc.name, '分支') || '】' ELSE '【公共】' END) || c.name,
-               c.id, c.name, c.name, NULL, c.reference_cloud_center_id, NULL,
+               c.id, c.name, array_to_string(cat_path.label_parts, ' / '),
+               '[]'::jsonb, c.name, NULL, c.reference_cloud_center_id, NULL,
                c.name, NULL, 'application/x-directory', 'active', 'folder'::text, NULL, c.id, c.name
         FROM evidence_categories c
+        LEFT JOIN category_paths cat_path ON cat_path.id = c.id
         LEFT JOIN cloud_centers cc ON cc.id = c.reference_cloud_center_id
         WHERE c.project_id = $1 AND c.is_active = true AND c.is_referenceable = true AND c.is_virtual = false
           AND NOT EXISTS (
