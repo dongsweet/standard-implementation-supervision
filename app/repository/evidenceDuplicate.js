@@ -5,7 +5,7 @@ class EvidenceDuplicateRepository {
 
   async listFiles(projectId) {
     const result = await this.pool.query(`
-      SELECT e.id, e.name, e.status, e.category, e.topic, e.evidence_period,
+      SELECT e.id, e.name, e.status, e.topic, e.evidence_period,
              e.import_source_paths, e.cloud_center_id,
              v.original_filename, v.version_no, b.sha256, b.size_bytes,
              cc.name AS cloud_center_name

@@ -145,15 +145,15 @@ class ProjectRepository {
     }
 
     const evidences = await client.query(`
-      SELECT id, code, name, storage_key, source_url, content_hash, metadata, created_by, created_at
+      SELECT id, code, name, storage_key, content_hash, metadata, created_by, created_at
       FROM evidence_materials WHERE project_id = $1`, [ sourceProjectId ]);
     const evidenceMap = new Map();
     for (const evidence of evidences.rows) {
       const inserted = await client.query(`
         INSERT INTO evidence_materials
-          (project_id, code, name, storage_key, source_url, content_hash, metadata, created_by, created_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-      [ targetProjectId, evidence.code, evidence.name, evidence.storage_key, evidence.source_url, evidence.content_hash, evidence.metadata, evidence.created_by, evidence.created_at ]);
+          (project_id, code, name, storage_key, content_hash, metadata, created_by, created_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [ targetProjectId, evidence.code, evidence.name, evidence.storage_key, evidence.content_hash, evidence.metadata, evidence.created_by, evidence.created_at ]);
       evidenceMap.set(evidence.id, inserted.rows[0].id);
     }
     const links = await client.query(`

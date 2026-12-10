@@ -14,7 +14,7 @@ class EvidenceRepository {
   }) {
     const sortColumns = {
       name: 'e.name',
-      category: 'COALESCE(ec.name, e.category, \'\')',
+      category: 'COALESCE(ec.name, \'\')',
       status: 'e.status',
       size: 'COALESCE(b.size_bytes, 0)',
       references: '(SELECT count(*)::integer FROM answer_evidence ae_count WHERE ae_count.evidence_id = e.id)',
@@ -51,7 +51,7 @@ class EvidenceRepository {
       predicates.push(`(
         e.name ILIKE $${values.length}
         OR COALESCE(e.code, '') ILIKE $${values.length}
-        OR COALESCE(ec.name, e.category, '') ILIKE $${values.length}
+        OR COALESCE(ec.name, '') ILIKE $${values.length}
         OR COALESCE(e.topic, '') ILIKE $${values.length}
         OR COALESCE(e.description, '') ILIKE $${values.length}
         OR COALESCE(v.original_filename, '') ILIKE $${values.length}
@@ -73,7 +73,7 @@ class EvidenceRepository {
     const rows = await this.pool.query(`
       SELECT e.id, e.project_id, e.cloud_center_id, e.category_id, e.code, e.name, e.evidence_kind,
              ec.name AS category_name, ec.code AS category_code,
-             e.category, e.topic, e.evidence_period, e.description, e.confidentiality,
+             e.topic, e.evidence_period, e.description, e.confidentiality,
              e.import_source_paths, e.import_staged_path, e.candidate_eligible,
              e.effective_from, e.effective_to, e.status, e.created_by,
              e.approved_by, e.approved_at, e.created_at, e.updated_at,
@@ -380,8 +380,8 @@ class EvidenceRepository {
       if (result.rowCount) {
         await client.query(`
           UPDATE evidence_materials
-          SET category = $3, updated_at = now()
-          WHERE project_id = $1 AND category_id = $2`, [ projectId, categoryId, name ]);
+          SET updated_at = now()
+          WHERE project_id = $1 AND category_id = $2`, [ projectId, categoryId ]);
         await client.query(`
           WITH RECURSIVE subtree AS (
             SELECT id FROM evidence_categories WHERE project_id = $1 AND id = $2
@@ -606,7 +606,7 @@ class EvidenceRepository {
       )
       SELECT target.id, target.name, target.category_id, target.category_name,
              target.category_path, target.import_source_paths,
-             target.category, target.topic, target.cloud_center_id, target.version_id,
+             target.topic, target.cloud_center_id, target.version_id,
              target.original_filename, target.size_bytes, target.mime_type,
              target.status, target.target_type, target.package_version_id,
              target.folder_category_id
@@ -614,7 +614,7 @@ class EvidenceRepository {
         SELECT e.id, e.name, e.category_id, ec.name AS category_name,
                array_to_string(ec_path.label_parts, ' / ') AS category_path,
                e.import_source_paths,
-               e.category, e.topic, e.cloud_center_id, v.id AS version_id,
+               e.topic, e.cloud_center_id, v.id AS version_id,
                v.original_filename, b.size_bytes, b.mime_type, e.status,
                'file'::text AS target_type, NULL::uuid AS package_version_id,
                NULL::uuid AS folder_category_id,
@@ -844,13 +844,13 @@ class EvidenceRepository {
       ]);
       const evidenceResult = await client.query(`
         INSERT INTO evidence_materials
-          (project_id, cloud_center_id, code, name, evidence_kind, category_id, category,
+          (project_id, cloud_center_id, code, name, evidence_kind, category_id,
            topic, evidence_period, description, confidentiality, effective_from, effective_to,
            status, content_hash, storage_key, candidate_eligible, created_by, updated_at)
-        VALUES ($1, $2, $3, $4, 'file', $5, $6, $7, $8, $9, $10, $11, $12,
-                'pending_review', $13, $14, $15, $16, now())
+        VALUES ($1, $2, $3, $4, 'file', $5, $6, $7, $8, $9, $10, $11,
+                'pending_review', $12, $13, $14, $15, now())
         RETURNING *`, [
-        projectId, cloudCenterId, code, name, categoryId, category, topic, evidencePeriod,
+        projectId, cloudCenterId, code, name, categoryId, topic, evidencePeriod,
         description, confidentiality, effectiveFrom, effectiveTo, blob.sha256,
         blob.storageKey, candidateEligible, actorId,
       ]);
@@ -990,13 +990,13 @@ class EvidenceRepository {
         error.code = 'EVIDENCE_NOT_FILE';
         throw error;
       }
-      const values = [ projectId, categoryId, category, cloudCenterId, evidencePeriod, candidateEligible, evidenceIds ];
+      const values = [ projectId, categoryId, cloudCenterId, evidencePeriod, candidateEligible, evidenceIds ];
       const result = await client.query(`
         UPDATE evidence_materials
-        SET category_id = $2, category = $3, cloud_center_id = $4,
-            evidence_period = COALESCE($5, evidence_period),
-            candidate_eligible = $6, updated_at = now()
-        WHERE project_id = $1 AND id = ANY($7::uuid[])
+        SET category_id = $2, cloud_center_id = $3,
+            evidence_period = COALESCE($4, evidence_period),
+            candidate_eligible = $5, updated_at = now()
+        WHERE project_id = $1 AND id = ANY($6::uuid[])
         RETURNING id`, values);
       await client.query(`
         INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
@@ -1082,15 +1082,15 @@ class EvidenceRepository {
       if (metadata.systemType === 'package_member') delete metadata.systemType;
       const inserted = await client.query(`
         INSERT INTO evidence_materials
-          (project_id,cloud_center_id,code,name,evidence_kind,category_id,category,
+          (project_id,cloud_center_id,code,name,evidence_kind,category_id,
            topic,evidence_period,description,confidentiality,effective_from,effective_to,
            status,content_hash,storage_key,metadata,created_by,import_source_paths,
            copied_from_evidence_id,
            import_staged_path,candidate_eligible,updated_at)
-        VALUES ($1,$2,NULL,$3,'file',$4,$5,$6,$7,$8,$9,$10,$11,
-                'pending_review',$12,$13,$14::jsonb,$15,$16::jsonb,$18,NULL,$17,now())
+        VALUES ($1,$2,NULL,$3,'file',$4,$5,$6,$7,$8,$9,$10,
+                'pending_review',$11,$12,$13::jsonb,$14,$15::jsonb,$17,NULL,$16,now())
         RETURNING *`, [
-        projectId, cloudCenterId, original.name, categoryId, category, original.topic,
+        projectId, cloudCenterId, original.name, categoryId, original.topic,
         evidencePeriod === null ? original.evidence_period : evidencePeriod,
         original.description, original.confidentiality, original.effective_from,
         original.effective_to, original.content_hash, original.storage_key,
@@ -1101,10 +1101,10 @@ class EvidenceRepository {
       const version = await client.query(`
         INSERT INTO evidence_versions
           (evidence_id,blob_id,version_no,original_filename,uploaded_by,uploaded_at,
-           change_note,is_current)
-        SELECT $1,blob_id,1,original_filename,$2,now(),$3,true
-        FROM evidence_versions WHERE evidence_id=$4 AND is_current=true
-        RETURNING id`, [ copy.id, actorId || null, `从证据 ${original.code || original.id} 复制目录位置`, original.id ]);
+           is_current)
+        SELECT $1,blob_id,1,original_filename,$2,now(),true
+        FROM evidence_versions WHERE evidence_id=$3 AND is_current=true
+        RETURNING id`, [ copy.id, actorId || null, original.id ]);
       if (!version.rowCount) {
         const error = new Error('源证据当前版本不存在');
         error.code = 'EVIDENCE_NO_VERSION';
@@ -1485,13 +1485,13 @@ class EvidenceRepository {
   async updateMetadata({ projectId, evidenceId, cloudCenterId, categoryId, category, topic, evidencePeriod, description, confidentiality, effectiveFrom, effectiveTo, candidateEligible = true, actorId }) {
     const result = await this.pool.query(`
       UPDATE evidence_materials
-      SET cloud_center_id = $3, category_id = $4, category = $5, topic = $6,
-          evidence_period = $7, description = $8, confidentiality = $9,
-          effective_from = $10, effective_to = $11, candidate_eligible = $12,
+      SET cloud_center_id = $3, category_id = $4, topic = $5,
+          evidence_period = $6, description = $7, confidentiality = $8,
+          effective_from = $9, effective_to = $10, candidate_eligible = $11,
           updated_at = now()
       WHERE id = $1 AND project_id = $2
       RETURNING *`, [
-      evidenceId, projectId, cloudCenterId, categoryId, category, topic, evidencePeriod,
+      evidenceId, projectId, cloudCenterId, categoryId, topic, evidencePeriod,
       description, confidentiality, effectiveFrom, effectiveTo, candidateEligible,
     ]);
     if (result.rowCount) {

@@ -116,7 +116,8 @@ test('copies evidence into a new directory record while reusing its current blob
   assert.deepEqual(insertMaterial.values.slice(-2), [ false, 'source-1' ]);
   const insertVersion = statements.find(call => call.statement.startsWith('INSERT INTO evidence_versions'));
   assert.match(insertVersion.statement, /SELECT \$1,blob_id,1,original_filename/);
-  assert.match(insertVersion.statement, /evidence_id=\$4 AND is_current=true/);
+  assert.match(insertVersion.statement, /evidence_id=\$3 AND is_current=true/);
+  assert.doesNotMatch(insertVersion.statement, /change_note/);
   assert.equal(statements.at(-1).statement, 'COMMIT');
 });
 

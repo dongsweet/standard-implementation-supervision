@@ -314,19 +314,18 @@ async function materialize(client, member, categoryId) {
   };
   const evidence = await client.query(`
     INSERT INTO evidence_materials
-      (project_id,cloud_center_id,code,name,evidence_kind,category_id,category,
+      (project_id,cloud_center_id,code,name,evidence_kind,category_id,
        topic,evidence_period,description,confidentiality,effective_from,effective_to,
        status,content_hash,storage_key,metadata,created_by,created_at,
        import_source_paths,import_staged_path,candidate_eligible,updated_at)
-    VALUES ($1,$2,$3,$4,'file',$5,$6,$7,$8,$9,$10,$11,$12,
-            'active',$13,$14,$15::jsonb,$16,COALESCE($17,now()),$18::jsonb,$19,false,now())
+    VALUES ($1,$2,$3,$4,'file',$5,$6,$7,$8,$9,$10,$11,
+            'active',$12,$13,$14::jsonb,$15,COALESCE($16,now()),$17::jsonb,$18,false,now())
     RETURNING id`, [
     PROJECT_ID,
     member.cloudCenterId,
     member.evidenceCode,
     member.evidenceName.slice(0, 500),
     categoryId,
-    member.targetCategoryName,
     member.subjectName,
     member.evidencePeriod,
     member.sourceDescription || `目录包成员：${member.subjectName} / ${member.branchName}`,
@@ -345,10 +344,10 @@ async function materialize(client, member, categoryId) {
   await client.query(`
     INSERT INTO evidence_versions
       (evidence_id,blob_id,version_no,original_filename,uploaded_by,uploaded_at,
-       change_note,is_current)
-    VALUES ($1,$2,1,$3,$4,COALESCE($5,now()),$6,true)`, [
+       is_current)
+    VALUES ($1,$2,1,$3,$4,COALESCE($5,now()),true)`, [
     evidenceId, member.blobId, member.originalFilename, member.createdBy,
-    member.uploadedAt, `从包版本 ${member.packageVersionId} 成员 ${member.packageMemberPath} 统一映射`,
+    member.uploadedAt,
   ]);
   await client.query(`
     INSERT INTO evidence_aliases (alias,evidence_id,alias_kind)

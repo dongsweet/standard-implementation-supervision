@@ -219,8 +219,9 @@ test('batch move updates all selected files in one transaction', async () => {
   });
   assert.deepEqual(result, { updated: 2 });
   const update = statements.find(call => call.statement.startsWith('UPDATE evidence_materials SET category_id'));
-  assert.equal(update.values[5], false);
-  assert.deepEqual(update.values[6], [ 'evidence-1', 'evidence-2' ]);
+  assert.deepEqual(update.values, [
+    'project-1', 'virtual-folder-1', 'center-1', null, false, [ 'evidence-1', 'evidence-2' ],
+  ]);
   assert.match(statements[0].statement, /SELECT id, evidence_kind FROM evidence_materials/);
   assert.ok(statements.some(call => call.statement.startsWith('INSERT INTO audit_logs')));
 });

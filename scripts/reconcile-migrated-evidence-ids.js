@@ -49,8 +49,7 @@ async function main() {
     const result = await pool.query(`
       SELECT id, sha256, size_bytes, mime_type, storage_driver, storage_bucket, storage_key
       FROM evidence_blobs
-      WHERE deleted_at IS NULL
-        AND id = ANY($1::uuid[])
+      WHERE id = ANY($1::uuid[])
         AND storage_driver = 'local'`, [ ids ]);
     if (result.rowCount !== ids.length) {
       throw new Error(`待核对记录数量不一致：请求 ${ids.length}，可迁移 ${result.rowCount}`);

@@ -111,7 +111,7 @@ class AnswerEvidenceDescriptorRepository {
       ? `(^|[^[:alnum:]])${String(sourceChapterCode).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^[:alnum:]]|$)`
       : null;
     const candidates = await this.pool.query(`
-      SELECT e.id, e.name, e.category, e.topic, e.evidence_period, e.status,
+      SELECT e.id, e.name, e.topic, e.evidence_period, e.status,
              e.import_source_paths,
              v.id AS version_id, v.original_filename,
              max(

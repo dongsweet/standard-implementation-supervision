@@ -59,8 +59,7 @@ async function main() {
     const result = await pool.query(`
       SELECT id, sha256, size_bytes, mime_type, storage_driver, storage_bucket, storage_key
       FROM evidence_blobs
-      WHERE deleted_at IS NULL
-        AND storage_driver = 'local'
+      WHERE storage_driver = 'local'
       ORDER BY created_at, id`);
     const blobs = limit ? result.rows.slice(0, limit) : result.rows;
     if (!blobs.length) throw new Error('没有需要迁移的证据文件');

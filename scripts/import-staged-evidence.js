@@ -129,17 +129,16 @@ async function main() {
           ]);
           const evidence = await client.query(`
             INSERT INTO evidence_materials
-              (project_id, code, name, evidence_kind, category_id, category, topic,
+              (project_id, code, name, evidence_kind, category_id, topic,
                evidence_period, description, confidentiality, status, content_hash,
                storage_key, import_source_paths, import_staged_path, created_by, updated_at)
-            VALUES ($1, $2, $3, 'file', $4, $5, $6, $7, $8, 'internal',
-                    'pending_review', $9, $10, $11, CAST(CAST($12 AS text) AS jsonb), $13, now())
+            VALUES ($1, $2, $3, 'file', $4, $5, $6, $7, 'internal',
+                    'pending_review', $8, $9, $10, CAST(CAST($11 AS text) AS jsonb), $12, now())
             RETURNING id`, [
             projectId,
             code,
             evidenceNameFor(row.stagedPath).slice(0, 500),
             categoryByName.get(row.category),
-            row.category,
             row.center || null,
             row.period || 'baseline',
             `来源：${row.source}`.slice(0, 2000),
