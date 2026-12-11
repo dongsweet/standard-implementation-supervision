@@ -2,7 +2,11 @@
 
 const Controller = require('egg').Controller;
 const { appendNotice } = require('../lib/redirectNotice');
-const { categoryPathLabel } = require('../lib/evidenceCategoryTree');
+const {
+  categoryDisplayCode,
+  categoryDisplayTitle,
+  categoryPathLabel,
+} = require('../lib/evidenceCategoryTree');
 const { parseByteRange } = require('../lib/httpRange');
 const {
   moveEvidenceTargets,
@@ -86,6 +90,8 @@ class EvidenceController extends Controller {
       selectedCategoryLabel: selectedCategory?.is_virtual ? '<虚拟目录>' : categoryPathLabel(selectedCategory),
       categoryPath,
       childCategories: allChildCategories,
+      categoryDisplayCode,
+      categoryDisplayTitle,
       inheritedReferenceScope: selectedReferenceScope,
       selectedYear: year,
       selectedPeriod: period,

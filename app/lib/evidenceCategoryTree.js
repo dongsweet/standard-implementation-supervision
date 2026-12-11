@@ -16,6 +16,29 @@ function categoryDescendantIds(categories, categoryId) {
   return [ ...ids ];
 }
 
+// Category codes fall into two groups:
+// - meaningful chapter numbers such as "01".."11" that users recognise;
+// - generated internal identifiers such as "CUSTOM-MX6XASG6",
+//   "BRANCH-DIR-XJ-MX8OGFCL-1" or "SCAN-FZ-3" that carry no user value.
+// Only the first group should reach the interface.
+const INTERNAL_CATEGORY_CODE = /^(?:CUSTOM|BRANCH-DIR|SCAN|PHYS|TRAINING|EDU|DEPARTURE|EXT-DEVICE|UNSORTED-EVIDENCE|ORIGINAL-SOURCE-EVIDENCE-TREE)(?:-|$)/i;
+
+function categoryCodeIsInternal(code) {
+  const value = String(code || '').trim();
+  if (!value) return true;
+  return INTERNAL_CATEGORY_CODE.test(value);
+}
+
+function categoryDisplayCode(code) {
+  return categoryCodeIsInternal(code) ? '' : String(code || '').trim();
+}
+
+function categoryDisplayTitle(category) {
+  if (!category) return '';
+  const code = categoryDisplayCode(category.code);
+  return code ? `${code} · ${category.name}` : String(category.name || '');
+}
+
 function categoryPathLabel(category) {
   if (!category) return '';
   const names = Array.isArray(category.path_names) && category.path_names.length
@@ -67,8 +90,11 @@ function categoryPathIsUsable(categories, categoryId) {
 }
 
 module.exports = {
+  categoryCodeIsInternal,
   categoryDescendantDepth,
   categoryDescendantIds,
+  categoryDisplayCode,
+  categoryDisplayTitle,
   categoryMoveIsValid,
   categoryPathIsUsable,
   categoryPathLabel,
