@@ -642,7 +642,7 @@ class EvidenceRepository {
         UNION ALL
         SELECT c.id, (CASE WHEN c.reference_visibility = 'branch' THEN '【特有·' || COALESCE(cc.name, '分支') || '】' ELSE '【公共】' END) || c.name,
                c.id, c.name, array_to_string(cat_path.label_parts, ' / '),
-               '[]'::jsonb, c.name, NULL, c.reference_cloud_center_id, NULL,
+               '[]'::jsonb, NULL, c.reference_cloud_center_id, NULL,
                c.name, NULL, 'application/x-directory', 'active', 'folder'::text, NULL, c.id, c.name
         FROM evidence_categories c
         LEFT JOIN category_paths cat_path ON cat_path.id = c.id
