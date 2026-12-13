@@ -50,3 +50,14 @@ test('evidence list shows every original source instead of the staged folder pat
   assert.doesNotMatch(view, /row\.import_staged_path/);
   assert.doesNotMatch(view, /row\.original_filename/);
 });
+
+test('evidence list collapses original sources to one line with an expand control', () => {
+  const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
+  assert.match(view, /sourceIndex >= 1 \? ' hidden' : ''/);
+  assert.match(view, /data-source-list/);
+  assert.match(view, /data-source-toggle aria-expanded="false">展开全部（<%= originalSources\.length %>）/);
+  assert.match(view, /const sourceToggle = event\.target\.closest\('\[data-source-toggle\]'\)/);
+  assert.match(view, /item\.hidden = !expand && index >= 1/);
+  assert.match(view, /expand \? '收起来源'/);
+  assert.match(view, /\.evidence-source-path\[hidden\] \{ display:none; \}/);
+});

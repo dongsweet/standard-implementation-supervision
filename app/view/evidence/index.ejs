@@ -158,6 +158,8 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
   .evidence-actions .btn { flex:0 0 auto; white-space:nowrap; }
   .evidence-source-list { display:grid; gap:.2rem; margin:0; padding:0; list-style:none; }
   .evidence-source-path { line-height:1.35; overflow-wrap:anywhere; }
+  .evidence-source-path[hidden] { display:none; }
+  .evidence-source-toggle { padding:0; border:0; background:transparent; color:var(--bs-primary); font-size:.78rem; }
   .evidence-folder-editor-panel { padding:1rem; margin-bottom:1rem; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-tertiary-bg); }
   .evidence-folder-editor-section { padding:1rem; margin-bottom:.75rem; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); }
   .evidence-folder-editor-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:.25rem .75rem; margin-bottom:.75rem; }
@@ -503,7 +505,7 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
       </td>
       <td><% if (row.category_name) { %><% const rowCategoryCode = categoryDisplayCode(row.category_code); %><span class="badge text-bg-light border"><%= rowCategoryCode ? rowCategoryCode + ' · ' : '' %><%= row.category_name %></span><% } else { %><span class="text-secondary"><%= row.category || '未归入目录' %></span><% } %><div class="small text-secondary mt-1"><%= periodLabel(row.evidence_period) %></div><% if (row.topic) { %><div class="small text-secondary"><%= row.topic %></div><% } %></td>
       <td><span class="badge <%= statusClasses[row.status] || 'text-bg-secondary' %>"><%= statusLabels[row.status] || row.status %></span><% if (row.effective_to) { %><div class="small text-secondary mt-1">有效至 <%= row.effective_to %></div><% } %><% if (row.status === 'active' && row.approved_by_name) { %><div class="small text-secondary"><%= row.approved_by_name %> 审核</div><% } %></td>
-      <td><% if (isFile) { %><div class="small text-secondary mb-1">原始来源<% if (originalSources.length > 1) { %> · <%= originalSources.length %> 处<% } %></div><% if (originalSources.length) { %><ol class="small evidence-source-list"><% originalSources.forEach(source => { %><li class="evidence-source-path"><%= source %></li><% }) %></ol><% } else { %><div class="small text-warning">原始来源待补充</div><% } %><div class="small text-secondary mt-1"><%= formatBytes(row.size_bytes) %> · v<%= row.version_no %></div><% } else { %><span class="text-secondary small">历史导入的名称记录，尚无附件</span><% } %></td>
+      <td><% if (isFile) { %><div class="small text-secondary mb-1">原始来源<% if (originalSources.length > 1) { %> · <%= originalSources.length %> 处<% } %></div><% if (originalSources.length) { %><ol class="small evidence-source-list" data-source-list><% originalSources.forEach((source, sourceIndex) => { %><li class="evidence-source-path"<%= sourceIndex >= 1 ? ' hidden' : '' %>><%= source %></li><% }) %></ol><% if (originalSources.length > 1) { %><button class="evidence-source-toggle" type="button" data-source-toggle aria-expanded="false">展开全部（<%= originalSources.length %>）</button><% } %><% } else { %><div class="small text-warning">原始来源待补充</div><% } %><div class="small text-secondary mt-1"><%= formatBytes(row.size_bytes) %> · v<%= row.version_no %></div><% } else { %><span class="text-secondary small">历史导入的名称记录，尚无附件</span><% } %></td>
       <td><span class="small">应答 <%= row.answer_ref_count %> · 检查 <%= row.result_ref_count %></span><% if (row.version_count > 1) { %><div class="small text-secondary"><%= row.version_count %> 个版本</div><% } %></td>
       <td class="small"><%= new Date(row.updated_at).toLocaleString('zh-CN') %><div class="text-secondary"><%= row.created_by_name || '系统' %></div></td>
       <td>
@@ -897,6 +899,19 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
     }
   };
   document.addEventListener('click', event => {
+    const sourceToggle = event.target.closest('[data-source-toggle]');
+    if (sourceToggle) {
+      const cell = sourceToggle.closest('td');
+      const list = cell?.querySelector('[data-source-list]');
+      if (!list) return;
+      const expand = sourceToggle.getAttribute('aria-expanded') !== 'true';
+      list.querySelectorAll('.evidence-source-path').forEach((item, index) => {
+        item.hidden = !expand && index >= 1;
+      });
+      sourceToggle.setAttribute('aria-expanded', String(expand));
+      sourceToggle.textContent = expand ? '收起来源' : `展开全部（${list.children.length}）`;
+      return;
+    }
     const sortLink = event.target.closest('[data-sort-key]');
     const pageLink = event.target.closest('[data-evidence-table-card] .pagination a');
     const link = sortLink || pageLink;
