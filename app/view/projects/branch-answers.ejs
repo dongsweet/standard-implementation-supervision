@@ -35,14 +35,14 @@ const canEditItemAnswer = item => item.answer_editable === true;
 <style>
   .branch-answer-page, .branch-answer-page > .card, .branch-answer-table-wrap { min-width:0; max-width:100%; }
   .branch-answer-table-wrap { overflow-x:auto; overscroll-behavior-inline:contain; }
-  .branch-answer-table { width:100%; min-width:64rem; table-layout:fixed; font-size:.82rem; }
-  .branch-answer-table th, .branch-answer-table td { padding:.6rem .5rem; vertical-align:top; }
-  .branch-answer-col-item { width:17%; }.branch-answer-col-content { width:23%; }.branch-answer-col-measure { width:25%; }.branch-answer-col-evidence { width:15%; }.branch-answer-col-mark { width:7%; }.branch-answer-col-action { width:6%; }
+  .branch-answer-table { width:100%; min-width:0; table-layout:fixed; font-size:.82rem; }
+  .branch-answer-table th, .branch-answer-table td { padding:.55rem .45rem; vertical-align:top; }
+  .branch-answer-col-item { width:13%; }.branch-answer-col-content { width:20%; }.branch-answer-col-measure { width:31%; }.branch-answer-col-evidence { width:18%; }.branch-answer-col-mark { width:6%; }.branch-answer-col-action { width:6%; }
   .branch-answer-copy { line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
   .branch-answer-item-number { display:block; font-family:var(--bs-font-monospace); line-height:1.35; overflow-wrap:anywhere; }
   .branch-answer-item-code { display:block; margin-top:.2rem; color:var(--bs-secondary-color); }
   .branch-answer-item-title { margin-top:.35rem; font-weight:600; }
-  @media (max-width:991.98px) { .branch-answer-table { min-width:58rem; } }
+  .branch-answer-table thead th { white-space:normal; overflow-wrap:anywhere; font-size:.78rem; line-height:1.35; }
 </style>
 
 <div class="branch-answer-page">
@@ -108,17 +108,17 @@ const canEditItemAnswer = item => item.answer_editable === true;
         <div class="card mb-3">
           <div class="card-header d-flex align-items-center"><h3 class="card-title h6 mb-0"><%= chapter.code %> · <%= chapter.name %></h3><span class="badge text-bg-light ms-2"><%= chapter.item_count %> 项</span></div>
           <div class="table-responsive branch-answer-table-wrap"><table class="table table-sm table-striped align-middle mb-0 branch-answer-table">
-            <colgroup><col class="branch-answer-col-item"><col class="branch-answer-col-content"><col class="branch-answer-col-measure"><col class="branch-answer-col-evidence"><col class="branch-answer-col-mark"><col class="branch-answer-col-mark"><col class="branch-answer-col-action"></colgroup>
-            <thead><tr><th>标准项 / 编号</th><th>条款说明与标准内容</th><th>安全措施运行情况描述</th><th>实际证据</th><th>适用性</th><th>符合性</th><th>操作</th></tr></thead>
+            <colgroup><col class="branch-answer-col-item"><col class="branch-answer-col-content"><col class="branch-answer-col-measure"><col class="branch-answer-col-mark"><col class="branch-answer-col-mark"><col class="branch-answer-col-evidence"><col class="branch-answer-col-action"></colgroup>
+            <thead><tr><th>标准项 / 编号</th><th>条款说明与标准内容</th><th>安全措施运行情况描述</th><th>适用性</th><th>符合性</th><th>实际证据</th><th>操作</th></tr></thead>
             <tbody>
               <% for (const item of chapterItems) { const headingPath = Array.isArray(item.heading_path_snapshot) ? item.heading_path_snapshot : []; %>
                 <tr class="answer-item-row branch-answer-item-row" data-heading-path="<%= JSON.stringify(headingPath) %>">
                   <td><span class="branch-answer-item-number"><%= item.standard_number_snapshot %></span><span class="branch-answer-item-code"><strong><%= item.item_code_snapshot %></strong></span><% if (item.title) { %><div class="branch-answer-item-title"><%= item.title %></div><% } %></td>
                   <td class="branch-answer-copy"><% if (item.explanation_snapshot) { %><div><strong>说明：</strong><%= item.explanation_snapshot %></div><% } %><% if (item.content_snapshot && item.content_snapshot !== item.explanation_snapshot) { %><div><%= item.content_snapshot %></div><% } %></td>
                   <td class="branch-answer-copy"><%= item.compliance_description || '-' %><% if (item.answer_notes) { %><div class="small text-secondary mt-1">备注：<%= item.answer_notes %></div><% } %></td>
-                  <td class="branch-answer-copy"><% if (item.actual_evidence) { %><div class="small text-secondary mb-2"><%= item.actual_evidence %></div><% } %><%- await include('./partials/evidence-descriptors', { item, csrf, evidenceLinkReturnTo, evidenceLinkCsrf }) %></td>
                   <td><span class="badge <%= item.applicability === 'applicable' ? 'text-bg-primary' : item.applicability === 'not_applicable' ? 'text-bg-secondary' : 'text-bg-light' %>"><%= item.applicability === 'applicable' ? '适用' : item.applicability === 'not_applicable' ? '不适用' : '未标记' %></span></td>
                   <td><span class="badge <%= item.answer_status === 'satisfied' ? 'text-bg-success' : item.answer_status === 'partially_satisfied' ? 'text-bg-warning' : item.answer_status === 'not_satisfied' ? 'text-bg-danger' : 'text-bg-secondary' %>"><%= item.answer_status === 'satisfied' ? '符合' : item.answer_status === 'partially_satisfied' ? '部分符合' : item.answer_status === 'not_satisfied' ? '不符合' : '未标记' %></span></td>
+                  <td class="branch-answer-copy"><% const branchDescriptors = Array.isArray(item.evidence_descriptors) ? item.evidence_descriptors : []; %><% if (!branchDescriptors.length && item.actual_evidence) { %><div class="small text-secondary"><%= item.actual_evidence %></div><% } %><%- await include('./partials/evidence-descriptors', { item: { ...item, hideEmptyEvidenceDescriptors: Boolean(item.hideEmptyEvidenceDescriptors || (!branchDescriptors.length && item.actual_evidence)) }, csrf, evidenceLinkReturnTo, evidenceLinkCsrf }) %></td>
                   <td><% if (canEditItemAnswer(item)) { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerEditorModal-<%= item.standard_item_id %>">编辑</button><% } else { %><span class="small text-secondary">只读</span><% } %></td>
                 </tr>
               <% } %>

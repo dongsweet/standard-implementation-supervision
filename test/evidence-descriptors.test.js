@@ -151,10 +151,15 @@ test('answer pages show descriptors and no longer create descriptor evidence ent
   assert.match(chapterView, /evidence-lookup-button/);
   assert.doesNotMatch(chapterView, /item\.actual_evidence \|\| descriptor\.value/);
   assert.match(branchView, /partials\/evidence-descriptors/);
+  assert.match(branchView, /<th>标准项 \/ 编号<\/th><th>条款说明与标准内容<\/th><th>安全措施运行情况描述<\/th><th>适用性<\/th><th>符合性<\/th><th>实际证据<\/th><th>操作<\/th>/);
+  assert.match(branchView, /\.branch-answer-col-item \{ width:13%; \}.*\.branch-answer-col-evidence \{ width:18%; \}/);
+  assert.match(branchView, /!branchDescriptors\.length && item\.actual_evidence/);
+  assert.doesNotMatch(branchView, /if \(item\.actual_evidence\) \{ %><div class="small text-secondary mb-2">/);
   const branchDescriptors = fs.readFileSync(path.join(root, 'app/view/projects/partials/evidence-descriptors.ejs'), 'utf8');
   assert.match(branchDescriptors, /class="small text-secondary d-flex align-items-center gap-1"/);
   assert.match(branchDescriptors, /<span class="text-success" title="已关联证据">✓<\/span>/);
-  assert.doesNotMatch(branchDescriptors, /evidence-descriptor-item/);
+  assert.match(branchDescriptors, /<span class="visually-hidden">目录<\/span><%= descriptor\.value %>/);
+  assert.doesNotMatch(branchDescriptors, /evidence-descriptor-item|sameAsActual/);
   assert.doesNotMatch(branchView, /\.evidence-descriptor-item \{ padding/);
   assert.match(linkModal, /new URLSearchParams\(\{ curatedOnly: '1', limit: '50' \}\)/);
   assert.match(linkModal, /params\.set\('categoryId', selectedCategoryId\)/);
