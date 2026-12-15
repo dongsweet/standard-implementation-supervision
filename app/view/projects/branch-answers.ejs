@@ -102,8 +102,6 @@ const canEditItemAnswer = item => item.answer_editable === true;
 
   <% if (!data.chapters.length) { %><div class="card"><div class="card-body text-center text-secondary py-5">没有符合条件的安全措施标准项。</div></div><% } %>
   <style>
-  .evidence-descriptor-list { display:grid; gap:.55rem; }
-  .evidence-descriptor-item { padding:.45rem .55rem; border:1px solid var(--bs-border-color); border-radius:.35rem; background:var(--bs-body-bg); }
   .evidence-descriptor-value { overflow-wrap:anywhere; }
 </style>
 <% for (const chapter of data.chapters) { const chapterItems = data.items.filter(item => item.chapter_code_snapshot === chapter.code); %>

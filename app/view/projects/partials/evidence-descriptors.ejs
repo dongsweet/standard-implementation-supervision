@@ -1,13 +1,13 @@
 <% const descriptorItems = Array.isArray(item.evidence_descriptors) ? item.evidence_descriptors : []; %>
 <% if (descriptorItems.length) { %>
-  <div class="evidence-descriptor-list">
+  <div class="d-grid gap-1">
     <% descriptorItems.forEach(descriptor => { const linkedFolder = Boolean(descriptor.evidence_category_id); const linked = descriptor.evidence_id || linkedFolder; const sameAsActual = String(item.actual_evidence || '').trim() === String(descriptor.value || '').trim(); %>
-      <div class="evidence-descriptor-item d-flex align-items-center gap-1" data-descriptor-id="<%= descriptor.id %>" data-descriptor-value="<%= descriptor.value %>">
+      <div class="small text-secondary d-flex align-items-center gap-1" data-descriptor-id="<%= descriptor.id %>" data-descriptor-value="<%= descriptor.value %>">
         <% if (!sameAsActual) { %><span class="evidence-descriptor-value"><%= descriptor.value %></span><% } %>
         <% if (linkedFolder) { %>
-          <a class="small text-truncate" style="max-width:55%" href="/evidence?categoryId=<%= descriptor.evidence_category_id %>" title="打开证据目录"><span class="visually-hidden">目录</span><%= descriptor.folder_name %></a>
+          <a class="text-truncate" style="max-width:55%" href="/evidence?categoryId=<%= descriptor.evidence_category_id %>" title="打开证据目录"><span class="visually-hidden">目录</span><%= descriptor.folder_name %></a><span class="text-success" title="已关联证据">✓</span>
         <% } else if (linked) { %>
-          <a class="small text-truncate" style="max-width:55%" href="/evidence/<%= descriptor.evidence_id %>/download" title="下载已关联证据"><%= descriptor.evidence_name %></a>
+          <a class="text-truncate" style="max-width:55%" href="/evidence/<%= descriptor.evidence_id %>/download" title="下载已关联证据"><%= descriptor.evidence_name %></a><span class="text-success" title="已关联证据">✓</span>
         <% } else if (item.answer_editable) { %>
           <button type="button" class="btn btn-sm btn-link text-secondary py-0 px-0 evidence-lookup-button" data-bs-toggle="modal" data-bs-target="#descriptorLinkModal" data-descriptor-id="<%= descriptor.id %>" data-descriptor-value="<%= descriptor.value %>" aria-label="查找已归类证据" title="查找已归类证据">&#128269;</button>
         <% } %>

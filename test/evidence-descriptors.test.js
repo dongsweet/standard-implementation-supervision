@@ -151,6 +151,11 @@ test('answer pages show descriptors and no longer create descriptor evidence ent
   assert.match(chapterView, /evidence-lookup-button/);
   assert.doesNotMatch(chapterView, /item\.actual_evidence \|\| descriptor\.value/);
   assert.match(branchView, /partials\/evidence-descriptors/);
+  const branchDescriptors = fs.readFileSync(path.join(root, 'app/view/projects/partials/evidence-descriptors.ejs'), 'utf8');
+  assert.match(branchDescriptors, /class="small text-secondary d-flex align-items-center gap-1"/);
+  assert.match(branchDescriptors, /<span class="text-success" title="已关联证据">✓<\/span>/);
+  assert.doesNotMatch(branchDescriptors, /evidence-descriptor-item/);
+  assert.doesNotMatch(branchView, /\.evidence-descriptor-item \{ padding/);
   assert.match(linkModal, /new URLSearchParams\(\{ curatedOnly: '1', limit: '50' \}\)/);
   assert.match(linkModal, /params\.set\('categoryId', selectedCategoryId\)/);
   assert.doesNotMatch(linkModal, /option\.hidden/);
