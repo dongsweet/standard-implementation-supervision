@@ -96,6 +96,8 @@ test('modal loads answer evidence by API and preserves navigation inside the dia
     'utf8'
   );
   assert.match(source, /id="answerEvidenceBrowserModal"/);
+  assert.match(source, /\.answer-evidence-browser-modal,\s*\n\s*\.answer-evidence-browser \{ --aeb-panel:#20252b; min-width:0; \}/);
+  assert.match(source, /\.answer-evidence-browser-state \{ background:var\(--aeb-panel\); \}/);
   assert.match(source, /const getModal = \(\) =>/);
   assert.match(source, /getModal\(\)\.show\(\)/);
   assert.doesNotMatch(source, /^  const modal = bootstrap\.Modal/m);
