@@ -8,9 +8,11 @@ const { validateEvidenceFile } = require('../lib/evidenceFile');
 const { normalizeEvidencePeriod } = require('../lib/evidencePeriods');
 const { previewKind } = require('../lib/evidencePreview');
 const {
+  branchCategoryIdsForCenter,
   categoryDescendantIds,
   categoryMoveIsValid,
   categoryPathIsUsable,
+  referenceTreeCategoryIds,
 } = require('../lib/evidenceCategoryTree');
 const {
   canReadProject,
@@ -33,6 +35,8 @@ function inheritedFolderPeriodicity(categories, categoryId) {
   return ids.map(id => categories.find(item => item.id === id))
     .reverse().find(item => item?.content_periodicity && item.content_periodicity !== 'none')?.content_periodicity || 'none';
 }
+
+
 
 class EvidenceService extends Service {
   get repository() {
@@ -70,6 +74,28 @@ class EvidenceService extends Service {
 
   async list(projectId, query = {}) {
     this.requireRead(projectId);
+    const scope = query.scope === 'all' ? 'all' : 'current';
+    const branchId = String(query.branchId || query.cloudCenterId || '').trim();
+    let branchCategoryIds = null;
+    let branchCenterId = '';
+    let excludeCategoryIds = [];
+    let categorySubtreeIds = null;
+    let searchCategoryIds = [];
+    if (scope === 'all' || branchId || query.searchCategoryId) {
+      const categories = await this.categories(projectId);
+      if (scope === 'all') {
+        excludeCategoryIds = referenceTreeCategoryIds(categories);
+      }
+      if (branchId) {
+        branchCategoryIds = branchCategoryIdsForCenter(categories, branchId);
+        branchCenterId = branchId;
+      }
+      const searchCategoryId = String(query.searchCategoryId || '').trim();
+      if (searchCategoryId && categories.some(category => category.id === searchCategoryId)) {
+        categorySubtreeIds = categoryDescendantIds(categories, searchCategoryId);
+        searchCategoryIds = categorySubtreeIds;
+      }
+    }
     return this.repository.list({
       projectId,
       search: String(query.search || '').trim().slice(0, 200),
@@ -79,6 +105,21 @@ class EvidenceService extends Service {
       fileOnly: query.fileOnly === true,
       year: String(query.year || '').trim(),
       period: String(query.period || '').trim(),
+      scope,
+      confidentiality: String(query.confidentiality || '').trim(),
+      candidateEligible: query.candidateEligible === true || query.candidateEligible === 'true'
+        ? true
+        : (query.candidateEligible === false || query.candidateEligible === 'false' ? false : null),
+      updatedFrom: String(query.updatedFrom || '').trim(),
+      updatedTo: String(query.updatedTo || '').trim(),
+      periodExact: String(query.periodExact || '').trim(),
+      periodFrom: String(query.periodFrom || '').trim(),
+      periodTo: String(query.periodTo || '').trim(),
+      excludeCategoryIds,
+      branchCategoryIds,
+      branchCenterId,
+      categorySubtreeIds,
+      searchCategoryIds,
       page: Number.parseInt(query.page, 10) || 1,
       pageSize: Math.min(Math.max(Number.parseInt(query.pageSize, 10) || 20, 1), 100),
       sortBy: String(query.sortBy || 'updated_at').trim(),

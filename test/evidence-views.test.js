@@ -11,8 +11,8 @@ test('shows folder controls, child directories, and evidence list on every libra
   const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
   const controller = fs.readFileSync(path.join(__dirname, '../app/controller/evidence.js'), 'utf8');
   assert.match(view, /证据目录/);
-  assert.match(controller, /rootOnly: !selectedCategory/);
-  assert.doesNotMatch(controller, /categoryScope|query\.scope/);
+  assert.match(controller, /rootOnly: !selectedCategory && scope !== 'all'/);
+  assert.doesNotMatch(controller, /categoryScope/);
   assert.doesNotMatch(view, /uncategorizedMode/);
   assert.match(view, /<div class="card evidence-table-card" data-evidence-table-card><div class="table-responsive"><table class="table table-hover align-middle mb-0 evidence-table">/);
   assert.doesNotMatch(view, /href="\/evidence\?uncategorized=1"/);
@@ -72,8 +72,11 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.doesNotMatch(view, /browseMode === 'years' \|\| browseMode === 'periods'/);
   assert.doesNotMatch(view, /id="evidenceCategoryModal"/);
   assert.match(controller, /const result = await this\.ctx\.service\.evidence\.list/);
-  assert.match(controller, /rootOnly: !selectedCategory/);
+  assert.match(controller, /rootOnly: !selectedCategory && scope !== 'all'/);
   assert.match(controller, /fileOnly: true/);
+  assert.match(controller, /const scope = String\(this\.ctx\.query\.scope \|\| ''\) === 'all' \? 'all' : 'current'/);
+  assert.match(view, /name="scope"/);
+  assert.match(view, /id="evidenceAdvancedSearch"/);
   assert.doesNotMatch(controller, /packageMembers|packageMemberContext/);
 });
 

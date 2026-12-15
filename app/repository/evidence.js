@@ -10,8 +10,13 @@ class EvidenceRepository {
   async list({
     projectId, search = '', status = '', categoryId = '',
     rootOnly = false, fileOnly = false, period = '', year = '',
+    scope = 'current', confidentiality = '', candidateEligible = null,
+    updatedFrom = '', updatedTo = '', periodExact = '', periodFrom = '', periodTo = '',
+    excludeCategoryIds = [], branchCategoryIds = null,
+    branchCenterId = '', categorySubtreeIds = null, searchCategoryIds = [],
     sortBy = 'updated_at', sortDirection = 'desc', page = 1, pageSize = 20,
   }) {
+    const globalScope = scope === 'all';
     const sortColumns = {
       name: 'e.name',
       category: 'COALESCE(ec.name, \'\')',
@@ -30,11 +35,72 @@ class EvidenceRepository {
       values.push(status);
       predicates.push(`e.status = $${values.length}`);
     }
-    if (rootOnly) {
+    if (Array.isArray(categorySubtreeIds)) {
+      // 显式选择了“目录（含子目录）”时，该范围替代当前目录范围。
+      if (categorySubtreeIds.length) {
+        values.push(categorySubtreeIds);
+        predicates.push(`e.category_id = ANY($${values.length}::uuid[])`);
+      } else {
+        predicates.push('false');
+      }
+    } else if (globalScope) {
+      // 全局查找跨越当前目录，不限制 category_id（含未分类记录）。
+    } else if (rootOnly) {
       predicates.push('e.category_id IS NULL');
     } else if (categoryId) {
       values.push(categoryId);
       predicates.push(`e.category_id = $${values.length}`);
+    }
+    if (globalScope) {
+      // 参照树仅用于对照原始来源，不参与日常查找（包括显式目录范围）。
+      const excluded = (Array.isArray(excludeCategoryIds) ? excludeCategoryIds : [])
+        .filter(id => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(id)));
+      if (excluded.length) {
+        values.push(excluded);
+        predicates.push(`(e.category_id IS NULL OR NOT (e.category_id = ANY($${values.length}::uuid[])))`);
+      }
+    }
+    if (Array.isArray(branchCategoryIds)) {
+      // 分支下的证据可能直接带云中心，也可能在虚拟目录/普通目录子树中。
+      // 中心 ID 已由调用方校验，避免在此重复拼装不安全的输入。
+      const branchParts = [];
+      if (branchCategoryIds.length) {
+        values.push(branchCategoryIds);
+        branchParts.push(`e.category_id = ANY($${values.length}::uuid[])`);
+      }
+      if (branchCenterId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(branchCenterId)) {
+        values.push(branchCenterId);
+        branchParts.push(`e.cloud_center_id = $${values.length}`);
+      }
+      predicates.push(branchParts.length ? `(${branchParts.join(' OR ')})` : 'false');
+    }
+    if ([ 'public', 'internal', 'confidential' ].includes(confidentiality)) {
+      values.push(confidentiality);
+      predicates.push(`e.confidentiality = $${values.length}`);
+    }
+    if (typeof candidateEligible === 'boolean') {
+      values.push(candidateEligible);
+      predicates.push(`e.candidate_eligible = $${values.length}`);
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(updatedFrom)) {
+      values.push(updatedFrom);
+      predicates.push(`e.updated_at >= $${values.length}::date`);
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(updatedTo)) {
+      values.push(updatedTo);
+      predicates.push(`e.updated_at < ($${values.length}::date + interval '1 day')`);
+    }
+    if (periodExact) {
+      values.push(periodExact);
+      predicates.push(`COALESCE(e.evidence_period, 'baseline') = $${values.length}`);
+    }
+    if (/^\d{4}(?:-(?:0[1-9]|1[0-2]|Q[1-4]))?$/.test(periodFrom) && periodFrom !== 'baseline') {
+      values.push(periodFrom);
+      predicates.push(`e.evidence_period >= $${values.length}`);
+    }
+    if (/^\d{4}(?:-(?:0[1-9]|1[0-2]|Q[1-4]))?$/.test(periodTo) && periodTo !== 'baseline') {
+      values.push(periodTo);
+      predicates.push(`e.evidence_period <= $${values.length}`);
     }
     if (/^20\d{2}$/.test(year)) {
       values.push(year);
@@ -55,8 +121,14 @@ class EvidenceRepository {
         OR COALESCE(e.topic, '') ILIKE $${values.length}
         OR COALESCE(e.description, '') ILIKE $${values.length}
         OR COALESCE(v.original_filename, '') ILIKE $${values.length}
+        OR COALESCE(e.import_source_paths::text, '') ILIKE $${values.length}
+        ${Array.isArray(searchCategoryIds) && searchCategoryIds.length
+          ? `OR e.category_id = ANY($${values.length + 1}::uuid[])`
+          : ''}
       )`);
+      if (Array.isArray(searchCategoryIds) && searchCategoryIds.length) values.push(searchCategoryIds);
     }
+
     const where = predicates.join(' AND ');
     const count = await this.pool.query(`
       SELECT count(*)::integer AS total

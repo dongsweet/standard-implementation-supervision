@@ -47,8 +47,23 @@ class EvidenceController extends Controller {
       : '';
     const search = String(this.ctx.query.search || '');
     const status = String(this.ctx.query.status || '');
+    const scope = String(this.ctx.query.scope || '') === 'all' ? 'all' : 'current';
+    const branchId = String(this.ctx.query.branchId || '').trim();
+    const searchCategoryId = String(this.ctx.query.searchCategoryId || '').trim();
+    const confidentiality = String(this.ctx.query.confidentiality || '').trim();
+    const candidateEligibleRaw = String(this.ctx.query.candidateEligible || '').trim();
+    const candidateEligible = candidateEligibleRaw === 'true'
+      ? true
+      : (candidateEligibleRaw === 'false' ? false : null);
+    const updatedFrom = String(this.ctx.query.updatedFrom || '').trim();
+    const updatedTo = String(this.ctx.query.updatedTo || '').trim();
+    const periodExact = String(this.ctx.query.periodExact || '').trim();
+    const periodFrom = String(this.ctx.query.periodFrom || '').trim();
+    const periodTo = String(this.ctx.query.periodTo || '').trim();
     const sortBy = String(this.ctx.query.sortBy || 'updated_at').trim();
     const sortDirection = String(this.ctx.query.sortDirection || 'desc').trim().toLowerCase() === 'asc' ? 'asc' : 'desc';
+    const advancedOpen = Boolean(branchId || searchCategoryId || confidentiality
+      || candidateEligibleRaw || updatedFrom || updatedTo || periodExact || periodFrom || periodTo);
     const childCategories = visibleFolderChildren(categories, selectedCategory?.id || null);
     const selectedPath = selectedCategory
       ? String(selectedCategory.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean)
@@ -57,8 +72,18 @@ class EvidenceController extends Controller {
     const result = await this.ctx.service.evidence.list(project.id, {
       ...this.ctx.query,
       categoryId: selectedCategory?.id || '',
-      rootOnly: !selectedCategory,
+      rootOnly: !selectedCategory && scope !== 'all',
       fileOnly: true,
+      scope,
+      branchId,
+      searchCategoryId,
+      confidentiality,
+      candidateEligible,
+      updatedFrom,
+      updatedTo,
+      periodExact,
+      periodFrom,
+      periodTo,
       year,
       period,
       sortBy,
@@ -82,8 +107,12 @@ class EvidenceController extends Controller {
       ...result,
       filters: {
         search, status, categoryId: selectedCategory?.id || '', year, period,
+        scope, branchId, searchCategoryId, confidentiality,
+        candidateEligible: candidateEligibleRaw,
+        updatedFrom, updatedTo, periodExact, periodFrom, periodTo,
         sortBy: result.sortBy, sortDirection: result.sortDirection,
       },
+      advancedOpen,
       categories,
       evidenceCenters: centerResult.rows,
       selectedCategory: selectedCategoryView,
@@ -95,7 +124,7 @@ class EvidenceController extends Controller {
       inheritedReferenceScope: selectedReferenceScope,
       selectedYear: year,
       selectedPeriod: period,
-      browseMode: selectedCategory ? 'records' : 'categories',
+      browseMode: selectedCategory || scope === 'all' ? 'records' : 'categories',
       listMode: true,
       canContribute: this.ctx.service.evidence.canContribute(project.id),
       canReview: this.ctx.service.evidence.canReview(project.id),

@@ -32,6 +32,16 @@ const filterUrl = overrides => {
     categoryId: filters.categoryId,
     year: filters.year,
     period: filters.period,
+    scope: filters.scope && filters.scope !== 'current' ? filters.scope : '',
+    branchId: filters.branchId,
+    searchCategoryId: filters.searchCategoryId,
+    confidentiality: filters.confidentiality,
+    candidateEligible: filters.candidateEligible,
+    updatedFrom: filters.updatedFrom,
+    updatedTo: filters.updatedTo,
+    periodExact: filters.periodExact,
+    periodFrom: filters.periodFrom,
+    periodTo: filters.periodTo,
     sortBy: filters.sortBy,
     sortDirection: filters.sortDirection,
     ...overrides,
@@ -176,9 +186,9 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
 <div class="card mb-3">
   <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
     <div class="d-flex align-items-center gap-2 min-w-0">
-      <span class="text-secondary"><%= inboxMode ? '集中处理新上传、范围和有效期异常的证据材料。' : '证据目录' %></span>
+      <span class="text-secondary"><%= inboxMode ? '集中处理新上传、范围和有效期异常的证据材料。' : (filters.scope === 'all' ? '全项目查找' : '证据目录') %></span>
       <span class="badge text-bg-secondary"><%= total %> 项</span>
-      <% if (!inboxMode && !selectedCategory) { %><span class="badge text-bg-light border"><%= categories.filter(category => !category.parent_id).length %> 个目录</span><% } %>
+      <% if (!inboxMode && !selectedCategory && filters.scope !== 'all') { %><span class="badge text-bg-light border"><%= categories.filter(category => !category.parent_id).length %> 个目录</span><% } %>
     </div>
     <div class="ms-auto d-flex flex-wrap gap-2">
       <% if (!inboxMode && selectedCategory) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
@@ -210,14 +220,16 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
     <nav class="evidence-breadcrumb" aria-label="证据目录">
       <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="/evidence">证据库</a></li>
+        <% if (filters.scope === 'all') { %><li class="breadcrumb-item active" aria-current="page">全部目录</li><% } else { %>
         <% categoryPath.forEach((category, index) => { %><li class="breadcrumb-item <%= index === categoryPath.length - 1 && !selectedYear && !selectedPeriod ? 'active' : '' %>" <%= index === categoryPath.length - 1 && !selectedYear && !selectedPeriod ? 'aria-current="page"' : '' %>><a href="<%= categoryUrl(category.id) %>"><% if (category.is_virtual) { %><span class="<%= folderBranchLabel(category) === '公共' ? 'text-secondary' : '' %>"><%= virtualFolderLabel(category) %></span><% } else { %><% const displayCode = index === 0 ? categoryDisplayCode(category.code) : ''; %><%= displayCode ? displayCode + ' · ' : '' %><%= category.name %><% } %></a></li><% }) %>
         <% if (selectedCategory && selectedYear) { %><li class="breadcrumb-item"><a href="<%= yearUrl(selectedYear) %>"><%= selectedYear %> 年</a></li><% } %>
         <% if (selectedCategory && selectedPeriod) { %><li class="breadcrumb-item active" aria-current="page"><%= periodLabel(selectedPeriod) %></li><% } %>
+        <% } %>
       </ol>
     </nav>
-    <span class="small text-secondary ms-auto">当前：<% if (selectedCategory?.is_virtual) { %><span class="<%= folderBranchLabel(selectedCategory) === '公共' ? 'text-secondary' : '' %>"><%= virtualFolderLabel(selectedCategory) %></span><% } else { %><%= selectedCategory ? selectedCategoryLabel : '证据库' %><% } %></span>
+    <span class="small text-secondary ms-auto">当前：<% if (filters.scope === 'all') { %>全部目录（全项目查找）<% } else if (selectedCategory?.is_virtual) { %><span class="<%= folderBranchLabel(selectedCategory) === '公共' ? 'text-secondary' : '' %>"><%= virtualFolderLabel(selectedCategory) %></span><% } else { %><%= selectedCategory ? selectedCategoryLabel : '证据库' %><% } %></span>
   </div>
-  <% if (selectedCategory) { %>
+  <% if (selectedCategory && filters.scope !== 'all') { %>
   <div class="border-top px-3 py-2 evidence-directory-properties">
     <div class="d-flex flex-wrap align-items-center gap-2">
       <% if (selectedCategory.is_virtual) { %><span class="<%= folderBranchLabel(selectedCategory) === '公共' ? 'text-secondary fw-semibold' : 'fw-semibold' %>"><%= virtualFolderLabel(selectedCategory) %></span><% } else { %><strong><%= selectedCategory.name %></strong><span class="badge text-bg-light border ms-2">分支：<%= folderBranchLabel(selectedCategory) %></span><% } %>
@@ -414,12 +426,27 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
   <% if (filters.categoryId) { %><input type="hidden" name="categoryId" value="<%= filters.categoryId %>"><% } %>
   <% if (filters.year) { %><input type="hidden" name="year" value="<%= filters.year %>"><% } %>
   <% if (filters.period) { %><input type="hidden" name="period" value="<%= filters.period %>"><% } %>
-  <div class="col-lg-7"><label class="form-label small mb-1">查找</label><input class="form-control form-control-sm" name="search" value="<%= filters.search %>" placeholder="名称、编号、目录、主题或原始文件名"></div>
-  <% if (!inboxMode) { %><div class="col-lg-3"><label class="form-label small mb-1">状态</label><select class="form-select form-select-sm" name="status"><option value="">全部状态</option><% Object.entries(statusLabels).forEach(([value, label]) => { %><option value="<%= value %>" <%= filters.status === value ? 'selected' : '' %>><%= label %></option><% }) %></select></div><% } %>
-  <div class="col-lg-2 d-flex gap-2"><button class="btn btn-sm btn-primary" type="submit">筛选</button><a class="btn btn-sm btn-outline-secondary" href="<%= returnTo %>">重置</a></div>
+  <div class="col-lg-5"><label class="form-label small mb-1">查找</label><input class="form-control form-control-sm" name="search" value="<%= filters.search %>" placeholder="名称、编号、目录、主题或原始文件名"></div>
+  <% if (!inboxMode) { %><div class="col-lg-2"><label class="form-label small mb-1">搜索范围</label><select class="form-select form-select-sm" name="scope"><option value="current" <%= (filters.scope || 'current') === 'current' ? 'selected' : '' %>>当前目录<% if (!selectedCategory) { %>（根目录）<% } %></option><option value="all" <%= filters.scope === 'all' ? 'selected' : '' %>>全部目录</option></select></div>
+  <div class="col-lg-3"><label class="form-label small mb-1">状态</label><select class="form-select form-select-sm" name="status"><option value="">全部状态</option><% Object.entries(statusLabels).forEach(([value, label]) => { %><option value="<%= value %>" <%= filters.status === value ? 'selected' : '' %>><%= label %></option><% }) %></select></div><% } %>
+  <div class="col-lg-2 d-flex gap-2"><button class="btn btn-sm btn-primary" type="submit">查找</button><% if (!inboxMode) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceAdvancedSearch" aria-expanded="<%= typeof advancedOpen !== 'undefined' && advancedOpen ? 'true' : 'false' %>" aria-controls="evidenceAdvancedSearch">高级查找</button><% } %><a class="btn btn-sm btn-outline-secondary" href="<%= returnTo %>">重置</a></div>
+  <% if (!inboxMode) { %>
+  <div class="col-12 collapse <%= typeof advancedOpen !== 'undefined' && advancedOpen ? 'show' : '' %>" id="evidenceAdvancedSearch">
+    <div class="row g-2 align-items-end border-top pt-2">
+      <div class="col-md-3"><label class="form-label small mb-1">目录（含子目录）</label><select class="form-select form-select-sm" name="searchCategoryId"><option value="">整个范围</option><% usableCategoryOptions.forEach(category => { %><option value="<%= category.id %>" <%= filters.searchCategoryId === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %></option><% }) %></select></div>
+      <div class="col-md-3"><label class="form-label small mb-1">所属分支</label><select class="form-select form-select-sm" name="branchId"><option value="">全部分支</option><% (evidenceCenters || []).forEach(center => { %><option value="<%= center.id %>" <%= filters.branchId === center.id ? 'selected' : '' %>><%= center.name %></option><% }) %></select></div>
+      <div class="col-md-3"><label class="form-label small mb-1">敏感级别</label><select class="form-select form-select-sm" name="confidentiality"><option value="">全部</option><% Object.entries(confidentialityLabels).forEach(([value, label]) => { %><option value="<%= value %>" <%= filters.confidentiality === value ? 'selected' : '' %>><%= label %></option><% }) %></select></div>
+      <div class="col-md-3"><label class="form-label small mb-1">独立证据候选</label><select class="form-select form-select-sm" name="candidateEligible"><option value="">全部</option><option value="true" <%= filters.candidateEligible === 'true' ? 'selected' : '' %>>可独立引用</option><option value="false" <%= filters.candidateEligible === 'false' ? 'selected' : '' %>>仅目录成员</option></select></div>
+      <div class="col-md-3"><label class="form-label small mb-1">证据周期（起）</label><input class="form-control form-control-sm" name="periodFrom" value="<%= filters.periodFrom %>" placeholder="如 2025 或 2025-06"></div>
+      <div class="col-md-3"><label class="form-label small mb-1">证据周期（止）</label><input class="form-control form-control-sm" name="periodTo" value="<%= filters.periodTo %>" placeholder="如 2026 或 2026-Q2"></div>
+      <div class="col-md-3"><label class="form-label small mb-1">更新时间（起）</label><input class="form-control form-control-sm" name="updatedFrom" type="date" value="<%= filters.updatedFrom %>"></div>
+      <div class="col-md-3"><label class="form-label small mb-1">更新时间（止）</label><input class="form-control form-control-sm" name="updatedTo" type="date" value="<%= filters.updatedTo %>"></div>
+    </div>
+  </div>
+  <% } %>
 </form></div></div>
 
-<% if (!inboxMode && (browseMode === 'categories' || childCategories.length)) { %>
+<% if (!inboxMode && filters.scope !== 'all' && (browseMode === 'categories' || childCategories.length)) { %>
 <div class="mb-3">
   <div class="d-flex align-items-center gap-2 mb-2">
     <h2 class="h6 mb-0"><%= browseMode === 'categories' ? '证据目录' : '子目录' %></h2>

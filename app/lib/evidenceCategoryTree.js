@@ -39,6 +39,46 @@ function categoryDisplayTitle(category) {
   return code ? `${code} · ${category.name}` : String(category.name || '');
 }
 
+const REFERENCE_TREE_NAME = '原始来源证据树（临时参照）';
+
+function categoryPathIds(category) {
+  if (Array.isArray(category?.path_ids)) return category.path_ids.map(String);
+  return String(category?.path_ids || '').replace(/[{}]/g, '').split(',').filter(Boolean);
+}
+
+// 原始来源证据树只用于人工对照，不参与日常查找与统计。
+function referenceTreeCategoryIds(categories) {
+  const root = (categories || []).find(category =>
+    category.name === REFERENCE_TREE_NAME || category.code === 'ORIGINAL-SOURCE-EVIDENCE-TREE');
+  return root ? categoryDescendantIds(categories, root.id) : [];
+}
+
+// 分支筛选需要覆盖虚拟目录本身及其全部后代；
+// 分支范围从最近的祖先分支声明继承，不能只在目录自身查找中心。
+function branchCategoryIdsForCenter(categories, centerId) {
+  const target = String(centerId || '').trim();
+  if (!target) return [];
+  const byId = new Map((categories || []).map(category => [ String(category.id), category ]));
+  const ids = [];
+  for (const category of categories || []) {
+    const pathIds = categoryPathIds(category);
+    for (let index = pathIds.length - 1; index >= 0; index -= 1) {
+      const node = byId.get(pathIds[index]);
+      if (!node) continue;
+      const centerIds = Array.isArray(node.reference_cloud_center_ids)
+        ? node.reference_cloud_center_ids.map(String)
+        : (node.reference_cloud_center_id ? [ String(node.reference_cloud_center_id) ] : []);
+      if (!centerIds.length) continue;
+      const branch = node.reference_visibility === 'branch' || node.is_virtual;
+      if (branch) {
+        if (centerIds.includes(target)) ids.push(category.id);
+        break;
+      }
+    }
+  }
+  return ids;
+}
+
 function categoryPathLabel(category) {
   if (!category) return '';
   const names = Array.isArray(category.path_names) && category.path_names.length
@@ -90,6 +130,7 @@ function categoryPathIsUsable(categories, categoryId) {
 }
 
 module.exports = {
+  branchCategoryIdsForCenter,
   categoryCodeIsInternal,
   categoryDescendantDepth,
   categoryDescendantIds,
@@ -97,6 +138,8 @@ module.exports = {
   categoryDisplayTitle,
   categoryMoveIsValid,
   categoryPathIsUsable,
+  categoryPathIds,
   categoryPathLabel,
   categoryTreeRows,
+  referenceTreeCategoryIds,
 };
