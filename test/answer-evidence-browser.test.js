@@ -73,10 +73,13 @@ test('defines a browsable viewer with mouse, keyboard, deep-link, and folder fal
 
 test('chapter answer evidence points open the modal without navigating away', async () => {
   const source = await fs.readFile(path.join(root, 'app/view/projects/answer-standard.ejs'), 'utf8');
-  assert.match(source, /data-answer-evidence-open/);
-  assert.match(source, /data-answer-id="<%= item\.answer_id %>"/);
-  assert.match(source, /data-standard-version-id="<%= project\.standard_version_id %>"/);
-  assert.match(source, /data-descriptor-id="<%= descriptor\.id %>"/);
+  const descriptorPartial = await fs.readFile(path.join(root, 'app/view/projects/partials/evidence-descriptors.ejs'), 'utf8');
+  assert.match(source, /include\('\.\/partials\/evidence-descriptors'/);
+  assert.match(source, /standardVersionId: project\.standard_version_id/);
+  assert.match(descriptorPartial, /data-answer-evidence-open/);
+  assert.match(descriptorPartial, /data-answer-id="<%= item\.answer_id %>"/);
+  assert.match(descriptorPartial, /data-standard-version-id="<%= typeof standardVersionId === 'undefined' \? '' : standardVersionId %>"/);
+  assert.match(descriptorPartial, /data-descriptor-id="<%= descriptor\.id %>"/);
   assert.match(source, /include\('\.\/partials\/answer-evidence-browser-modal'\)/);
   assert.match(source, /addEventListener\('show\.bs\.modal', async event =>/);
   assert.match(source, /const getModal = \(\) =>/);

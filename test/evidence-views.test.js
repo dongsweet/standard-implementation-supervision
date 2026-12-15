@@ -101,8 +101,8 @@ test('offers descriptor-level evidence linking and pinned-version unlink control
   const modal = fs.readFileSync(path.join(root, 'projects/partials/descriptor-link-modal.ejs'), 'utf8');
   const repository = fs.readFileSync(path.join(__dirname, '../app/repository/project.js'), 'utf8');
   const descriptorRepository = fs.readFileSync(path.join(__dirname, '../app/repository/answerEvidenceDescriptors.js'), 'utf8');
-  assert.doesNotMatch(view, /include\('\.\/partials\/evidence-descriptors'/);
-  assert.match(view, /evidence-lookup-button/);
+  assert.match(view, /include\('\.\/partials\/evidence-descriptors'/);
+  assert.match(descriptors, /evidence-lookup-button/);
   assert.match(view, /partials\/descriptor-link-modal/);
   assert.match(descriptors, /evidence-lookup-button/);
   assert.match(descriptors, /\/evidence-descriptors\/<%= descriptor\.id %>\/unlink/);

@@ -94,7 +94,9 @@ test('keeps the compact answer table inside the viewport without horizontal navi
   const view = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
   assert.match(view, /\.answer-page-shell, \.answer-page-shell > \.card, \.answer-items-table-wrap \{ min-width: 0; max-width: 100%; \}/);
   assert.match(view, /\.answer-items-table-wrap \{ overflow-x: auto; overscroll-behavior-inline: contain;/);
-  assert.match(view, /\.answer-items-table \{ width: 100%; min-width: 0; table-layout: fixed; font-size: \.82rem; \}/);
+  const sharedStyle = fs.readFileSync(path.join(root, 'projects/partials/answer-table-style.ejs'), 'utf8');
+  assert.match(sharedStyle, /\.answer-shared-table \{ width:100%; min-width:0; table-layout:fixed; font-size:\.82rem; \}/);
+  assert.match(view, /include\('\.\/partials\/answer-table-style'\)/);
   assert.doesNotMatch(view, /answer-item-row > td:last-child \{ position:sticky/);
   assert.doesNotMatch(view, /id="scrollAnswerActions"/);
   assert.match(view, /<col class="answer-col-identification"><col class="answer-col-content">/);
