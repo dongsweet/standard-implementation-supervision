@@ -14,18 +14,19 @@ class EvidenceRepository {
     updatedFrom = '', updatedTo = '', periodExact = '', periodFrom = '', periodTo = '',
     excludeCategoryIds = [], branchCategoryIds = null,
     branchCenterId = '', categorySubtreeIds = null, searchCategoryIds = [],
-    sortBy = 'updated_at', sortDirection = 'desc', page = 1, pageSize = 20,
+    sortBy = 'name', sortDirection = 'asc', page = 1, pageSize = 20,
   }) {
     const globalScope = scope === 'all';
+    const nameCollation = 'COLLATE "zh-Hans-x-icu"';
     const sortColumns = {
-      name: 'e.name',
+      name: `e.name ${nameCollation}`,
       category: 'COALESCE(ec.name, \'\')',
       status: 'e.status',
       size: 'COALESCE(b.size_bytes, 0)',
       references: '(SELECT count(*)::integer FROM answer_evidence ae_count WHERE ae_count.evidence_id = e.id)',
       updated_at: 'e.updated_at',
     };
-    const sortExpression = sortColumns[sortBy] || sortColumns.updated_at;
+    const sortExpression = sortColumns[sortBy] || sortColumns.name;
     const sortOrder = sortDirection === 'asc' ? 'ASC' : 'DESC';
     const sortClause = `${sortExpression} ${sortOrder} NULLS LAST, e.id ASC`;
     const predicates = [ 'e.project_id = $1' ];
@@ -249,7 +250,9 @@ class EvidenceRepository {
       LEFT JOIN direct d ON d.category_id = c.id
       LEFT JOIN child_counts cc ON cc.parent_id = c.id
       WHERE c.project_id = $1
-      ORDER BY tree.path_order, tree.path_ids, c.name`, [ projectId ]);
+      ORDER BY tree.path_order,
+               array_to_string(tree.path_names, ' / ') COLLATE "zh-Hans-x-icu",
+               c.name COLLATE "zh-Hans-x-icu"`, [ projectId ]);
     return result.rows;
   }
 

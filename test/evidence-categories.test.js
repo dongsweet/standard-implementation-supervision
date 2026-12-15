@@ -124,8 +124,10 @@ test('sorts evidence through a backend column whitelist', async () => {
     projectId: 'project-1', categoryId: 'category-1',
     sortBy: 'drop table evidence_materials', sortDirection: 'asc',
   });
-  assert.match(calls[3].statement, /ORDER BY e\.updated_at ASC NULLS LAST, e\.id ASC/);
+  assert.match(calls[3].statement, /ORDER BY e\.name COLLATE "zh-Hans-x-icu" ASC NULLS LAST, e\.id ASC/);
   assert.doesNotMatch(calls[3].statement, /drop table/i);
+  await repository.list({ projectId: 'project-1', categoryId: 'category-1' });
+  assert.match(calls[5].statement, /ORDER BY e\.name COLLATE "zh-Hans-x-icu" ASC NULLS LAST, e\.id ASC/);
 });
 
 test('filters evidence by category, year, and exact evidence period', async () => {

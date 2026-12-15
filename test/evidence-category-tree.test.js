@@ -94,6 +94,7 @@ test('database category query computes subtree and direct totals', async () => {
   assert.match(statement, /ARRAY\[name\]::text\[\] AS path_names/);
   assert.match(statement, /ARRAY\[sort_order\] AS path_order/);
   assert.match(statement, /ORDER BY tree\.path_order/);
+  assert.match(statement, /array_to_string\(tree\.path_names, ' \/ '\) COLLATE "zh-Hans-x-icu"/);
   assert.match(statement, /JOIN direct d ON d\.category_id = descendant\.id/);
   assert.match(statement, /CROSS JOIN LATERAL unnest\(descendant\.path_ids\) ancestor_id/);
   assert.match(statement, /child_counts AS \( SELECT parent_id, count\(\*\)::integer AS child_count/);

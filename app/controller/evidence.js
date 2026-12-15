@@ -60,8 +60,8 @@ class EvidenceController extends Controller {
     const periodExact = String(this.ctx.query.periodExact || '').trim();
     const periodFrom = String(this.ctx.query.periodFrom || '').trim();
     const periodTo = String(this.ctx.query.periodTo || '').trim();
-    const sortBy = String(this.ctx.query.sortBy || 'updated_at').trim();
-    const sortDirection = String(this.ctx.query.sortDirection || 'desc').trim().toLowerCase() === 'asc' ? 'asc' : 'desc';
+    const sortBy = String(this.ctx.query.sortBy || 'name').trim();
+    const sortDirection = String(this.ctx.query.sortDirection || 'asc').trim().toLowerCase() === 'desc' ? 'desc' : 'asc';
     const advancedOpen = Boolean(branchId || searchCategoryId || confidentiality
       || candidateEligibleRaw || updatedFrom || updatedTo || periodExact || periodFrom || periodTo);
     const childCategories = visibleFolderChildren(categories, selectedCategory?.id || null);
