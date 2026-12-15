@@ -82,9 +82,14 @@ test('evidence option search supports a selected directory subtree', async () =>
   assert.match(captured.sql, /WITH RECURSIVE category_paths AS/);
   assert.match(captured.sql, /ARRAY\[name\]::text\[\] AS label_parts/);
   assert.match(captured.sql, /parent\.label_parts \|\| child\.name/);
-  assert.match(captured.sql, /array_to_string\(ec_path\.label_parts, ' \/ '\) AS category_path/);
+  assert.match(captured.sql, /ARRAY\[CASE WHEN code ~ '\^\[0-9\]\{2\}\$' THEN code \|\| ' · ' \|\| name ELSE name END\]::text\[\] AS display_parts/);
+  assert.match(captured.sql, /'证据库 \/ ' \|\| array_to_string\(ec_path\.display_parts, ' \/ '\) AS category_path/);
+  assert.match(captured.sql, /COALESCE\(array_to_string\(ec_path\.display_parts, ' \/ '\), ''\) ILIKE/);
+  assert.match(captured.sql, /COALESCE\(array_to_string\(cat_path\.display_parts, ' \/ '\), ''\) ILIKE/);
   assert.match(captured.sql, /e\.import_source_paths/);
-  assert.doesNotMatch(captured.sql, /ARRAY\[code \|\| ' · ' \|\| name\]/);
+  assert.match(captured.sql, /COALESCE\(ec_path\.label_parts\[1\], ''\) <> '原始来源证据树（临时参照）'/);
+  assert.match(captured.sql, /COALESCE\(cat_path\.label_parts\[1\], ''\) <> '原始来源证据树（临时参照）'/);
+  assert.match(captured.sql, /ORDER BY target\.sort_name COLLATE "zh-Hans-x-icu"/);
   assert.match(captured.sql, /WITH RECURSIVE category_scope AS/);
   assert.match(captured.sql, /category_scope WHERE id = e\.category_id/);
   assert.match(captured.sql, /category_scope WHERE id = c\.id/);

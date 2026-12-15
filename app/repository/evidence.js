@@ -641,15 +641,26 @@ class EvidenceRepository {
     }
     values.push(limit);
     const limitParam = `$${values.length}`;
+    // 与证据库查找保持一致：名称、编号、主题、说明、原始文件名、来源路径和所在目录路径都参与匹配。
     const fileSearch = searchParam
-      ? `AND (e.name ILIKE ${rawSearchParam} OR COALESCE(e.topic, '') ILIKE ${rawSearchParam}
+      ? `AND (e.name ILIKE ${rawSearchParam} OR COALESCE(e.code, '') ILIKE ${rawSearchParam}
+           OR COALESCE(e.topic, '') ILIKE ${rawSearchParam}
+           OR COALESCE(e.description, '') ILIKE ${rawSearchParam}
            OR COALESCE(v.original_filename, '') ILIKE ${rawSearchParam}
-           OR e.name ILIKE ${searchParam} OR COALESCE(e.topic, '') ILIKE ${searchParam}
-           OR COALESCE(v.original_filename, '') ILIKE ${searchParam})`
+           OR COALESCE(e.import_source_paths::text, '') ILIKE ${rawSearchParam}
+           OR COALESCE(array_to_string(ec_path.display_parts, ' / '), '') ILIKE ${rawSearchParam}
+           OR e.name ILIKE ${searchParam} OR COALESCE(e.code, '') ILIKE ${searchParam}
+           OR COALESCE(e.topic, '') ILIKE ${searchParam}
+           OR COALESCE(e.description, '') ILIKE ${searchParam}
+           OR COALESCE(v.original_filename, '') ILIKE ${searchParam}
+           OR COALESCE(e.import_source_paths::text, '') ILIKE ${searchParam}
+           OR COALESCE(array_to_string(ec_path.display_parts, ' / '), '') ILIKE ${searchParam})`
       : '';
     const folderSearch = searchParam
       ? `AND (c.name ILIKE ${rawSearchParam} OR c.code ILIKE ${rawSearchParam}
-           OR c.name ILIKE ${searchParam} OR c.code ILIKE ${searchParam})`
+           OR COALESCE(array_to_string(cat_path.display_parts, ' / '), '') ILIKE ${rawSearchParam}
+           OR c.name ILIKE ${searchParam} OR c.code ILIKE ${searchParam}
+           OR COALESCE(array_to_string(cat_path.display_parts, ' / '), '') ILIKE ${searchParam})`
       : '';
     const categoryScope = categoryParam
       ? `AND EXISTS (
@@ -669,12 +680,14 @@ class EvidenceRepository {
     const result = await this.pool.query(`
       WITH RECURSIVE category_paths AS (
         SELECT id, parent_id,
-               ARRAY[name]::text[] AS label_parts
+               ARRAY[name]::text[] AS label_parts,
+               ARRAY[CASE WHEN code ~ '^[0-9]{2}$' THEN code || ' · ' || name ELSE name END]::text[] AS display_parts
         FROM evidence_categories
         WHERE project_id = $1 AND parent_id IS NULL
         UNION ALL
         SELECT child.id, child.parent_id,
-               parent.label_parts || child.name
+               parent.label_parts || child.name,
+               parent.display_parts || child.name
         FROM evidence_categories child
         JOIN category_paths parent ON child.parent_id = parent.id
         WHERE child.project_id = $1
@@ -687,7 +700,7 @@ class EvidenceRepository {
              target.folder_category_id
       FROM (
         SELECT e.id, e.name, e.category_id, ec.name AS category_name,
-               array_to_string(ec_path.label_parts, ' / ') AS category_path,
+               '证据库 / ' || array_to_string(ec_path.display_parts, ' / ') AS category_path,
                e.import_source_paths,
                e.topic, e.cloud_center_id, v.id AS version_id,
                v.original_filename, b.size_bytes, b.mime_type, e.status,
@@ -712,11 +725,12 @@ class EvidenceRepository {
               FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
             ) SELECT 1 FROM category_path WHERE is_virtual
           )
+          AND COALESCE(ec_path.label_parts[1], '') <> '原始来源证据树（临时参照）'
           ${fileCategoryScope}
           ${fileSearch}
         UNION ALL
         SELECT c.id, (CASE WHEN c.reference_visibility = 'branch' THEN '【特有·' || COALESCE(cc.name, '分支') || '】' ELSE '【公共】' END) || c.name,
-               c.id, c.name, array_to_string(cat_path.label_parts, ' / '),
+               c.id, c.name, '证据库 / ' || array_to_string(cat_path.display_parts, ' / '),
                '[]'::jsonb, NULL, c.reference_cloud_center_id, NULL,
                c.name, NULL, 'application/x-directory', 'active', 'folder'::text, NULL, c.id, c.name
         FROM evidence_categories c
@@ -732,10 +746,11 @@ class EvidenceRepository {
             ) SELECT 1 FROM category_path WHERE is_virtual
           )
           AND (c.reference_visibility = 'public' OR c.reference_cloud_center_id IS NOT NULL)
+          AND COALESCE(cat_path.label_parts[1], '') <> '原始来源证据树（临时参照）'
           ${folderCategoryScope}
           ${folderSearch}
       ) target
-      ORDER BY target.sort_name, target.topic
+      ORDER BY target.sort_name COLLATE "zh-Hans-x-icu", target.topic NULLS LAST, target.id
       LIMIT ${limitParam}`, values);
     return result.rows.map(row => ({
       ...row,
