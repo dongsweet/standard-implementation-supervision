@@ -79,9 +79,28 @@ function evidenceAliases({ name, originalFilename, sourcePaths = [] }) {
   return [ ...aliases ];
 }
 
+// 来源路径中的目录名是弱别名：只取带编号的文件/主题目录名，
+// 用于名称或文件名没有命中时兜底匹配；纯编号目录、无编号目录和短目录名排除，避免误配。
+const SOURCE_DIRECTORY_MIN_LENGTH = 4;
+
+function sourceDirectoryAliases(sourcePaths = []) {
+  const aliases = new Set();
+  for (const sourcePath of sourcePaths) {
+    const segments = String(sourcePath || '').replace(/\\/g, '/').split('/').filter(Boolean);
+    for (const segment of segments.slice(0, -1)) {
+      const parsed = parseDescriptorValue(segment);
+      if (!parsed.evidenceCode || !parsed.evidenceTitle) continue;
+      const normalized = normalizeDescriptorValue(segment);
+      if (normalized.length >= SOURCE_DIRECTORY_MIN_LENGTH) aliases.add(normalized);
+    }
+  }
+  return [ ...aliases ];
+}
+
 module.exports = {
   evidenceAliases,
   normalizeDescriptorValue,
   parseDescriptorValue,
+  sourceDirectoryAliases,
   splitDescriptorValues,
 };

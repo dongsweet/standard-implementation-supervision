@@ -3,6 +3,7 @@
 const {
   evidenceAliases,
   parseDescriptorValue,
+  sourceDirectoryAliases,
   splitDescriptorValues,
 } = require('../lib/evidenceDescriptors');
 
@@ -81,6 +82,7 @@ class AnswerEvidenceDescriptorRepository {
 
   async refreshAliases(client, evidenceId, data = {}) {
     const aliases = evidenceAliases(data);
+    const directoryAliases = sourceDirectoryAliases(data.sourcePaths || []);
     await client.query('DELETE FROM evidence_aliases WHERE evidence_id = $1', [ evidenceId ]);
     for (const alias of aliases) {
       await client.query(`
@@ -88,7 +90,13 @@ class AnswerEvidenceDescriptorRepository {
         VALUES ($1, $2, 'name')
         ON CONFLICT (alias, evidence_id) DO NOTHING`, [ alias, evidenceId ]);
     }
-    return aliases.length;
+    for (const alias of directoryAliases) {
+      await client.query(`
+        INSERT INTO evidence_aliases (alias, evidence_id, alias_kind)
+        VALUES ($1, $2, 'source_path_dir')
+        ON CONFLICT (alias, evidence_id) DO NOTHING`, [ alias, evidenceId ]);
+    }
+    return aliases.length + directoryAliases.length;
   }
 
   async suggestions(projectId, descriptorId, limit = 8) {

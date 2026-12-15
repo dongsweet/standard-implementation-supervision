@@ -158,6 +158,12 @@ async function main() {
             path.basename(row.stagedPath).slice(0, 500),
             actorId,
           ]);
+          const { AnswerEvidenceDescriptorRepository } = require('../app/repository/answerEvidenceDescriptors');
+          await new AnswerEvidenceDescriptorRepository(pool).refreshAliases(client, evidence.rows[0].id, {
+            name: evidenceNameFor(row.stagedPath).slice(0, 500),
+            originalFilename: path.basename(row.stagedPath).slice(0, 500),
+            sourcePaths: [ String(row.source || '').trim() ].filter(Boolean),
+          });
           await client.query(`
             INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
             VALUES ($1, 'evidence_batch_import', 'evidence_material', $2, $3::jsonb)`, [

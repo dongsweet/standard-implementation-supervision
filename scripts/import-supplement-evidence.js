@@ -85,6 +85,12 @@ async function main() {
         await client.query(`
           INSERT INTO evidence_versions (evidence_id, blob_id, version_no, original_filename, uploaded_by, is_current)
           VALUES ($1, $2, 1, $3, $4, true)`, [ evidence.rows[0].id, blob.rows[0].id, path.basename(row.stagedPath), actorId ]);
+        const { AnswerEvidenceDescriptorRepository } = require('../app/repository/answerEvidenceDescriptors');
+        await new AnswerEvidenceDescriptorRepository(pool).refreshAliases(client, evidence.rows[0].id, {
+          name: evidenceNameFor(row.stagedPath).slice(0, 500),
+          originalFilename: path.basename(row.stagedPath),
+          sourcePaths: [ String(row.source || '').trim() ].filter(Boolean),
+        });
         await client.query('COMMIT');
         output.push({ stageId: row.stageId, evidenceId: evidence.rows[0].id, status: 'imported' });
       } catch (error) {

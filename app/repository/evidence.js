@@ -1056,6 +1056,7 @@ class EvidenceRepository {
     await new AnswerEvidenceDescriptorRepository(this.pool).refreshAliases(this.pool, evidenceId, {
       name,
       originalFilename: version.rows[0]?.original_filename,
+      sourcePaths: result.rows[0].import_source_paths || [],
     });
     await this.recordAudit(this.pool, actorId, 'rename', evidenceId, { name });
     return result.rows[0];
@@ -1594,6 +1595,7 @@ class EvidenceRepository {
       await new AnswerEvidenceDescriptorRepository(this.pool).refreshAliases(this.pool, evidenceId, {
         name: result.rows[0].name,
         originalFilename: version.rows[0]?.original_filename,
+        sourcePaths: result.rows[0].import_source_paths || [],
       });
       await this.recordAudit(this.pool, actorId, 'update_metadata', evidenceId, {
         category, topic, confidentiality,

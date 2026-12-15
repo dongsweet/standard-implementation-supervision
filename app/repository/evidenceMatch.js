@@ -84,10 +84,12 @@ class EvidenceMatchRepository {
       SELECT matches.descriptor_id, matches.evidence_id, matches.version_id, matches.folder_category_id,
              count(*) OVER (PARTITION BY matches.descriptor_id)::integer AS match_count
       FROM (
+        WITH strong_matches AS (
         SELECT DISTINCT d.id AS descriptor_id, e.id AS evidence_id, v.id AS version_id, NULL::uuid AS folder_category_id
         FROM answer_evidence_descriptors d
         JOIN evidence_aliases alias_match
           ON alias_match.alias IN (d.normalized_value, d.normalized_title, d.evidence_code)
+          AND alias_match.alias_kind <> 'source_path_dir'
         JOIN evidence_materials e
           ON e.id = alias_match.evidence_id AND e.project_id = d.project_id
           AND e.evidence_kind = 'file' AND e.candidate_eligible = true
@@ -132,6 +134,49 @@ class EvidenceMatchRepository {
               FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
             ) SELECT 1 FROM category_path WHERE is_virtual
           )
+        ),
+        weak_matches AS (
+          SELECT d.id AS descriptor_id,
+                 (array_agg(DISTINCT e.id))[1] AS evidence_id,
+                 (array_agg(DISTINCT v.id))[1] AS version_id,
+                 NULL::uuid AS folder_category_id
+          FROM answer_evidence_descriptors d
+          JOIN evidence_aliases alias_match
+            ON alias_match.alias_kind = 'source_path_dir'
+           AND alias_match.alias IN (d.normalized_value, d.normalized_title)
+          JOIN evidence_materials e
+            ON e.id = alias_match.evidence_id AND e.project_id = d.project_id
+            AND e.evidence_kind = 'file' AND e.candidate_eligible = true
+            AND e.status IN ('pending_review', 'active')
+           AND (e.effective_to IS NULL OR e.effective_to >= CURRENT_DATE)
+           AND NOT EXISTS (
+             WITH RECURSIVE category_path AS (
+               SELECT id, parent_id, is_referenceable FROM evidence_categories WHERE id = e.category_id
+               UNION ALL
+               SELECT parent.id, parent.parent_id, parent.is_referenceable
+               FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
+             )
+             SELECT 1 FROM category_path WHERE is_referenceable
+           )
+           AND NOT EXISTS (
+             WITH RECURSIVE category_path AS (
+               SELECT id, parent_id, is_virtual FROM evidence_categories WHERE id = e.category_id
+               UNION ALL
+               SELECT parent.id, parent.parent_id, parent.is_virtual
+               FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
+             ) SELECT 1 FROM category_path WHERE is_virtual
+           )
+          JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
+          WHERE d.project_id = $1 AND d.id = ANY($2::uuid[])
+            AND NOT EXISTS (
+              SELECT 1 FROM strong_matches strong WHERE strong.descriptor_id = d.id
+            )
+          GROUP BY d.id
+          HAVING count(DISTINCT e.id) = 1 AND count(DISTINCT v.id) = 1
+        )
+        SELECT * FROM strong_matches
+        UNION ALL
+        SELECT * FROM weak_matches
       ) matches`, [ projectId, descriptorIds ]);
     return result.rows;
   }
