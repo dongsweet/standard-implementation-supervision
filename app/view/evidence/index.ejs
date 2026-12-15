@@ -112,6 +112,24 @@ const categoryOptionLabel = category => {
   const label = path.join(' / ');
   return (label || category.name) + (category.is_active ? '' : '（已停用）');
 };
+const categoryTrailLabel = category => {
+  if (!category) return '';
+  const pathIds = Array.isArray(category.path_ids) && category.path_ids.length
+    ? category.path_ids
+    : [ category.id ];
+  const segments = [ '证据库' ];
+  pathIds.forEach((id, index) => {
+    const node = categoriesById.get(id);
+    if (!node) return;
+    if (node.is_virtual) {
+      segments.push(virtualFolderLabel(node));
+      return;
+    }
+    const code = index === 0 ? categoryDisplayCode(node.code) : '';
+    segments.push((code ? code + ' · ' : '') + node.name);
+  });
+  return segments.join(' / ');
+};
 const categoryUsable = category => {
   if (!category.is_active) return false;
   const ancestry = (category.path_ids || [ category.id ]).slice(0, -1);
@@ -530,7 +548,7 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
           <% if (row.cloud_center_name) { %><span class="badge text-bg-light ms-1"><%= row.cloud_center_name %></span><% } %>
         </div>
       </td>
-      <td><% if (row.category_name) { %><% const rowCategoryCode = categoryDisplayCode(row.category_code); %><span class="badge text-bg-light border"><%= rowCategoryCode ? rowCategoryCode + ' · ' : '' %><%= row.category_name %></span><% } else { %><span class="text-secondary"><%= row.category || '未归入目录' %></span><% } %><div class="small text-secondary mt-1"><%= periodLabel(row.evidence_period) %></div><% if (row.topic) { %><div class="small text-secondary"><%= row.topic %></div><% } %></td>
+      <td><% const rowCategory = row.category_id ? categoriesById.get(row.category_id) : null; %><% const rowCategoryPath = categoryTrailLabel(rowCategory); %><% if (rowCategoryPath) { %><div class="small fw-semibold text-break"><%= rowCategoryPath %></div><% } else if (row.category_name) { %><span class="badge text-bg-light border"><%= row.category_name %></span><% } else { %><span class="text-secondary"><%= row.category || '未归入目录' %></span><% } %><div class="small text-secondary mt-1"><%= periodLabel(row.evidence_period) %></div><% if (row.topic) { %><div class="small text-secondary"><%= row.topic %></div><% } %></td>
       <td><span class="badge <%= statusClasses[row.status] || 'text-bg-secondary' %>"><%= statusLabels[row.status] || row.status %></span><% if (row.effective_to) { %><div class="small text-secondary mt-1">有效至 <%= row.effective_to %></div><% } %><% if (row.status === 'active' && row.approved_by_name) { %><div class="small text-secondary"><%= row.approved_by_name %> 审核</div><% } %></td>
       <td><% if (isFile) { %><div class="small text-secondary mb-1">原始来源<% if (originalSources.length > 1) { %> · <%= originalSources.length %> 处<% } %></div><% if (originalSources.length) { %><ol class="small evidence-source-list" data-source-list><% originalSources.forEach((source, sourceIndex) => { %><li class="evidence-source-path"<%= sourceIndex >= 1 ? ' hidden' : '' %>><%= source %></li><% }) %></ol><% if (originalSources.length > 1) { %><button class="evidence-source-toggle" type="button" data-source-toggle aria-expanded="false">展开全部（<%= originalSources.length %>）</button><% } %><% } else { %><div class="small text-warning">原始来源待补充</div><% } %><div class="small text-secondary mt-1"><%= formatBytes(row.size_bytes) %> · v<%= row.version_no %></div><% } else { %><span class="text-secondary small">历史导入的名称记录，尚无附件</span><% } %></td>
       <td><span class="small">应答 <%= row.answer_ref_count %> · 检查 <%= row.result_ref_count %></span><% if (row.version_count > 1) { %><div class="small text-secondary"><%= row.version_count %> 个版本</div><% } %></td>

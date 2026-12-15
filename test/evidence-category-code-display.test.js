@@ -48,6 +48,33 @@ test('treats missing codes as hidden instead of printing undefined', () => {
   assert.equal(categoryDisplayTitle(null), '');
 });
 
+test('evidence rows show the full directory trail with the root chapter code', () => {
+  const view = fs.readFileSync(path.join(__dirname, '../app/view/evidence/index.ejs'), 'utf8');
+  const start = view.indexOf('const categoryTrailLabel = category =>');
+  const end = view.indexOf('const categoryUsable = category =>', start);
+  assert.ok(start >= 0 && end > start);
+  const source = view.slice(start, end);
+  const categoriesById = new Map([
+    [ '02', { id: '02', code: '02', name: '方案、计划与架构', is_virtual: false, path_ids: [ '02' ] } ],
+    [ 'topo', { id: 'topo', code: 'TOPO', name: '网络拓扑图', is_virtual: false, path_ids: [ '02', 'topo' ] } ],
+    [ 'pj', { id: 'pj', code: 'TOPO-XJ', name: '新疆云计算中心', is_virtual: true, path_ids: [ '02', 'topo', 'pj' ] } ],
+  ]);
+  const virtualFolderLabel = category => `分支：${category.name}`;
+  const categoryDisplayCode = code => (code === '02' ? code : '');
+  const makeTrailLabel = new Function(
+    'categoriesById', 'virtualFolderLabel', 'categoryDisplayCode',
+    `${source}; return categoryTrailLabel;`
+  )(categoriesById, virtualFolderLabel, categoryDisplayCode);
+  assert.equal(
+    makeTrailLabel(categoriesById.get('topo')),
+    '证据库 / 02 · 方案、计划与架构 / 网络拓扑图'
+  );
+  assert.equal(
+    makeTrailLabel(categoriesById.get('pj')),
+    '证据库 / 02 · 方案、计划与架构 / 网络拓扑图 / 分支：新疆云计算中心'
+  );
+});
+
 test('evidence library renders folder titles through the display helper', () => {
   const view = fs.readFileSync(path.join(__dirname, '../app/view/evidence/index.ejs'), 'utf8');
   const controller = fs.readFileSync(path.join(__dirname, '../app/controller/evidence.js'), 'utf8');
@@ -55,7 +82,11 @@ test('evidence library renders folder titles through the display helper', () => 
   assert.match(controller, /categoryDisplayTitle/);
   assert.match(view, /categoryDisplayTitle\(category\)/);
   assert.match(view, /categoryDisplayCode\(category\.code\)/);
-  assert.match(view, /categoryDisplayCode\(row\.category_code\)/);
+  assert.match(view, /const categoryTrailLabel = category =>/);
+  assert.match(view, /const segments = \[ '证据库' \]/);
+  assert.match(view, /categoryDisplayCode\(node\.code\)/);
+  assert.match(view, /categoryTrailLabel\(rowCategory\)/);
+  assert.doesNotMatch(view, /rowCategoryCode|row\.category_code/);
   assert.doesNotMatch(view, /title="<%= category\.code %> · <%= category\.name %>"/);
   assert.doesNotMatch(view, /<%= row\.category_code %> · <%= row\.category_name %>/);
 });
