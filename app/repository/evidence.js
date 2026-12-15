@@ -1,5 +1,6 @@
 'use strict';
 
+const { searchTermPatterns, splitSearchTerms } = require('../lib/evidenceSearch');
 const VALID_STATUSES = new Set([ 'pending_review', 'active', 'expired', 'archived', 'rejected' ]);
 
 class EvidenceRepository {
@@ -13,7 +14,7 @@ class EvidenceRepository {
     scope = 'current', confidentiality = '', candidateEligible = null,
     updatedFrom = '', updatedTo = '', periodExact = '', periodFrom = '', periodTo = '',
     excludeCategoryIds = [], branchCategoryIds = null,
-    branchCenterId = '', categorySubtreeIds = null, searchCategoryIds = [],
+    branchCenterId = '', categorySubtreeIds = null,
     sortBy = 'name', sortDirection = 'asc', page = 1, pageSize = 20,
   }) {
     const globalScope = scope === 'all';
@@ -113,8 +114,9 @@ class EvidenceRepository {
       values.push(period);
       predicates.push(`e.evidence_period = $${values.length}`);
     }
-    if (search) {
-      values.push(`%${search}%`);
+    // 多个关键词按 AND 处理：每个关键词都必须命中至少一个字段。
+    for (const term of splitSearchTerms(search)) {
+      values.push(`%${term}%`);
       predicates.push(`(
         e.name ILIKE $${values.length}
         OR COALESCE(e.code, '') ILIKE $${values.length}
@@ -123,11 +125,7 @@ class EvidenceRepository {
         OR COALESCE(e.description, '') ILIKE $${values.length}
         OR COALESCE(v.original_filename, '') ILIKE $${values.length}
         OR COALESCE(e.import_source_paths::text, '') ILIKE $${values.length}
-        ${Array.isArray(searchCategoryIds) && searchCategoryIds.length
-          ? `OR e.category_id = ANY($${values.length + 1}::uuid[])`
-          : ''}
       )`);
-      if (Array.isArray(searchCategoryIds) && searchCategoryIds.length) values.push(searchCategoryIds);
     }
 
     const where = predicates.join(' AND ');
@@ -626,14 +624,13 @@ class EvidenceRepository {
 
   async listOptions(projectId, search = '', limit = 100, { curatedOnly = false, categoryId = null } = {}) {
     const values = [ projectId ];
-    let rawSearchParam = null;
-    let searchParam = null;
-    if (search) {
-      values.push(`%${search}%`);
-      rawSearchParam = `$${values.length}`;
-      values.push(`%${search.replace(/[与和]/g, '_')}%`);
-      searchParam = `$${values.length}`;
-    }
+    const termParams = splitSearchTerms(search).map(term => {
+      const [ raw, variant ] = searchTermPatterns(term);
+      values.push(raw);
+      const rawParam = `$${values.length}`;
+      values.push(variant);
+      return { rawParam, variantParam: `$${values.length}` };
+    });
     let categoryParam = null;
     if (categoryId) {
       values.push(categoryId);
@@ -641,26 +638,31 @@ class EvidenceRepository {
     }
     values.push(limit);
     const limitParam = `$${values.length}`;
-    // 与证据库查找保持一致：名称、编号、主题、说明、原始文件名、来源路径和所在目录路径都参与匹配。
-    const fileSearch = searchParam
-      ? `AND (e.name ILIKE ${rawSearchParam} OR COALESCE(e.code, '') ILIKE ${rawSearchParam}
-           OR COALESCE(e.topic, '') ILIKE ${rawSearchParam}
-           OR COALESCE(e.description, '') ILIKE ${rawSearchParam}
-           OR COALESCE(v.original_filename, '') ILIKE ${rawSearchParam}
-           OR COALESCE(e.import_source_paths::text, '') ILIKE ${rawSearchParam}
-           OR COALESCE(array_to_string(ec_path.display_parts, ' / '), '') ILIKE ${rawSearchParam}
-           OR e.name ILIKE ${searchParam} OR COALESCE(e.code, '') ILIKE ${searchParam}
-           OR COALESCE(e.topic, '') ILIKE ${searchParam}
-           OR COALESCE(e.description, '') ILIKE ${searchParam}
-           OR COALESCE(v.original_filename, '') ILIKE ${searchParam}
-           OR COALESCE(e.import_source_paths::text, '') ILIKE ${searchParam}
-           OR COALESCE(array_to_string(ec_path.display_parts, ' / '), '') ILIKE ${searchParam})`
+    // 与证据库查找保持一致：多个关键词按 AND 处理，每个关键词都必须命中。
+    // 名称、编号、主题、说明、原始文件名、来源路径和所在目录路径都参与匹配。
+    const fileSearch = termParams.length
+      ? 'AND (' + termParams.map(({ rawParam, variantParam }) => `(
+           e.name ILIKE ${rawParam} OR COALESCE(e.code, '') ILIKE ${rawParam}
+           OR COALESCE(e.topic, '') ILIKE ${rawParam}
+           OR COALESCE(e.description, '') ILIKE ${rawParam}
+           OR COALESCE(v.original_filename, '') ILIKE ${rawParam}
+           OR COALESCE(e.import_source_paths::text, '') ILIKE ${rawParam}
+           OR COALESCE(array_to_string(ec_path.display_parts, ' / '), '') ILIKE ${rawParam}
+           OR e.name ILIKE ${variantParam} OR COALESCE(e.code, '') ILIKE ${variantParam}
+           OR COALESCE(e.topic, '') ILIKE ${variantParam}
+           OR COALESCE(e.description, '') ILIKE ${variantParam}
+           OR COALESCE(v.original_filename, '') ILIKE ${variantParam}
+           OR COALESCE(e.import_source_paths::text, '') ILIKE ${variantParam}
+           OR COALESCE(array_to_string(ec_path.display_parts, ' / '), '') ILIKE ${variantParam}
+         )`).join(' AND ') + ')'
       : '';
-    const folderSearch = searchParam
-      ? `AND (c.name ILIKE ${rawSearchParam} OR c.code ILIKE ${rawSearchParam}
-           OR COALESCE(array_to_string(cat_path.display_parts, ' / '), '') ILIKE ${rawSearchParam}
-           OR c.name ILIKE ${searchParam} OR c.code ILIKE ${searchParam}
-           OR COALESCE(array_to_string(cat_path.display_parts, ' / '), '') ILIKE ${searchParam})`
+    const folderSearch = termParams.length
+      ? 'AND (' + termParams.map(({ rawParam, variantParam }) => `(
+           c.name ILIKE ${rawParam} OR c.code ILIKE ${rawParam}
+           OR COALESCE(array_to_string(cat_path.display_parts, ' / '), '') ILIKE ${rawParam}
+           OR c.name ILIKE ${variantParam} OR c.code ILIKE ${variantParam}
+           OR COALESCE(array_to_string(cat_path.display_parts, ' / '), '') ILIKE ${variantParam}
+         )`).join(' AND ') + ')'
       : '';
     const categoryScope = categoryParam
       ? `AND EXISTS (

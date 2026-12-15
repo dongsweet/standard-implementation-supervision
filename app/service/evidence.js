@@ -80,7 +80,6 @@ class EvidenceService extends Service {
     let branchCenterId = '';
     let excludeCategoryIds = [];
     let categorySubtreeIds = null;
-    let searchCategoryIds = [];
     if (scope === 'all' || branchId || query.searchCategoryId) {
       const categories = await this.categories(projectId);
       if (scope === 'all') {
@@ -93,7 +92,6 @@ class EvidenceService extends Service {
       const searchCategoryId = String(query.searchCategoryId || '').trim();
       if (searchCategoryId && categories.some(category => category.id === searchCategoryId)) {
         categorySubtreeIds = categoryDescendantIds(categories, searchCategoryId);
-        searchCategoryIds = categorySubtreeIds;
       }
     }
     return this.repository.list({
@@ -119,7 +117,6 @@ class EvidenceService extends Service {
       branchCategoryIds,
       branchCenterId,
       categorySubtreeIds,
-      searchCategoryIds,
       page: Number.parseInt(query.page, 10) || 1,
       pageSize: Math.min(Math.max(Number.parseInt(query.pageSize, 10) || 20, 1), 100),
       sortBy: String(query.sortBy || 'name').trim(),
