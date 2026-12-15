@@ -153,7 +153,8 @@ test('answer pages show descriptors and no longer create descriptor evidence ent
   assert.match(branchView, /partials\/evidence-descriptors/);
   assert.match(branchView, /<th>标准项 \/ 编号<\/th><th>条款说明与标准内容<\/th><th>适用性<\/th><th>符合性<\/th><th>实际证据<\/th><th>安全措施运行情况描述<\/th><th>操作<\/th>/);
   assert.match(branchView, /const normalizeEvidenceText = value => String\(value \|\| ''\)\.trim\(\)\.replace\(\/\\r\\n\?\/g, '\\n'\)\.replace\(\/\\n\{2,\}\/g, '\\n'\)/);
-  assert.match(branchView, /normalizeEvidenceText\(item\.actual_evidence\)/);
+  assert.match(branchView, /\.branch-answer-evidence \{ white-space:normal; \}/);
+  assert.match(branchView, /class="branch-answer-copy branch-answer-evidence"/);
   assert.match(branchView, /\.branch-answer-col-item \{ width:13%; \}.*\.branch-answer-col-evidence \{ width:18%; \}/);
   assert.match(branchView, /!branchDescriptors\.length && normalizeEvidenceText\(item\.actual_evidence\)/);
   assert.doesNotMatch(branchView, /if \(item\.actual_evidence\) \{ %><div class="small text-secondary mb-2">/);
