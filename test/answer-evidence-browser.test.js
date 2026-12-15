@@ -46,7 +46,8 @@ test('query keeps answer evidence in authored ordinal order and validates projec
     answerId: 'answer-1',
   });
   assert.deepEqual(result, { context, items });
-  assert.match(calls[0].sql, /pa\.cloud_center_id IS NULL/);
+  assert.doesNotMatch(calls[0].sql, /pa\.cloud_center_id IS NULL/);
+  assert.match(calls[0].sql, /pa\.id = \$3/);
   assert.match(calls[0].sql, /si\.standard_version_id = \$2/);
   assert.match(calls[1].sql, /e\.project_id = \$1/);
   assert.match(calls[1].sql, /fc\.project_id = \$1/);

@@ -2,18 +2,16 @@
 <% if (descriptorItems.length) { %>
   <div class="d-grid gap-1" style="white-space:normal">
     <% descriptorItems.forEach(descriptor => { const linkedFolder = Boolean(descriptor.evidence_category_id); const linked = descriptor.evidence_id || linkedFolder; const descriptorValue = String(descriptor.value || '').trim(); %>
-      <div class="small text-secondary d-flex align-items-center gap-1" data-descriptor-id="<%= descriptor.id %>" data-descriptor-value="<%= descriptor.value %>">
-        <% if (linkedFolder) { %>
-          <a class="text-reset" href="/evidence?categoryId=<%= descriptor.evidence_category_id %>" title="打开证据目录"><span class="visually-hidden">目录</span><%= descriptorValue %></a><span class="text-success" title="已关联证据">✓</span>
-        <% } else if (linked) { %>
-          <a class="text-reset" href="/evidence/<%= descriptor.evidence_id %>/download" title="下载已关联证据"><%= descriptorValue %></a><span class="text-success" title="已关联证据">✓</span>
+      <div class="small text-secondary d-flex align-items-center gap-1 evidence-descriptor-row" data-descriptor-id="<%= descriptor.id %>" data-descriptor-value="<%= descriptor.value %>">
+        <% if (linked) { %>
+          <button type="button" class="btn btn-link btn-sm p-0 align-baseline text-start" data-answer-evidence-open data-answer-id="<%= item.answer_id %>" data-standard-version-id="<%= typeof standardVersionId === 'undefined' ? '' : standardVersionId %>" data-descriptor-id="<%= descriptor.id %>"><% if (linkedFolder) { %><span class="visually-hidden">目录</span><% } %><%= descriptorValue %></button><span class="text-success" title="已关联证据">✓</span>
         <% } else if (item.answer_editable) { %>
           <span class="evidence-descriptor-value"><%= descriptorValue %></span>
           <button type="button" class="btn btn-sm btn-link text-secondary py-0 px-0 evidence-lookup-button" data-bs-toggle="modal" data-bs-target="#descriptorLinkModal" data-descriptor-id="<%= descriptor.id %>" data-descriptor-value="<%= descriptor.value %>" aria-label="查找已归类证据" title="查找已归类证据">&#128269;</button>
         <% } else { %>
           <span class="evidence-descriptor-value"><%= descriptorValue %></span>
         <% } %>
-        <% if (linked && item.answer_editable) { %><form method="post" action="/evidence-descriptors/<%= descriptor.id %>/unlink" class="m-0" data-confirm="确认解除这条证据描述的关联？"><input type="hidden" name="_csrf" value="<%= evidenceLinkCsrf || csrf %>"><input type="hidden" name="returnTo" value="<%= evidenceLinkReturnTo %>"><button class="btn btn-sm btn-link text-danger p-0" type="submit" title="解除关联" aria-label="解除关联">×</button></form><% } %>
+        <% if (linked && item.answer_editable) { %><form method="post" action="/evidence-descriptors/<%= descriptor.id %>/unlink" class="m-0 evidence-unlink-action" data-confirm="确认解除这条证据描述的关联？"><input type="hidden" name="_csrf" value="<%= evidenceLinkCsrf || csrf %>"><input type="hidden" name="returnTo" value="<%= evidenceLinkReturnTo %>"><button class="btn btn-sm btn-link text-danger p-0" type="submit" title="解除关联" aria-label="解除关联">×</button></form><% } %>
       </div>
     <% }) %>
   </div>

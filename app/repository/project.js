@@ -468,7 +468,7 @@ class ProjectRepository {
       JOIN standards s ON s.id = sv.standard_id
       JOIN projects p ON p.id = pa.project_id
       LEFT JOIN standard_chapters sc ON sc.id = si.chapter_id
-      WHERE pa.project_id = $1 AND pa.id = $3 AND pa.cloud_center_id IS NULL
+      WHERE pa.project_id = $1 AND pa.id = $3
         AND si.standard_version_id = $2`, [ projectId, standardVersionId, answerId ]);
     if (!context.rowCount) return null;
 
