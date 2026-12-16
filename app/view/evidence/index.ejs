@@ -548,7 +548,7 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
         <% if (row.code) { %><div class="small text-secondary"><%= row.code %></div><% } %>
         <% if (displayDescription) { %><div class="small text-secondary mt-1 evidence-description"><%= displayDescription %></div><% } %>
         <div class="small mt-1">
-          <% if (isCopy) { %><span class="badge text-bg-warning"><%= copyLabel %></span><% } %>
+          <% if (isCopy) { %><span class="badge text-bg-warning me-1"><%= copyLabel %></span><% } %>
           <% if (row.evidence_kind === 'file' && row.candidate_eligible === false) { %>
             <span class="badge text-bg-secondary">目录成员</span>
 
