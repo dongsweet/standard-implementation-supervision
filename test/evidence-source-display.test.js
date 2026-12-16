@@ -51,6 +51,18 @@ test('evidence list shows every original source instead of the staged folder pat
   assert.doesNotMatch(view, /row\.original_filename/);
 });
 
+test('evidence preview subtitle shows current folder path and evidence name instead of original filename', () => {
+  const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
+  assert.match(view, /const previewSubtitle = \[ rowCategoryPath, row\.name \]\.filter\(Boolean\)\.join\(' \/ '\)/);
+  assert.match(view, /data-evidence-subtitle="<%= previewSubtitle %>"/);
+  assert.match(view, /previewSubtitle\.textContent = button\.dataset\.evidenceSubtitle/);
+  assert.match(view, /previewMeta\.textContent = previewFormatBytes\(info\.sizeBytes\)/);
+  assert.doesNotMatch(view, /data-preview-filename/);
+  assert.doesNotMatch(view, /previewFilename/);
+  assert.doesNotMatch(view, /payload\.evidence\?\.filename/);
+  assert.doesNotMatch(view, /info\.evidence\?\.filename/);
+});
+
 test('evidence list collapses original sources to one line with an expand control', () => {
   const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
   assert.match(view, /sourceIndex >= 1 \? ' hidden' : ''/);
