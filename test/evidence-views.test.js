@@ -23,6 +23,10 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /category\.is_virtual[\s\S]*virtualFolderLabel\(category\)/);
   assert.match(view, /evidence-directory-properties/);
   assert.match(view, /data-evidence-preview/);
+  assert.match(view, /@media \(max-width:1899\.98px\)/);
+  assert.match(view, /@media \(max-width:1899\.98px\) \{\s*\.evidence-table \{ min-width:0; \}/);
+  assert.match(view, /\.evidence-table th:last-child, \.evidence-table td:last-child \{ position:sticky; right:0; z-index:1; background-color:var\(--bs-table-bg\); border-left:1px solid var\(--bs-border-color\); \}/);
+  assert.match(view, /\.evidence-actions \{ flex-wrap:wrap; \}/);
   assert.match(view, /const isCopy = Boolean\(row\.copied_from_evidence_id\)/);
   assert.match(view, /<span class="badge text-bg-primary me-1" title="引用自：<%= copySource %>"><%= copyLabel %>/);
   assert.match(view, /row\.copied_from_code \|\| row\.code/);

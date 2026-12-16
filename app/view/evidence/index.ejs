@@ -184,6 +184,12 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
   .evidence-move-node-meta { margin-left:auto; font-size:.72rem; color:var(--bs-secondary-color); white-space:nowrap; }
   .evidence-actions { flex-direction:row; flex-wrap:nowrap; gap:.35rem !important; align-items:center; }
   .evidence-actions .btn { flex:0 0 auto; white-space:nowrap; }
+  @media (max-width:1899.98px) {
+    .evidence-table { min-width:0; }
+    .evidence-table th:last-child, .evidence-table td:last-child { position:sticky; right:0; z-index:1; background-color:var(--bs-table-bg); border-left:1px solid var(--bs-border-color); }
+    .evidence-table thead th:last-child { z-index:2; }
+    .evidence-actions { flex-wrap:wrap; }
+  }
   .evidence-source-list { display:grid; gap:.2rem; margin:0; padding:0; list-style:none; }
   .evidence-source-path { line-height:1.35; overflow-wrap:anywhere; }
   .evidence-source-path[hidden] { display:none; }
