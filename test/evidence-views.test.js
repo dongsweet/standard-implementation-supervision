@@ -24,7 +24,8 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /evidence-directory-properties/);
   assert.match(view, /data-evidence-preview/);
   assert.match(view, /const isCopy = Boolean\(row\.copied_from_evidence_id\)/);
-  assert.match(view, /<span class="badge text-bg-warning me-1"><%= copyLabel %>/);
+  assert.match(view, /<span class="badge text-bg-primary me-1" title="引用自：<%= copySource %>"><%= copyLabel %>/);
+  assert.match(view, /row\.copied_from_code \|\| row\.code/);
   assert.match(view, /引用自：<%= copySource %>/);
   assert.match(view, /data-evidence-copy-source="<%= previewCopySource %>"/);
   assert.match(view, /data-preview-copy-source/);

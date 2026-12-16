@@ -231,7 +231,7 @@
         result.append(title, meta);
         if (copyLabel) {
           const copy = document.createElement('div');
-          copy.className = 'descriptor-evidence-result-meta text-warning-emphasis';
+          copy.className = 'descriptor-evidence-result-meta text-primary-emphasis';
           copy.textContent = `${copyLabel} · 引用自：${evidence.copied_from_name || '源证据已不存在'}${evidence.copied_from_code ? `（${evidence.copied_from_code}）` : ''}`;
           result.append(copy);
         }
