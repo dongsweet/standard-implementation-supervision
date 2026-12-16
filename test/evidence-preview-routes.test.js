@@ -41,6 +41,9 @@ test('preview controller sends inline content with safe response headers', () =>
   assert.match(controller, /async previewInfo\(\)/);
   assert.match(controller, /async previewContent\(\)/);
   assert.match(controller, /Content-Disposition', `inline;/);
+  assert.match(controller, /preview\.file\.evidence_name/);
+  assert.match(controller, /preview\.kind === 'convert' \? `\$\{displayName\}\.pdf`/);
+  assert.doesNotMatch(controller, /const filename = String\(preview\.file\.original_filename/);
   assert.match(controller, /X-Content-Type-Options/);
   assert.match(controller, /Cache-Control', 'private, max-age=300'/);
 });

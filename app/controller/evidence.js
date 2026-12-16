@@ -659,8 +659,10 @@ class EvidenceController extends Controller {
     if (preview.status !== 'ready' || !preview.stream) {
       this.ctx.throw(409, preview.status === 'failed' ? '预览生成失败，请下载原文件' : '预览正在生成，请稍后重试');
     }
-    const filename = String(preview.file.original_filename || 'evidence');
-    const asciiFilename = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+    const displayName = String(preview.file.evidence_name || 'evidence').replace(/[\\/]/g, '_').trim() || 'evidence';
+    const originalExtension = (String(preview.file.original_filename || '').match(/\.[A-Za-z0-9]+$/) || [ '' ])[0];
+    const filename = preview.kind === 'convert' ? `${displayName}.pdf` : `${displayName}${originalExtension}`;
+    const asciiFilename = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\/]/g, '_');
     this.ctx.status = range ? 206 : 200;
     this.ctx.set('Content-Type', preview.storage.contentType || 'application/octet-stream');
     this.ctx.set('Content-Length', String(range?.length || preview.storage.sizeBytes || 0));
