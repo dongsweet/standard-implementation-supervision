@@ -215,7 +215,13 @@
         result.setAttribute('aria-pressed', 'false');
         const title = document.createElement('div');
         title.className = 'descriptor-evidence-result-title';
-        title.textContent = `${evidence.target_type === 'folder' ? '[证据目录]' : '[文件]'} ${evidence.name}`;
+        const copyLabel = evidence.copied_from_evidence_id
+          ? (evidence.reference_tree === 'original-source-temporary' ? '临时参照' : '引用副本')
+          : '';
+        const targetLabel = evidence.target_type === 'folder'
+          ? '[证据目录]'
+          : (copyLabel ? `[${copyLabel}]` : '[文件]');
+        title.textContent = `${targetLabel} ${evidence.name}`;
         const meta = document.createElement('div');
         meta.className = 'descriptor-evidence-result-meta';
         meta.textContent = [
@@ -223,6 +229,12 @@
           evidence.target_type === 'folder' ? '关联目录内全部证据' : '选择后可关联此证据',
         ].filter(Boolean).join(' · ');
         result.append(title, meta);
+        if (copyLabel) {
+          const copy = document.createElement('div');
+          copy.className = 'descriptor-evidence-result-meta text-warning-emphasis';
+          copy.textContent = `${copyLabel} · 引用自：${evidence.copied_from_name || '源证据已不存在'}${evidence.copied_from_code ? `（${evidence.copied_from_code}）` : ''}`;
+          result.append(copy);
+        }
 
         if (evidence.target_type === 'file') {
           const sourcePaths = Array.isArray(evidence.import_source_paths)

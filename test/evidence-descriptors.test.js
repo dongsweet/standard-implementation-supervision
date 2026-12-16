@@ -95,6 +95,9 @@ test('evidence option search supports a selected directory subtree', async () =>
   assert.match(captured.sql, /category_scope WHERE id = c\.id/);
   assert.match(captured.sql, /e\.name ILIKE \$2/);
   assert.match(captured.sql, /e\.name ILIKE \$3/);
+  assert.match(captured.sql, /e\.copied_from_evidence_id/);
+  assert.match(captured.sql, /src\.name AS copied_from_name/);
+  assert.match(captured.sql, /LEFT JOIN evidence_materials src ON src\.id = e\.copied_from_evidence_id/);
   assert.deepEqual(captured.values, [
     'project-1',
     '%供应链%',

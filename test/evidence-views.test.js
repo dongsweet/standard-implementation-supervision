@@ -23,6 +23,11 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /category\.is_virtual[\s\S]*virtualFolderLabel\(category\)/);
   assert.match(view, /evidence-directory-properties/);
   assert.match(view, /data-evidence-preview/);
+  assert.match(view, /const isCopy = Boolean\(row\.copied_from_evidence_id\)/);
+  assert.match(view, /<span class="badge text-bg-warning"><%= copyLabel %>/);
+  assert.match(view, /引用自：<%= copySource %>/);
+  assert.match(view, /data-evidence-copy-source="<%= previewCopySource %>"/);
+  assert.match(view, /data-preview-copy-source/);
   assert.match(view, /id="evidencePreviewModal"/);
   assert.match(view, /data-preview-frame/);
   assert.match(view, /const previewFormatBytes = value =>/);
@@ -114,6 +119,9 @@ test('offers descriptor-level evidence linking and pinned-version unlink control
   assert.match(modal, /search\.value = trigger\?\.dataset\.descriptorValue \|\| ''/);
   assert.match(modal, /descriptorEvidenceTree/);
   assert.match(modal, /descriptor-evidence-results/);
+  assert.match(modal, /evidence\.copied_from_evidence_id/);
+  assert.match(modal, /引用副本/);
+  assert.match(modal, /evidence\.copied_from_name/);
 });
 
 test('registers evidence pages and answer-link APIs before generic application pages', () => {

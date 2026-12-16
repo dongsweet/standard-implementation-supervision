@@ -146,6 +146,9 @@ class EvidenceRepository {
              ec.name AS category_name, ec.code AS category_code,
              e.topic, e.evidence_period, e.description, e.confidentiality,
              e.import_source_paths, e.import_staged_path, e.candidate_eligible,
+             e.copied_from_evidence_id,
+             e.metadata->>'referenceTree' AS reference_tree,
+             src.name AS copied_from_name, src.code AS copied_from_code,
              e.effective_from, e.effective_to, e.status, e.created_by,
              e.approved_by, e.approved_at, e.created_at, e.updated_at,
              v.id AS current_version_id, v.version_no, v.original_filename, v.uploaded_at,
@@ -164,6 +167,7 @@ class EvidenceRepository {
       LEFT JOIN cloud_centers cc ON cc.id = e.cloud_center_id
       LEFT JOIN users u ON u.id = e.created_by
       LEFT JOIN users au ON au.id = e.approved_by
+      LEFT JOIN evidence_materials src ON src.id = e.copied_from_evidence_id
       WHERE ${where}
       ORDER BY ${sortClause}
       LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [
@@ -699,7 +703,8 @@ class EvidenceRepository {
              target.topic, target.cloud_center_id, target.version_id,
              target.original_filename, target.size_bytes, target.mime_type,
              target.status, target.target_type, target.package_version_id,
-             target.folder_category_id
+             target.folder_category_id, target.copied_from_evidence_id,
+             target.copied_from_name, target.copied_from_code, target.reference_tree
       FROM (
         SELECT e.id, e.name, e.category_id, ec.name AS category_name,
                '证据库 / ' || array_to_string(ec_path.display_parts, ' / ') AS category_path,
@@ -708,10 +713,13 @@ class EvidenceRepository {
                v.original_filename, b.size_bytes, b.mime_type, e.status,
                'file'::text AS target_type, NULL::uuid AS package_version_id,
                NULL::uuid AS folder_category_id,
-               e.name AS sort_name
+               e.name AS sort_name,
+               e.copied_from_evidence_id, src.name AS copied_from_name,
+               src.code AS copied_from_code, e.metadata->>'referenceTree' AS reference_tree
         FROM evidence_materials e
         LEFT JOIN evidence_categories ec ON ec.id = e.category_id
         LEFT JOIN category_paths ec_path ON ec_path.id = e.category_id
+        LEFT JOIN evidence_materials src ON src.id = e.copied_from_evidence_id
         JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
         JOIN evidence_blobs b ON b.id = v.blob_id
         WHERE e.project_id = $1 AND e.evidence_kind = 'file'
@@ -735,6 +743,8 @@ class EvidenceRepository {
                c.id, c.name, '证据库 / ' || array_to_string(cat_path.display_parts, ' / '),
                '[]'::jsonb, NULL, c.reference_cloud_center_id, NULL,
                c.name, NULL, 'application/x-directory', 'active', 'folder'::text, NULL, c.id, c.name
+               , NULL::uuid AS copied_from_evidence_id, NULL::text AS copied_from_name,
+               NULL::text AS copied_from_code, NULL::text AS reference_tree
         FROM evidence_categories c
         LEFT JOIN category_paths cat_path ON cat_path.id = c.id
         LEFT JOIN cloud_centers cc ON cc.id = c.reference_cloud_center_id

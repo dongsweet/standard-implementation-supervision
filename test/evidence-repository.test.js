@@ -27,6 +27,10 @@ test('lists evidence only within the selected project with current version metad
   assert.match(calls[0].statement, /e\.status = \$2/);
   assert.match(calls[0].statement, /e\.name ILIKE \$3/);
   assert.match(calls[1].statement, /v\.is_current = true/);
+  assert.match(calls[1].statement, /e\.copied_from_evidence_id/);
+  assert.match(calls[1].statement, /src\.name AS copied_from_name/);
+  assert.match(calls[1].statement, /src\.code AS copied_from_code/);
+  assert.match(calls[1].statement, /LEFT JOIN evidence_materials src ON src\.id = e\.copied_from_evidence_id/);
   assert.deepEqual(calls[1].values, [ 'project-1', 'active', '%proof%', 20, 0 ]);
 });
 

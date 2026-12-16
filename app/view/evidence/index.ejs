@@ -534,6 +534,12 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
     const rowCategory = row.category_id ? categoriesById.get(row.category_id) : null;
     const rowCategoryPath = categoryTrailLabel(rowCategory);
     const previewSubtitle = [ rowCategoryPath, row.name ].filter(Boolean).join(' / ');
+    const isCopy = Boolean(row.copied_from_evidence_id);
+    const copyLabel = row.reference_tree === 'original-source-temporary' ? '临时参照' : '引用副本';
+    const copySource = isCopy
+      ? `${row.copied_from_name || '源证据已不存在'}${row.copied_from_code ? `（${row.copied_from_code}）` : ''}`
+      : '';
+    const previewCopySource = isCopy ? `${copyLabel} · 引用自：${copySource}` : '';
   %>
     <tr>
       <% if (canReview) { %><td class="evidence-select-column"><% if (isFile) { %><input class="form-check-input" type="checkbox" name="evidenceIds" value="<%= row.id %>" form="evidenceBatchForm" data-evidence-select aria-label="选择证据 <%= row.name %>"><% } %></td><% } %>
@@ -542,6 +548,7 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
         <% if (row.code) { %><div class="small text-secondary"><%= row.code %></div><% } %>
         <% if (displayDescription) { %><div class="small text-secondary mt-1 evidence-description"><%= displayDescription %></div><% } %>
         <div class="small mt-1">
+          <% if (isCopy) { %><span class="badge text-bg-warning"><%= copyLabel %></span><% } %>
           <% if (row.evidence_kind === 'file' && row.candidate_eligible === false) { %>
             <span class="badge text-bg-secondary">目录成员</span>
 
@@ -550,6 +557,7 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
           <% } %>
           <% if (row.cloud_center_name) { %><span class="badge text-bg-light ms-1"><%= row.cloud_center_name %></span><% } %>
         </div>
+        <% if (isCopy) { %><div class="small text-secondary mt-1">引用自：<%= copySource %></div><% } %>
       </td>
       <td><% if (rowCategoryPath) { %><div class="small fw-semibold text-break"><%= rowCategoryPath %></div><% } else if (row.category_name) { %><span class="badge text-bg-light border"><%= row.category_name %></span><% } else { %><span class="text-secondary"><%= row.category || '未归入目录' %></span><% } %><div class="small text-secondary mt-1"><%= periodLabel(row.evidence_period) %></div><% if (row.topic) { %><div class="small text-secondary"><%= row.topic %></div><% } %></td>
       <td><span class="badge <%= statusClasses[row.status] || 'text-bg-secondary' %>"><%= statusLabels[row.status] || row.status %></span><% if (row.effective_to) { %><div class="small text-secondary mt-1">有效至 <%= row.effective_to %></div><% } %><% if (row.status === 'active' && row.approved_by_name) { %><div class="small text-secondary"><%= row.approved_by_name %> 审核</div><% } %></td>
@@ -558,7 +566,7 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
       <td class="small"><%= new Date(row.updated_at).toLocaleString('zh-CN') %><div class="text-secondary"><%= row.created_by_name || '系统' %></div></td>
       <td>
         <div class="d-flex evidence-actions">
-          <% if (canDownload) { %><button class="btn btn-sm btn-outline-primary" type="button" data-evidence-preview data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>" data-evidence-subtitle="<%= previewSubtitle %>">预览</button><a class="btn btn-sm btn-outline-secondary" href="/evidence/<%= row.id %>/download">下载</a><% } %>
+          <% if (canDownload) { %><button class="btn btn-sm btn-outline-primary" type="button" data-evidence-preview data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>" data-evidence-subtitle="<%= previewSubtitle %>" data-evidence-copy-source="<%= previewCopySource %>">预览</button><a class="btn btn-sm btn-outline-secondary" href="/evidence/<%= row.id %>/download">下载</a><% } %>
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-rename data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>">重命名</button><% } %>
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-copy data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>">添加到其他目录</button><% } %>
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceMetadata<%= row.id.replace(/-/g, '') %>">维护信息</button><% } %>
@@ -608,7 +616,7 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
 
 <div class="modal fade evidence-preview-modal" id="evidencePreviewModal" tabindex="-1" aria-labelledby="evidencePreviewTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
-    <div class="modal-header"><div class="min-w-0"><h2 class="modal-title fs-5 text-truncate" id="evidencePreviewTitle">证据预览</h2><div class="small text-secondary text-truncate" data-preview-subtitle></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+    <div class="modal-header"><div class="min-w-0"><h2 class="modal-title fs-5 text-truncate" id="evidencePreviewTitle">证据预览</h2><div class="small text-secondary text-truncate" data-preview-subtitle></div><div class="small text-warning-emphasis mt-1 d-none" data-preview-copy-source></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
     <div class="modal-body p-0 position-relative">
       <div class="evidence-preview-placeholder text-center p-4" data-preview-loading><div><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div><span data-preview-status>正在加载预览…</span></div></div>
       <div class="p-4 d-none" data-preview-message></div>
@@ -776,6 +784,7 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
   const previewModal = document.getElementById('evidencePreviewModal');
   const previewTitle = document.getElementById('evidencePreviewTitle');
   const previewSubtitle = previewModal?.querySelector('[data-preview-subtitle]');
+  const previewCopySource = previewModal?.querySelector('[data-preview-copy-source]');
   const previewLoading = previewModal?.querySelector('[data-preview-loading]');
   const previewStatus = previewModal?.querySelector('[data-preview-status]');
   const previewMessage = previewModal?.querySelector('[data-preview-message]');
@@ -799,6 +808,10 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
     previewPollTimer = null;
     if (previewTitle) previewTitle.textContent = '证据预览';
     if (previewSubtitle) previewSubtitle.textContent = '';
+    if (previewCopySource) {
+      previewCopySource.textContent = '';
+      previewCopySource.classList.add('d-none');
+    }
     if (previewMeta) previewMeta.textContent = '';
     if (previewMessage) {
       previewMessage.textContent = '';
@@ -878,6 +891,11 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
     if (!id) return;
     if (previewTitle) previewTitle.textContent = button.dataset.evidenceName || '证据预览';
     if (previewSubtitle) previewSubtitle.textContent = button.dataset.evidenceSubtitle || '';
+    const copySource = button.dataset.evidenceCopySource || '';
+    if (previewCopySource) {
+      previewCopySource.textContent = copySource;
+      previewCopySource.classList.toggle('d-none', !copySource);
+    }
     if (previewDownload) {
       previewDownload.href = `/evidence/${encodeURIComponent(id)}/download`;
       previewDownload.classList.remove('d-none');
