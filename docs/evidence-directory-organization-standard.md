@@ -187,6 +187,29 @@ reference_cloud_center_ids = ["<对应中心 id>"]
 - 同一内容出现在多个目录时：**只保留一处**，优先保留已归入最终主体（正式分类）的那条；其余置 `archived`。
 - `原始来源证据树（临时参照）` 中的副本是参照副本，**不参与判重与版本比较**。
 
+### 5.1.1 判重 SQL 必须排除参照副本（已发生事故）
+
+判断“是否已有同内容活记录”时，条件里**必须**排除参照副本，否则会把原记录当成重复而归档掉：
+
+```sql
+-- 正确：只把真正的独立记录当作 keeper
+AND x.copied_from_evidence_id IS NULL
+```
+
+反例（2026-12-15 实际发生）：判重 SQL 只排除了 `status='archived'` 和未梳理分类，未排除参照树副本。参照树副本 `content_hash` 与原记录完全相同（共用 blob）、状态为 `pending_review`、且带 `copied_from_evidence_id` 指向原记录，于是被误认为“另一份活记录”，导致 15 条原记录被归档；随后参照树被整体删除，这批材料一度既无原件也无副本。
+
+事后核验口径（归档动作完成前都要跑）：
+
+```sql
+-- 每条待归档记录，必须仍存在至少一条 live 同哈希记录作为 keeper
+SELECT count(*) FROM evidence_materials x
+WHERE x.project_id = $1 AND x.content_hash = $2
+  AND x.status <> 'archived' AND x.copied_from_evidence_id IS NULL
+  AND x.id <> $3;
+```
+
+结果为 0 时**不得归档**。事后恢复用 `restore_orphan_archive` 审计动作。
+
 ### 5.2 版本新旧
 
 - 一律按**真实文件的修改时间**比较，**不看文件名中的“第二版 / 终版 / 最新版”等字样**。
