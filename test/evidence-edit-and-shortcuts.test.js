@@ -62,7 +62,13 @@ test('evidence edit form carries name and editable source paths', () => {
   assert.doesNotMatch(view, /<label class="form-label">失效日期<\/label>/);
   assert.doesNotMatch(view, /id="evidenceRenameModal"/);
   assert.match(view, /data-evidence-copy[\s\S]*?>创建快捷方式<\/button>/);
-  assert.match(view, /id="evidenceCopyTitle">创建快捷方式<\/h2>/);
+  assert.match(view, /data-evidence-move-row[\s\S]*?>移动<\/button>/);
+  assert.match(view, /async function openEvidenceMoveModal/);
+  assert.match(view, /moveForm\.action = '\/evidence\/' \+ encodeURIComponent\(sourceId\) \+ '\/copy'/);
+  assert.match(view, /moveTitle\) moveTitle\.textContent = '创建快捷方式'/);
+  assert.match(view, /moveTitle\) moveTitle\.textContent = single \? '移动证据' : '批量移动证据'/);
+  assert.match(view, /moveSubmit\) moveSubmit\.textContent = '创建快捷方式'/);
+  assert.doesNotMatch(view, /evidenceCopyModal/);
   assert.doesNotMatch(view, /添加到其他目录/);
 });
 

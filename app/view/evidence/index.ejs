@@ -577,7 +577,8 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       <td>
         <div class="d-flex evidence-actions">
           <% if (canDownload) { %><button class="btn btn-sm btn-outline-primary" type="button" data-evidence-preview data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>" data-evidence-subtitle="<%= previewSubtitle %>" data-evidence-copy-source="<%= previewCopySource %>">预览</button><a class="btn btn-sm btn-outline-secondary" href="/evidence/<%= row.id %>/download">下载</a><% } %>
-          <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-copy data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>">创建快捷方式</button><% } %>
+          <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-copy data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>" data-evidence-code="<%= row.code || '' %>">创建快捷方式</button><% } %>
+          <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-move-row data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>" data-evidence-code="<%= row.code || '' %>">移动</button><% } %>
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceMetadata<%= row.id.replace(/-/g, '') %>">编辑</button><% } %>
           <% if (canReview && row.status === 'pending_review') { %>
             <form method="post" action="/evidence/<%= row.id %>/review"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>"><input type="hidden" name="status" value="active"><button class="btn btn-sm btn-success" type="submit">通过</button></form>
@@ -601,27 +602,6 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
 </table></div>
 <% if (pageCount > 1) { %><div class="card-footer d-flex align-items-center"><span class="small text-secondary">第 <%= page %> / <%= pageCount %> 页</span><nav class="ms-auto"><ul class="pagination pagination-sm mb-0"><li class="page-item <%= page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page - 1 }) %>">上一页</a></li><li class="page-item <%= page >= pageCount ? 'disabled' : '' %>"><a class="page-link" href="<%= filterUrl({ page: page + 1 }) %>">下一页</a></li></ul></nav></div><% } %>
 </div>
-
-<% if (canReview) { %>
-<div class="modal fade" id="evidenceCopyModal" tabindex="-1" aria-labelledby="evidenceCopyTitle" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
-    <form method="post" id="evidenceCopyForm">
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <input type="hidden" name="returnTo" value="<%= returnUrl %>">
-      <div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceCopyTitle">创建快捷方式</h2><div class="small text-secondary" data-evidence-copy-source></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
-      <div class="modal-body">
-        <label class="form-label" for="evidenceCopyCategory">目标目录</label>
-        <select class="form-select" id="evidenceCopyCategory" name="categoryId" required>
-          <option value="">请选择目标目录</option>
-          <% usableCategoryOptions.forEach(category => { %><option value="<%= category.id %>"><%= categoryOptionLabel(category) %></option><% }) %>
-        </select>
-        <div class="form-text mt-2">系统会新建一条业务证据记录，复用同一文件版本和底层存储内容，不会重复占用对象存储。该记录会标注为“引用副本”，之后可以独立审核、移动和维护。</div>
-      </div>
-      <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">创建快捷方式</button></div>
-    </form>
-  </div></div>
-</div>
-<% } %>
 
 <div class="modal fade evidence-preview-modal" id="evidencePreviewModal" tabindex="-1" aria-labelledby="evidencePreviewTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
@@ -710,7 +690,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <input type="hidden" name="returnTo" value="<%= returnUrl %>">
       <div data-move-selected-ids></div>
-      <div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceMoveTitle">批量移动证据</h2><div class="small text-secondary">已选 <span data-move-selected-count>0</span> 项</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+      <div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceMoveTitle" data-move-title>批量移动证据</h2><div class="small text-secondary" data-move-subtitle>已选 0 项</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
       <div class="modal-body">
         <label class="form-label" for="evidenceMoveSearch">查找目标目录</label>
         <input class="form-control form-control-sm mb-2" id="evidenceMoveSearch" data-move-search placeholder="输入目录名称、编号或分支" autocomplete="off">
@@ -724,9 +704,10 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
           <div class="small text-secondary p-2" data-move-empty hidden>没有匹配的目录</div>
         </div>
         <input type="hidden" name="categoryId" data-move-category>
-        <div class="form-text">目标目录会决定移动后的分支范围和候选资格。文件可以移动到虚拟目录中保存，但会从独立证据候选中排除。</div>
+        <div class="form-text" data-move-note>目标目录会决定移动后的分支范围和候选资格。文件可以移动到虚拟目录中保存，但会从独立证据候选中排除。</div>
+        <div class="form-text d-none" data-copy-note>系统会新建一条业务证据记录，复用同一文件版本和底层存储内容，不会重复占用对象存储。该记录会标注为“引用副本”，之后可以独立审核、移动和维护。</div>
       </div>
-      <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">移动到所选目录</button></div>
+      <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit" data-move-submit>移动到所选目录</button></div>
     </form>
   </div></div>
 </div>
@@ -911,15 +892,24 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       if (button.dataset.bound === 'true') return;
       button.dataset.bound = 'true';
       button.addEventListener('click', () => {
-        const modal = document.getElementById('evidenceCopyModal');
-        const form = document.getElementById('evidenceCopyForm');
-        const source = modal?.querySelector('[data-evidence-copy-source]');
-        const category = document.getElementById('evidenceCopyCategory');
-        if (!modal || !form || !category) return;
-        form.action = '/evidence/' + encodeURIComponent(button.dataset.evidenceId) + '/copy';
-        if (source) source.textContent = `源证据：${button.dataset.evidenceName || ''}`;
-        category.value = '';
-        bootstrap.Modal.getOrCreateInstance(modal).show();
+        openEvidenceMoveModal({
+          mode: 'copy',
+          sourceId: button.dataset.evidenceId,
+          sourceName: button.dataset.evidenceName || '',
+          sourceCode: button.dataset.evidenceCode || '',
+        });
+      });
+    });
+    document.querySelectorAll('[data-evidence-move-row]').forEach(button => {
+      if (button.dataset.bound === 'true') return;
+      button.dataset.bound = 'true';
+      button.addEventListener('click', () => {
+        openEvidenceMoveModal({
+          mode: 'move',
+          evidenceIds: [ button.dataset.evidenceId ],
+          sourceName: button.dataset.evidenceName || '',
+          sourceCode: button.dataset.evidenceCode || '',
+        });
       });
     });
   };
@@ -1018,7 +1008,11 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   const moveSearch = document.querySelector('[data-move-search]');
   const moveCategory = document.querySelector('[data-move-category]');
   const moveIds = document.querySelector('[data-move-selected-ids]');
-  const moveCount = document.querySelector('[data-move-selected-count]');
+  const moveTitle = document.querySelector('[data-move-title]');
+  const moveSubtitle = document.querySelector('[data-move-subtitle]');
+  const moveNote = document.querySelector('[data-move-note]');
+  const copyNote = document.querySelector('[data-copy-note]');
+  const moveSubmit = document.querySelector('[data-move-submit]');
   const moveEvidenceCenters = <%- JSON.stringify(evidenceCenters || []).replace(/</g, '\\u003c') %>;
   const currentFolderMove = <%- JSON.stringify(selectedCategory ? {
     id: selectedCategory.id,
@@ -1196,24 +1190,36 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     if (!response.ok || !Array.isArray(payload.data)) throw new Error(payload.message || '目录加载失败');
     renderMoveTree(payload.data);
   };
-  moveOpen?.addEventListener('click', async () => {
-    const selected = selectedEvidence();
-    if (!selected.length) {
-      window.showAppToast?.('请先选择证据');
-      return;
-    }
+  async function openEvidenceMoveModal({ mode = 'move', evidenceIds = [], sourceId = '', sourceName = '', sourceCode = '', bulk = false } = {}) {
+    const isCopy = mode === 'copy';
     if (!moveModalElement || !moveForm || !moveIds) {
-      window.showAppToast?.('批量移动窗口加载失败，请刷新页面后重试');
+      window.showAppToast?.(isCopy ? '快捷方式窗口加载失败，请刷新页面后重试' : '批量移动窗口加载失败，请刷新页面后重试');
       return;
     }
-    moveIds.replaceChildren(...selected.map(input => {
-      const hidden = document.createElement('input');
-      hidden.type = 'hidden';
-      hidden.name = 'evidenceIds';
-      hidden.value = input.value;
-      return hidden;
-    }));
-    if (moveCount) moveCount.textContent = String(selected.length);
+    const sourceLabel = `${sourceName || '未命名证据'}${sourceCode ? `（${sourceCode}）` : ''}`;
+    if (isCopy) {
+      moveForm.action = '/evidence/' + encodeURIComponent(sourceId) + '/copy';
+      moveIds.replaceChildren();
+      if (moveTitle) moveTitle.textContent = '创建快捷方式';
+      if (moveSubtitle) moveSubtitle.textContent = `源证据：${sourceLabel}`;
+      if (moveSubmit) moveSubmit.textContent = '创建快捷方式';
+    } else {
+      moveForm.action = '/evidence/batch/move';
+      moveIds.replaceChildren(...evidenceIds.map(id => {
+        const hidden = document.createElement('input');
+        hidden.type = 'hidden';
+        hidden.name = 'evidenceIds';
+        hidden.value = id;
+        return hidden;
+      }));
+      const single = evidenceIds.length === 1 && !bulk;
+      if (moveTitle) moveTitle.textContent = single ? '移动证据' : '批量移动证据';
+      if (moveSubtitle) moveSubtitle.textContent = single ? `证据：${sourceLabel}` : `已选 ${evidenceIds.length} 项`;
+      if (moveSubmit) moveSubmit.textContent = '移动到所选目录';
+    }
+    if (moveNote) moveNote.classList.toggle('d-none', isCopy);
+    if (copyNote) copyNote.classList.toggle('d-none', !isCopy);
+    if (moveCategory) moveCategory.value = '';
     if (moveSearch) moveSearch.value = '';
     try {
       await loadMoveTree();
@@ -1226,6 +1232,18 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       moveTree.append(failure);
       bootstrap.Modal.getOrCreateInstance(moveModalElement).show();
     }
+  }
+  moveOpen?.addEventListener('click', () => {
+    const selected = selectedEvidence();
+    if (!selected.length) {
+      window.showAppToast?.('请先选择证据');
+      return;
+    }
+    openEvidenceMoveModal({
+      mode: 'move',
+      bulk: true,
+      evidenceIds: selected.map(input => input.value),
+    });
   });
   moveForm?.addEventListener('submit', event => {
     if (moveCategory?.value) return;

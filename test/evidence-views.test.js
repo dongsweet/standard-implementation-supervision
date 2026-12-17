@@ -101,7 +101,10 @@ test('exposes the evidence library without the construction placeholder', () => 
   assert.match(view, /历史导入的名称记录，尚无附件/);
   assert.match(view, /action="\/evidence\/<%= row\.id %>\/review"/);
   assert.match(view, /data-evidence-copy/);
-  assert.match(view, /id="evidenceCopyModal"/);
+  assert.match(view, /id="evidenceMoveModal"/);
+  assert.match(view, /data-move-title/);
+  assert.match(view, /data-move-submit/);
+  assert.doesNotMatch(view, /evidenceCopyModal/);
   assert.match(view, /复用同一文件版本和底层存储内容/);
 });
 
