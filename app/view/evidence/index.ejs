@@ -692,6 +692,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
           <label class="form-label mb-1" id="evidenceFolderMoveTarget">目标父目录</label>
           <button class="btn btn-link btn-sm p-0" type="button" data-folder-move-expand-all>全部展开</button>
         </div>
+        <div class="small text-secondary mb-1 text-break" data-folder-move-selected-path>尚未选择目标父目录</div>
         <div class="evidence-move-tree" role="tree" aria-labelledby="evidenceFolderMoveTarget" data-folder-move-tree>
           <div class="small text-secondary p-2">正在加载目录…</div>
         </div>
@@ -717,6 +718,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
           <label class="form-label mb-1" id="evidenceMoveCategory">目标目录</label>
           <button class="btn btn-link btn-sm p-0" type="button" data-move-expand-all>全部展开</button>
         </div>
+        <div class="small text-secondary mb-1 text-break" data-move-selected-path>尚未选择目标目录</div>
         <div class="evidence-move-tree" role="tree" aria-labelledby="evidenceMoveCategory" data-move-tree>
           <div class="small text-secondary p-2" data-move-loading>正在加载目录…</div>
           <div class="small text-secondary p-2" data-move-empty hidden>没有匹配的目录</div>
@@ -1059,6 +1061,8 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   const selectMoveNode = node => {
     if (!moveCategory) return;
     moveCategory.value = node?.dataset.moveId || '';
+    const selectedPath = document.querySelector('[data-move-selected-path]');
+    if (selectedPath) selectedPath.textContent = node?.dataset.movePathLabel || '尚未选择目标目录';
     moveNodes.forEach(item => {
       const selected = item === node;
       item.classList.toggle('is-selected', selected);
@@ -1125,6 +1129,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       node.dataset.moveParent = parentId;
       node.dataset.movePath = pathIds.join(',');
       node.dataset.moveLabel = optionLabel(category).normalize('NFKC').toLowerCase();
+      node.dataset.movePathLabel = optionLabel(category);
       node.dataset.moveExpanded = 'false';
       node.dataset.moveFilterVisible = 'true';
       node.setAttribute('aria-selected', 'false');
@@ -1250,6 +1255,12 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     applyTreeVisibility();
     if (empty) empty.hidden = matched.length > 0;
   });
+  document.querySelector('[data-move-expand-all]')?.addEventListener('click', event => {
+    const expanded = event.currentTarget.textContent.trim() === '全部展开';
+    moveNodes.forEach(node => setExpandedState(node, expanded));
+    applyTreeVisibility();
+    event.currentTarget.textContent = expanded ? '全部收起' : '全部展开';
+  });
   const folderSetExpanded = (node, expanded) => {
     node.dataset.moveExpanded = String(expanded);
     node.querySelector('[data-move-toggle]')?.setAttribute('aria-expanded', String(expanded));
@@ -1268,6 +1279,8 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   const folderSelect = node => {
     if (!folderMoveParent) return;
     folderMoveParent.value = node?.dataset.moveId || '';
+    const selectedPath = document.querySelector('[data-folder-move-selected-path]');
+    if (selectedPath) selectedPath.textContent = node?.dataset.movePathLabel || '尚未选择目标父目录';
     folderMoveNodes.forEach(item => {
       const selected = item === node;
       item.classList.toggle('is-selected', selected);
@@ -1329,9 +1342,11 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       node.dataset.moveId = category.id;
       node.dataset.moveParent = parentId;
       node.dataset.movePath = pathIds.join(',');
-      node.dataset.moveLabel = pathIds.map(id => byId.get(id)).filter(Boolean)
+      const pathLabel = pathIds.map(id => byId.get(id)).filter(Boolean)
         .map(item => item.is_virtual ? labelFor(item) : item.name)
-        .join(' / ').normalize('NFKC').toLowerCase();
+        .join(' / ');
+      node.dataset.moveLabel = pathLabel.normalize('NFKC').toLowerCase();
+      node.dataset.movePathLabel = pathLabel;
       node.dataset.moveExpanded = 'false';
       node.dataset.moveFilterVisible = 'true';
       node.setAttribute('aria-selected', 'false');
