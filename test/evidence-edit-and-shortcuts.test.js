@@ -52,6 +52,13 @@ test('evidence edit form carries name and editable source paths', () => {
   assert.doesNotMatch(view, /添加到其他目录/);
 });
 
+test('metadata update persists the edited name and edited source paths', () => {
+  const repository = fs.readFileSync(path.join(root, 'app/repository/evidence.js'), 'utf8');
+  assert.match(repository, /import_source_paths = COALESCE\(\$12::jsonb, import_source_paths\)/);
+  assert.match(repository, /name = COALESCE\(\$13, name\)/);
+  assert.match(repository, /name \|\| null,/);
+});
+
 test('archive and reject remain available independently for pending review evidence', () => {
   const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
   assert.match(view, /row\.status === 'pending_review'[\s\S]*?status" value="rejected"[\s\S]*?驳回/);

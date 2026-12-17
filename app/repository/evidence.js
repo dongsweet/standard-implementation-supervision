@@ -1593,19 +1593,21 @@ class EvidenceRepository {
     });
   }
 
-  async updateMetadata({ projectId, evidenceId, cloudCenterId, categoryId, category, topic, evidencePeriod, description, confidentiality, effectiveFrom, effectiveTo, candidateEligible = true, sourcePaths, previousSourcePaths, actorId }) {
+  async updateMetadata({ projectId, evidenceId, name, cloudCenterId, categoryId, category, topic, evidencePeriod, description, confidentiality, effectiveFrom, effectiveTo, candidateEligible = true, sourcePaths, previousSourcePaths, actorId }) {
     const result = await this.pool.query(`
       UPDATE evidence_materials
       SET cloud_center_id = $3, category_id = $4, topic = $5,
           evidence_period = $6, description = $7, confidentiality = $8,
           effective_from = $9, effective_to = $10, candidate_eligible = $11,
           import_source_paths = COALESCE($12::jsonb, import_source_paths),
+          name = COALESCE($13, name),
           updated_at = now()
       WHERE id = $1 AND project_id = $2
       RETURNING *`, [
       evidenceId, projectId, cloudCenterId, categoryId, topic, evidencePeriod,
       description, confidentiality, effectiveFrom, effectiveTo, candidateEligible,
       sourcePaths === undefined ? null : JSON.stringify(sourcePaths),
+      name || null,
     ]);
     if (result.rowCount) {
       const version = await this.pool.query(`
@@ -1619,6 +1621,7 @@ class EvidenceRepository {
       });
       await this.recordAudit(this.pool, actorId, 'update_metadata', evidenceId, {
         category, topic, confidentiality,
+        ...(name ? { name } : {}),
         ...(sourcePaths === undefined ? {} : { sourcePaths, previousSourcePaths }),
       });
     }
