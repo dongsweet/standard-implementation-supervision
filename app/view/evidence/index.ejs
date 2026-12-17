@@ -136,7 +136,6 @@ const categoryUsable = category => {
   return ancestry.every(id => categoriesById.get(id)?.is_active);
 };
 const usableCategoryOptions = categoryOptions.filter(categoryUsable);
-const usableCategoryIds = new Set(usableCategoryOptions.map(category => category.id));
 
 %>
 <style>
@@ -578,9 +577,8 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
       <td>
         <div class="d-flex evidence-actions">
           <% if (canDownload) { %><button class="btn btn-sm btn-outline-primary" type="button" data-evidence-preview data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>" data-evidence-subtitle="<%= previewSubtitle %>" data-evidence-copy-source="<%= previewCopySource %>">预览</button><a class="btn btn-sm btn-outline-secondary" href="/evidence/<%= row.id %>/download">下载</a><% } %>
-          <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-rename data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>">重命名</button><% } %>
-          <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-copy data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>">添加到其他目录</button><% } %>
-          <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceMetadata<%= row.id.replace(/-/g, '') %>">维护信息</button><% } %>
+          <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-copy data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>">创建快捷方式</button><% } %>
+          <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceMetadata<%= row.id.replace(/-/g, '') %>">编辑</button><% } %>
           <% if (canReview && row.status === 'pending_review') { %>
             <form method="post" action="/evidence/<%= row.id %>/review"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>"><input type="hidden" name="status" value="active"><button class="btn btn-sm btn-success" type="submit">通过</button></form>
             <form method="post" action="/evidence/<%= row.id %>/review" data-confirm="确认驳回这项证据？"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>"><input type="hidden" name="status" value="rejected"><button class="btn btn-sm btn-outline-danger" type="submit">驳回</button></form>
@@ -610,16 +608,16 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
     <form method="post" id="evidenceCopyForm">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <input type="hidden" name="returnTo" value="<%= returnUrl %>">
-      <div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceCopyTitle">添加到其他目录</h2><div class="small text-secondary" data-evidence-copy-source></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+      <div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceCopyTitle">创建快捷方式</h2><div class="small text-secondary" data-evidence-copy-source></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
       <div class="modal-body">
         <label class="form-label" for="evidenceCopyCategory">目标目录</label>
         <select class="form-select" id="evidenceCopyCategory" name="categoryId" required>
           <option value="">请选择目标目录</option>
           <% usableCategoryOptions.forEach(category => { %><option value="<%= category.id %>"><%= categoryOptionLabel(category) %></option><% }) %>
         </select>
-        <div class="form-text mt-2">系统会新建一条业务证据记录，但复用同一文件版本和底层存储内容。两条记录之后可以独立审核、移动和维护。</div>
+        <div class="form-text mt-2">系统会新建一条业务证据记录，复用同一文件版本和底层存储内容，不会重复占用对象存储。该记录会标注为“引用副本”，之后可以独立审核、移动和维护。</div>
       </div>
-      <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">添加到目录</button></div>
+      <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">创建快捷方式</button></div>
     </form>
   </div></div>
 </div>
@@ -665,20 +663,16 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
 %>
 <div class="modal fade" id="evidenceMetadata<%= row.id.replace(/-/g, '') %>" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
   <form method="post" action="/evidence/<%= row.id %>/metadata"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>">
-    <div class="modal-header"><h2 class="modal-title fs-5">维护证据信息</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+    <div class="modal-header"><h2 class="modal-title fs-5">编辑证据信息</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
     <div class="modal-body"><div class="row g-3">
-      <div class="col-md-6"><label class="form-label">目录</label><select class="form-select" name="categoryId" required><option value="">请选择目录</option><% categoryOptions.filter(category => usableCategoryIds.has(category.id) || category.id === row.category_id).forEach(category => { %><option value="<%= category.id %>" <%= row.category_id === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %></option><% }) %></select></div>
-      <div class="col-md-6"><label class="form-label">业务主题</label><input class="form-control" name="topic" maxlength="500" value="<%= row.topic || '' %>"></div>
-      <div class="col-md-6"><label class="form-label">证据周期</label><input class="form-control" name="period" maxlength="20" value="<%= row.evidence_period || 'baseline' %>" placeholder="baseline、2026、2026-06 或 2026-Q2"></div>
-      <div class="col-12"><label class="form-label">原始来源<% if (metadataSources.length > 1) { %> · <%= metadataSources.length %> 处<% } %></label>
-        <% if (metadataSources.length) { %><ol class="small evidence-source-list"><% metadataSources.forEach(source => { %><li class="evidence-source-path"><%= source %></li><% }) %></ol><% } else { %><div class="small text-warning">原始来源待补充</div><% } %>
+      <div class="col-12"><label class="form-label" for="evidenceEditName<%= row.id.replace(/-/g, '') %>">证据名称</label><input class="form-control" id="evidenceEditName<%= row.id.replace(/-/g, '') %>" name="name" maxlength="500" required value="<%= row.name %>"></div>
+      <div class="col-12"><label class="form-label" for="evidenceEditSources<%= row.id.replace(/-/g, '') %>">原始来源<% if (metadataSources.length > 1) { %> · <%= metadataSources.length %> 处<% } %></label>
+        <textarea class="form-control" id="evidenceEditSources<%= row.id.replace(/-/g, '') %>" name="sourcePaths" rows="4" maxlength="10000" placeholder="每行一条原始来源路径，可直接修改"><%= metadataSources.join('\n') %></textarea>
+        <div class="form-text">原始来源是来源追溯记录，可按实际情况修正；每行一条，最多 50 处。空行会被忽略。</div>
       </div>
       <div class="col-12"><label class="form-label">说明</label><textarea class="form-control" name="description" rows="3" maxlength="2000"><%= editableDescription %></textarea></div>
-      <div class="col-md-4"><label class="form-label">敏感级别</label><select class="form-select" name="confidentiality"><% Object.entries(confidentialityLabels).forEach(([value, label]) => { %><option value="<%= value %>" <%= row.confidentiality === value ? 'selected' : '' %>><%= label %></option><% }) %></select></div>
-      <div class="col-md-4"><label class="form-label">生效日期</label><input class="form-control" name="effectiveFrom" type="date" value="<%= row.effective_from || '' %>"></div>
-      <div class="col-md-4"><label class="form-label">失效日期</label><input class="form-control" name="effectiveTo" type="date" value="<%= row.effective_to || '' %>"></div>
     </div></div>
-    <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存信息</button></div>
+    <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存修改</button></div>
   </form>
 </div></div></div>
 <% }) } %>
@@ -709,17 +703,6 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
 </div>
 <% } %>
 <% if (canReview) { %>
-<div class="modal fade" id="evidenceRenameModal" tabindex="-1" aria-labelledby="evidenceRenameTitle" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-    <form method="post" id="evidenceRenameForm">
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <input type="hidden" name="returnTo" value="<%= returnUrl %>">
-      <div class="modal-header"><h2 class="modal-title fs-5" id="evidenceRenameTitle">重命名证据</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
-      <div class="modal-body"><label class="form-label" for="evidenceRenameInput">证据名称</label><input class="form-control" id="evidenceRenameInput" name="name" maxlength="500" required></div>
-      <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存名称</button></div>
-    </form>
-  </div></div>
-</div>
 <div class="modal fade" id="evidenceMoveModal" tabindex="-1" aria-labelledby="evidenceMoveTitle" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
     <form method="post" action="/evidence/batch/move" id="evidenceMoveForm">
@@ -921,22 +904,6 @@ const usableCategoryIds = new Set(usableCategoryOptions.map(category => category
       if (button.dataset.bound === 'true') return;
       button.dataset.bound = 'true';
       button.addEventListener('click', () => openEvidencePreview(button));
-    });
-    document.querySelectorAll('[data-evidence-rename]').forEach(button => {
-      if (button.dataset.bound === 'true') return;
-      button.dataset.bound = 'true';
-      button.addEventListener('click', () => {
-        const renameModal = document.getElementById('evidenceRenameModal');
-        const renameForm = document.getElementById('evidenceRenameForm');
-        const renameInput = document.getElementById('evidenceRenameInput');
-        if (!renameModal || !renameForm || !renameInput) {
-          window.showAppToast?.('重命名窗口加载失败，请刷新页面后重试');
-          return;
-        }
-        renameForm.action = '/evidence/' + encodeURIComponent(button.dataset.evidenceId) + '/rename';
-        renameInput.value = button.dataset.evidenceName || '';
-        bootstrap.Modal.getOrCreateInstance(renameModal).show();
-      });
     });
     document.querySelectorAll('[data-evidence-copy]').forEach(button => {
       if (button.dataset.bound === 'true') return;

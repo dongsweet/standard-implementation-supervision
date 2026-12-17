@@ -436,13 +436,13 @@ class EvidenceController extends Controller {
       );
       this.ctx.redirect(appendNotice(
         safeReturnTo(body.returnTo),
-        '已添加到目标目录，新记录等待审核'
+        '已创建快捷方式，新记录等待审核'
       ));
     } catch (error) {
       if ([ 400, 404, 409 ].includes(error.status)) {
         this.ctx.redirect(appendNotice(
           safeReturnTo(body.returnTo),
-          '添加到其他目录失败：' + error.message,
+          '创建快捷方式失败：' + error.message,
           { kind: 'modal' }
         ));
         return;

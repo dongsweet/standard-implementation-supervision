@@ -6,6 +6,7 @@ const Service = require('egg').Service;
 const EvidenceRepository = require('../repository/evidence');
 const { validateEvidenceFile } = require('../lib/evidenceFile');
 const { normalizeEvidencePeriod } = require('../lib/evidencePeriods');
+const { mergeEditableEvidenceFields, normalizeSourcePathsInput } = require('../lib/evidenceMetadataEdit');
 const { previewKind } = require('../lib/evidencePreview');
 const {
   branchCategoryIdsForCenter,
@@ -425,6 +426,7 @@ class EvidenceService extends Service {
       this.ctx.throw(400, error.message);
     }
     const metadata = this.normalizeMetadata(payload, fileInfo.originalFilename);
+    if (!metadata.categoryId) this.ctx.throw(400, '请选择证据目录');
     if (!await this.repository.cloudCenterBelongsToProject(projectId, metadata.cloudCenterId)) {
       this.ctx.throw(400, '分支机构不属于当前项目');
     }
@@ -480,6 +482,9 @@ class EvidenceService extends Service {
     const name = value(payload.name) || fallbackName;
     const categoryId = value(payload.categoryId) || null;
     const topic = value(payload.topic) || null;
+    const sourcePaths = Object.prototype.hasOwnProperty.call(payload || {}, 'sourcePaths')
+      ? payload.sourcePaths
+      : undefined;
     let evidencePeriod;
     try {
       evidencePeriod = normalizeEvidencePeriod(payload.period);
@@ -492,7 +497,6 @@ class EvidenceService extends Service {
     const effectiveFrom = value(payload.effectiveFrom) || null;
     const effectiveTo = value(payload.effectiveTo) || null;
     if (name.length > 500) this.ctx.throw(400, '证据名称不能超过500个字符');
-    if (!categoryId) this.ctx.throw(400, '请选择证据目录');
     if (code && code.length > 100) this.ctx.throw(400, '证据编号不能超过100个字符');
     if (topic && topic.length > 500) this.ctx.throw(400, '证据主题不能超过500个字符');
     if (description && description.length > 2000) this.ctx.throw(400, '证据说明不能超过2000个字符');
@@ -510,6 +514,7 @@ class EvidenceService extends Service {
       confidentiality,
       effectiveFrom,
       effectiveTo,
+      ...(sourcePaths === undefined ? {} : { sourcePaths }),
       cloudCenterId: value(payload.cloudCenterId) || null,
     };
   }
@@ -779,22 +784,38 @@ class EvidenceService extends Service {
 
   async updateMetadata(projectId, evidenceId, payload, actorId) {
     this.requireReview(projectId);
-    const metadata = this.normalizeMetadata(payload, '占位名称');
+    const current = await this.repository.findEvidenceForMetadata(projectId, evidenceId);
+    if (!current) this.ctx.throw(404, '证据不存在');
+    const metadata = this.normalizeMetadata(mergeEditableEvidenceFields(current, payload || {}), current.name);
+    if (metadata.sourcePaths !== undefined) metadata.sourcePaths = this.normalizeSourcePaths(metadata.sourcePaths);
     if (!await this.repository.cloudCenterBelongsToProject(projectId, metadata.cloudCenterId)) {
       this.ctx.throw(400, '分支机构不属于当前项目');
     }
     const category = await this.requireCategory(projectId, metadata.categoryId);
-    if (!category.is_periodic) metadata.evidencePeriod = 'baseline';
+    if (category && !category.is_periodic) metadata.evidencePeriod = 'baseline';
+    const categoryChanged = String(metadata.categoryId || '') !== String(current.category_id || '');
     const result = await this.repository.updateMetadata({
       projectId,
       evidenceId,
       ...metadata,
+      previousSourcePaths: current.import_source_paths || [],
       category: category?.name || null,
-      candidateEligible: category?.candidate_eligible !== false,
+      candidateEligible: categoryChanged
+        ? category?.candidate_eligible !== false
+        : current.candidate_eligible !== false,
       actorId,
     });
     if (!result) this.ctx.throw(404, '证据不存在');
     return result;
+  }
+
+  normalizeSourcePaths(sourcePaths) {
+    try {
+      return normalizeSourcePathsInput(sourcePaths);
+    } catch (error) {
+      if (error.code === 'INVALID_EVIDENCE_SOURCE_PATHS') this.ctx.throw(400, error.message);
+      throw error;
+    }
   }
 
   async linkAnswer(projectId, answerId, evidenceId, actorId) {

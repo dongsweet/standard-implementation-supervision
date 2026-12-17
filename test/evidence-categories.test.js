@@ -169,7 +169,7 @@ test('filters evidence by project category id instead of free-text category', as
 
 test('new file evidence metadata requires a project category in the backend', () => {
   const service = fs.readFileSync(path.join(__dirname, '../app/service/evidence.js'), 'utf8');
-  assert.match(service, /if \(!categoryId\) this\.ctx\.throw\(400, '请选择证据目录'\)/);
+  assert.match(service, /if \(!metadata\.categoryId\) this\.ctx\.throw\(400, '请选择证据目录'\)/);
   assert.match(service, /const category = await this\.requireCategory\(projectId, metadata\.categoryId\)/);
 });
 

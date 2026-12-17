@@ -1051,12 +1051,17 @@ class EvidenceRepository {
     }
   }
 
-  async renameEvidence({ projectId, evidenceId, name, actorId }) {
+  async renameEvidence({ projectId, evidenceId, name, sourcePaths, actorId }) {
     const result = await this.pool.query(`
       UPDATE evidence_materials
-      SET name = $3, updated_at = now()
+      SET name = $3,
+          import_source_paths = COALESCE($4::jsonb, import_source_paths),
+          updated_at = now()
       WHERE id = $1 AND project_id = $2 AND evidence_kind = 'file'
-      RETURNING *`, [ evidenceId, projectId, name ]);
+      RETURNING *`, [
+      evidenceId, projectId, name,
+      sourcePaths === undefined ? null : JSON.stringify(sourcePaths),
+    ]);
     if (!result.rowCount) return null;
     const version = await this.pool.query(`
       SELECT original_filename FROM evidence_versions
@@ -1068,7 +1073,10 @@ class EvidenceRepository {
       originalFilename: version.rows[0]?.original_filename,
       sourcePaths: result.rows[0].import_source_paths || [],
     });
-    await this.recordAudit(this.pool, actorId, 'rename', evidenceId, { name });
+    await this.recordAudit(this.pool, actorId, 'rename', evidenceId, {
+      name,
+      ...(sourcePaths === undefined ? {} : { sourcePaths }),
+    });
     return result.rows[0];
   }
 
@@ -1137,12 +1145,12 @@ class EvidenceRepository {
       }
       const original = source.rows[0];
       if (original.evidence_kind !== 'file') {
-        const error = new Error('只能复制文件证据');
+        const error = new Error('只能为文件证据创建快捷方式');
         error.code = 'EVIDENCE_NOT_FILE';
         throw error;
       }
       if ([ 'archived', 'rejected' ].includes(original.status)) {
-        const error = new Error('已归档或已驳回的证据不能复制');
+        const error = new Error('已归档或已驳回的证据不能创建快捷方式');
         error.code = 'EVIDENCE_COPY_STATUS';
         throw error;
       }
@@ -1164,7 +1172,7 @@ class EvidenceRepository {
         WHERE project_id=$1 AND category_id=$2 AND copied_from_evidence_id=$3
         LIMIT 1`, [ projectId, categoryId, original.id ]);
       if (existingCopy.rowCount) {
-        const error = new Error('该证据已添加到这个目录');
+        const error = new Error('该证据已在这个目录创建过快捷方式');
         error.code = 'EVIDENCE_COPY_EXISTS';
         throw error;
       }
@@ -1585,17 +1593,19 @@ class EvidenceRepository {
     });
   }
 
-  async updateMetadata({ projectId, evidenceId, cloudCenterId, categoryId, category, topic, evidencePeriod, description, confidentiality, effectiveFrom, effectiveTo, candidateEligible = true, actorId }) {
+  async updateMetadata({ projectId, evidenceId, cloudCenterId, categoryId, category, topic, evidencePeriod, description, confidentiality, effectiveFrom, effectiveTo, candidateEligible = true, sourcePaths, previousSourcePaths, actorId }) {
     const result = await this.pool.query(`
       UPDATE evidence_materials
       SET cloud_center_id = $3, category_id = $4, topic = $5,
           evidence_period = $6, description = $7, confidentiality = $8,
           effective_from = $9, effective_to = $10, candidate_eligible = $11,
+          import_source_paths = COALESCE($12::jsonb, import_source_paths),
           updated_at = now()
       WHERE id = $1 AND project_id = $2
       RETURNING *`, [
       evidenceId, projectId, cloudCenterId, categoryId, topic, evidencePeriod,
       description, confidentiality, effectiveFrom, effectiveTo, candidateEligible,
+      sourcePaths === undefined ? null : JSON.stringify(sourcePaths),
     ]);
     if (result.rowCount) {
       const version = await this.pool.query(`
@@ -1609,8 +1619,19 @@ class EvidenceRepository {
       });
       await this.recordAudit(this.pool, actorId, 'update_metadata', evidenceId, {
         category, topic, confidentiality,
+        ...(sourcePaths === undefined ? {} : { sourcePaths, previousSourcePaths }),
       });
     }
+    return result.rows[0] || null;
+  }
+
+  async findEvidenceForMetadata(projectId, evidenceId) {
+    const result = await this.pool.query(`
+      SELECT id, project_id, name, code, category_id, cloud_center_id, topic, evidence_period,
+             description, confidentiality, effective_from, effective_to, candidate_eligible,
+             import_source_paths
+      FROM evidence_materials
+      WHERE id = $1 AND project_id = $2 AND evidence_kind = 'file'`, [ evidenceId, projectId ]);
     return result.rows[0] || null;
   }
 

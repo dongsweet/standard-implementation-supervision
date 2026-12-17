@@ -45,7 +45,7 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /预览生成失败，请下载原文件/);
   assert.match(view, /const metadataSources = Array\.isArray\(row\.import_source_paths\)/);
   assert.match(view, /原始来源<% if \(metadataSources\.length > 1\)/);
-  assert.match(view, /metadataSources\.forEach\(source =>/);
+  assert.match(view, /metadataSources\.join\('\\n'\)/);
   assert.match(view, /const editableDescription = sourceDescription\.startsWith\('来源：'\) \? ''/);
   assert.match(view, /个目录/);
   assert.match(view, /证据目录/);
