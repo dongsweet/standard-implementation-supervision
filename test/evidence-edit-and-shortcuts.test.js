@@ -34,6 +34,20 @@ test('metadata edit merges name and source paths without clearing untouched fiel
   assert.equal(normalizeSourcePathsInput(undefined), undefined);
 });
 
+test('metadata edit keeps generated source description when the form did not change it', () => {
+  const { mergeEditableEvidenceFields } = require('../app/lib/evidenceMetadataEdit');
+  const current = {
+    name: '原证据', code: null, category_id: 'category-1', cloud_center_id: null,
+    topic: '公共', evidence_period: 'baseline',
+    description: '来源：15 组织与人员安全\\文件.pdf',
+    confidentiality: 'internal', effective_from: null, effective_to: null,
+  };
+  const kept = mergeEditableEvidenceFields(current, { name: '新名称', description: '' });
+  assert.equal(kept.description, current.description);
+  const manual = mergeEditableEvidenceFields({ ...current, description: '手写说明' }, { description: '' });
+  assert.equal(manual.description, '');
+});
+
 test('evidence edit form carries name and editable source paths', () => {
   const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
   assert.match(view, /<h2 class="modal-title fs-5">编辑证据信息<\/h2>/);
