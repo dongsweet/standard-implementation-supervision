@@ -385,6 +385,9 @@ test('exposes archive, delete, batch selection, move, and rename controls', () =
   assert.match(view, /moveCategory\.value = node\?\.dataset\.moveId \|\| ''/);
   assert.match(view, /const applyTreeVisibility = \(\) =>/);
   assert.match(view, /const visible = parentVisible && matchesSearch/);
+  assert.match(view, /const appendHierarchy = \(container, childrenByParentMap\) =>/);
+  assert.match(view, /appendHierarchy\(moveTree, childrenByParent\);/);
+  assert.match(view, /appendHierarchy\(folderMoveTree, folderMoveChildren\);/);
   assert.match(view, /data-move-expand-all/);
   assert.match(view, /const loadMoveTree = async \(\) =>/);
   assert.match(view, /fetch\('\/api\/evidence\/categories'/);

@@ -1047,6 +1047,15 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     };
     walk('', true);
   };
+  const appendHierarchy = (container, childrenByParentMap) => {
+    const visit = parentId => {
+      for (const child of childrenByParentMap.get(parentId) || []) {
+        container.append(child);
+        visit(child.dataset.moveId);
+      }
+    };
+    visit('');
+  };
   const selectMoveNode = node => {
     if (!moveCategory) return;
     moveCategory.value = node?.dataset.moveId || '';
@@ -1153,11 +1162,11 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
         event.preventDefault();
         selectMoveNode(node);
       });
-      moveTree.append(node);
       moveNodes.push(node);
       if (!childrenByParent.has(parentId)) childrenByParent.set(parentId, []);
       childrenByParent.get(parentId).push(node);
     }
+    appendHierarchy(moveTree, childrenByParent);
     const empty = document.createElement('div');
     empty.className = 'small text-secondary p-2';
     empty.dataset.moveEmpty = '';
@@ -1360,11 +1369,11 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
         event.preventDefault();
         folderSelect(node);
       });
-      folderMoveTree.append(node);
       folderMoveNodes.push(node);
       if (!folderMoveChildren.has(parentId)) folderMoveChildren.set(parentId, []);
       folderMoveChildren.get(parentId).push(node);
     }
+    appendHierarchy(folderMoveTree, folderMoveChildren);
     const empty = document.createElement('div');
     empty.className = 'small text-secondary p-2';
     empty.dataset.moveEmpty = '';
