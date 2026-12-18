@@ -24,6 +24,10 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /evidence-directory-properties/);
   assert.match(view, /<div class="ms-auto d-flex flex-wrap align-items-center gap-2 evidence-directory-properties">/);
   assert.match(view, /data-evidence-preview/);
+  assert.doesNotMatch(view, /<a class="btn btn-sm btn-outline-secondary" href="\/evidence\/inbox">待审核<\/a>/);
+  assert.doesNotMatch(view, /<a class="btn btn-sm btn-outline-secondary" href="\/evidence\/duplicates">重复治理<\/a>/);
+  assert.doesNotMatch(view, /<% if \(!inboxMode && selectedCategory\) \{ %><a class="btn btn-sm btn-outline-secondary" href="\/evidence">证据库<\/a><% \} %>/);
+  assert.match(view, /<li class="breadcrumb-item"><a href="\/evidence">证据库<\/a><\/li>/);
   assert.match(view, /@media \(max-width:1899\.98px\)/);
   assert.match(view, /@media \(max-width:1899\.98px\) \{\s*\.evidence-table \{ min-width:0; \}/);
   assert.match(view, /\.evidence-table th:last-child, \.evidence-table td:last-child \{ position:sticky; right:0; z-index:1; background-color:var\(--bs-table-bg\); border-left:1px solid var\(--bs-border-color\); \}/);

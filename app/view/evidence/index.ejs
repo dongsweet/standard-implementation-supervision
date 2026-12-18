@@ -267,7 +267,6 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       <% if (!inboxMode && !selectedCategory && filters.scope !== 'all') { %><span class="badge text-bg-light border"><%= categories.filter(category => !category.parent_id).length %> 个目录</span><% } %>
     </div>
     <div class="ms-auto d-flex flex-wrap gap-2">
-      <% if (!inboxMode && selectedCategory) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
       <% if (!inboxMode && selectedCategory?.reference_package_id) { %><a class="btn btn-sm btn-outline-primary" href="/evidence/packages/<%= selectedCategory.reference_package_id %>/download">下载目录内容</a><% } %>
       <% if (!inboxMode && canReview) { %>
         <% if (selectedCategory) { %>
@@ -284,8 +283,6 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
         <% } else { %>
           <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#evidenceFolderCreatePanel" aria-expanded="false" aria-controls="evidenceFolderCreatePanel">新建一级目录</button>
         <% } %>
-        <a class="btn btn-sm btn-outline-secondary" href="/evidence/inbox">待审核</a>
-        <a class="btn btn-sm btn-outline-secondary" href="/evidence/duplicates">重复治理</a>
       <% } %>
       <% if (inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
       <% if (canContribute) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceUploadModal">上传证据</button><% } %>
