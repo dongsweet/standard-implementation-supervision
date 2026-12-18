@@ -248,6 +248,11 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     .evidence-table { min-width:78rem; }
     .evidence-table th:last-child, .evidence-table td:last-child { width:15rem; min-width:15rem; }
   }
+  @media (max-width:991.98px) {
+    .evidence-table th:last-child, .evidence-table td:last-child { width:10rem; min-width:10rem; padding-left:.3rem; padding-right:.3rem; }
+    .evidence-actions { gap:.2rem !important; }
+    .evidence-actions .btn { padding:.12rem .3rem; font-size:.7rem; line-height:1.2; }
+  }
 </style>
 <div class="evidence-browser-layout<%= inboxMode ? ' is-sidebar-hidden' : '' %>" data-evidence-browser-layout>
 <% if (!inboxMode) { %>
