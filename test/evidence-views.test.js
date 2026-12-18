@@ -35,6 +35,10 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /@container evidence-table \(max-width:80rem\) \{[\s\S]*?\.evidence-table th:last-child, \.evidence-table td:last-child \{ width:12rem; min-width:12rem;/);
   assert.match(view, /@container evidence-table \(max-width:64rem\) \{[\s\S]*?\.evidence-table th:last-child, \.evidence-table td:last-child \{ width:10rem; min-width:10rem; \}/);
   assert.match(view, /@media \(max-width:1899\.98px\) \{\s*\.evidence-table \{ min-width:0; \}/);
+  assert.match(view, /\.evidence-table \{ min-width:0; width:100%; \}/);
+  assert.match(view, /\.evidence-table th, \.evidence-table td \{ overflow-wrap:break-word; \}/);
+  assert.doesNotMatch(view, /\.evidence-table \{ min-width:86rem; \}/);
+  assert.doesNotMatch(view, /\.evidence-table \{ min-width:78rem; \}/);
   assert.match(view, /\.evidence-table th:last-child, \.evidence-table td:last-child \{ position:sticky; right:0; z-index:1; background-color:var\(--bs-table-bg\); border-left:1px solid var\(--bs-border-color\); \}/);
   assert.match(view, /\.evidence-actions \{ flex-wrap:wrap; \}/);
   assert.match(view, /const isCopy = Boolean\(row\.copied_from_evidence_id\)/);
