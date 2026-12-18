@@ -219,7 +219,9 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   .evidence-sidebar-toggle { width:2rem; height:2rem; flex:0 0 auto; display:inline-grid; place-items:center; border:1px solid var(--bs-border-color); border-radius:.35rem; background:var(--bs-body-bg); color:var(--bs-secondary-color); }
   .evidence-sidebar-toggle:hover { color:var(--bs-primary); border-color:var(--bs-primary); }
   .evidence-sidebar-body { min-height:0; flex:1 1 auto; display:flex; flex-direction:column; }
-  .evidence-sidebar-tree { min-height:0; overflow:auto; padding:.35rem; }
+  .evidence-sidebar-actions { flex:0 0 auto; display:flex; justify-content:flex-end; padding:.35rem .55rem .1rem; }
+  .evidence-sidebar-expand-all { padding:0; border:0; background:transparent; color:var(--bs-primary); font-size:.78rem; }
+  .evidence-sidebar-tree { min-height:0; flex:1 1 auto; overflow:auto; padding:.35rem; }
   .evidence-sidebar-branch { min-width:0; }
   .evidence-sidebar-row { min-width:0; display:flex; align-items:center; gap:.2rem; min-height:1.85rem; padding:.15rem .3rem; border-radius:.3rem; }
   .evidence-sidebar-row:hover { background:var(--bs-tertiary-bg); }
@@ -251,6 +253,9 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
 <% if (!inboxMode) { %>
 <aside class="evidence-directory-sidebar" data-evidence-sidebar aria-label="证据目录树">
   <div class="evidence-sidebar-body">
+    <div class="evidence-sidebar-actions">
+      <button class="evidence-sidebar-expand-all" type="button" data-evidence-sidebar-expand-all>全部展开</button>
+    </div>
     <div class="evidence-sidebar-tree" data-evidence-sidebar-tree>
       <div class="evidence-sidebar-empty">正在加载目录…</div>
     </div>
@@ -1090,6 +1095,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   if (sidebarElement) {
     const sidebarTree = sidebarElement.querySelector('[data-evidence-sidebar-tree]');
     const sidebarToggle = document.querySelector('[data-evidence-sidebar-toggle]');
+    const sidebarExpandAll = sidebarElement.querySelector('[data-evidence-sidebar-expand-all]');
     const sidebarSelectedId = <%- JSON.stringify(selectedCategory?.id || '').replace(/</g, '\\u003c') %>;
     const sidebarCollapseKey = 'evidenceSidebarCollapsed';
     const setSidebarCollapsed = (collapsed, persist = true) => {
@@ -1142,6 +1148,12 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       }
       entry.children.hidden = !expand;
       entry.toggle.setAttribute('aria-expanded', String(expand));
+    };
+    const sidebarExpandSubtree = categoryId => {
+      const children = sidebarChildren.get(categoryId) || [];
+      if (!children.length) return;
+      sidebarExpand(categoryId, true);
+      for (const child of children) sidebarExpandSubtree(child.id);
     };
     const createSidebarBranch = (category, depth) => {
       const branch = document.createElement('div');
@@ -1196,6 +1208,19 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       sidebarElement.querySelectorAll('.evidence-sidebar-row.is-drop-target')
         .forEach(row => row.classList.remove('is-drop-target'));
     };
+    sidebarExpandAll?.addEventListener('click', event => {
+      const expand = event.currentTarget.textContent.trim() === '全部展开';
+      if (expand) {
+        for (const root of sidebarChildren.get('') || []) sidebarExpandSubtree(root.id);
+      } else {
+        sidebarNodes.forEach((entry, categoryId) => {
+          entry.children.hidden = true;
+          entry.toggle.setAttribute('aria-expanded', 'false');
+          sidebarNodes.set(categoryId, entry);
+        });
+      }
+      event.currentTarget.textContent = expand ? '全部收起' : '全部展开';
+    });
     let sidebarDrag = null;
     document.addEventListener('dragstart', event => {
       const row = event.target.closest?.('tr[data-evidence-drag-id]');
@@ -1303,6 +1328,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
           const pathIds = Array.isArray(selected.path_ids) ? selected.path_ids.map(String) : [];
           for (const id of pathIds.slice(0, -1)) sidebarExpand(id, true);
         }
+        if (sidebarExpandAll) sidebarExpandAll.textContent = '全部展开';
       } catch (error) {
         sidebarTree.replaceChildren();
         const failure = document.createElement('div');

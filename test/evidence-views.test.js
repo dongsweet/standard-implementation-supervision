@@ -119,6 +119,10 @@ test('renders a collapsible directory sidebar and supports dragging evidence ont
   assert.match(view, /class="evidence-directory-sidebar" data-evidence-sidebar/);
   assert.match(view, /data-evidence-sidebar-toggle/);
   assert.match(view, /data-evidence-sidebar-tree/);
+  assert.match(view, /data-evidence-sidebar-expand-all/);
+  assert.match(view, /const sidebarExpandSubtree = categoryId =>/);
+  assert.match(view, /sidebarExpandAll\?\.addEventListener\('click'/);
+  assert.match(view, /event\.currentTarget\.textContent = expand \? '全部收起' : '全部展开'/);
   assert.match(view, /\.app-main \{ overflow:hidden !important; \}/);
   assert.match(view, /\.evidence-browser-layout \{ display:grid; grid-template-columns:minmax\(15rem,17rem\) minmax\(0,1fr\); gap:1rem; height:calc\(100dvh - 9rem\); min-height:20rem; align-items:stretch; overflow:hidden; \}/);
   assert.match(view, /\.evidence-browser-main \{ min-width:0; height:100%; display:flex; flex-direction:column; gap:\.75rem; overflow:hidden; padding-right:\.2rem; \}/);
