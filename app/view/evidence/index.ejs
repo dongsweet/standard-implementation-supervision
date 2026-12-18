@@ -155,7 +155,6 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   .evidence-folder-meta { font-size:.78rem; color:var(--bs-secondary-color); }
   .evidence-folder-attributes { display:flex; flex-wrap:wrap; gap:.25rem; }
   .evidence-folder-attributes span { padding:.1rem .35rem; border-radius:.25rem; background:var(--bs-tertiary-bg); color:var(--bs-secondary-color); font-size:.72rem; }
-  .evidence-directory-properties { background:var(--bs-tertiary-bg); }
   .evidence-breadcrumb .breadcrumb { margin-bottom:0; }
   .evidence-period-badge { font-size:.72rem; }
   .evidence-table { min-width:86rem; }
@@ -304,18 +303,15 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
         <% } %>
       </ol>
     </nav>
-    <span class="small text-secondary ms-auto">当前：<% if (filters.scope === 'all') { %>全部目录（全项目查找）<% } else if (selectedCategory?.is_virtual) { %><span class="<%= folderBranchLabel(selectedCategory) === '公共' ? 'text-secondary' : '' %>"><%= virtualFolderLabel(selectedCategory) %></span><% } else { %><%= selectedCategory ? selectedCategoryLabel : '证据库' %><% } %></span>
-  </div>
-  <% if (selectedCategory && filters.scope !== 'all') { %>
-  <div class="border-top px-3 py-2 evidence-directory-properties">
-    <div class="d-flex flex-wrap align-items-center gap-2">
-      <% if (selectedCategory.is_virtual) { %><span class="<%= folderBranchLabel(selectedCategory) === '公共' ? 'text-secondary fw-semibold' : 'fw-semibold' %>"><%= virtualFolderLabel(selectedCategory) %></span><% } else { %><strong><%= selectedCategory.name %></strong><span class="badge text-bg-light border ms-2">分支：<%= folderBranchLabel(selectedCategory) %></span><% } %>
+    <% if (selectedCategory && filters.scope !== 'all') { %>
+    <div class="ms-auto d-flex flex-wrap align-items-center gap-2 evidence-directory-properties">
+      <% if (!selectedCategory.is_virtual) { %><span class="badge text-bg-light border">分支：<%= folderBranchLabel(selectedCategory) %></span><% } %>
       <span class="badge text-bg-light border">最终证据：<%= selectedCategory.is_referenceable ? '是' : '否' %></span>
       <span class="badge text-bg-light border">成员周期：<%= folderPeriodicityLabel(selectedCategory) %></span>
       <span class="badge text-bg-light border">直属 <%= total %> 项<% if (Number(selectedCategory.direct_size_bytes)) { %> · <%= formatBytes(selectedCategory.direct_size_bytes) %><% } %></span>
     </div>
+    <% } %>
   </div>
-  <% } %>
   <% } %>
   <% if (!inboxMode && canReview) { %>
   <div class="collapse" id="evidenceFolderCreatePanel">

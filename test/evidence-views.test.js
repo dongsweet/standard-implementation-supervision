@@ -17,11 +17,12 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /<div class="card evidence-table-card" data-evidence-table-card><div class="table-responsive"><table class="table table-hover align-middle mb-0 evidence-table">/);
   assert.doesNotMatch(view, /href="\/evidence\?uncategorized=1"/);
   assert.match(view, /categoryPath\.forEach/);
-  assert.match(view, /当前：/);
+  assert.doesNotMatch(view, /当前：/);
   assert.match(view, /const virtualFolderLabel = category =>/);
   assert.match(view, /return branch === '公共' \? '<虚拟目录>' : `分支：\$\{branch\}`/);
   assert.match(view, /category\.is_virtual[\s\S]*virtualFolderLabel\(category\)/);
   assert.match(view, /evidence-directory-properties/);
+  assert.match(view, /<div class="ms-auto d-flex flex-wrap align-items-center gap-2 evidence-directory-properties">/);
   assert.match(view, /data-evidence-preview/);
   assert.match(view, /@media \(max-width:1899\.98px\)/);
   assert.match(view, /@media \(max-width:1899\.98px\) \{\s*\.evidence-table \{ min-width:0; \}/);
