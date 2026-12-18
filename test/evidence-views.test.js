@@ -116,7 +116,12 @@ test('renders a collapsible directory sidebar and supports dragging evidence ont
   assert.match(view, /data-evidence-sidebar-tree/);
   assert.match(view, /\.app-main \{ overflow:hidden !important; \}/);
   assert.match(view, /\.evidence-browser-layout \{ display:grid; grid-template-columns:minmax\(15rem,17rem\) minmax\(0,1fr\); gap:1rem; height:calc\(100dvh - 9rem\); min-height:20rem; align-items:stretch; overflow:hidden; \}/);
-  assert.match(view, /\.evidence-browser-main \{ min-width:0; height:100%; overflow:auto; padding-right:\.2rem; \}/);
+  assert.match(view, /\.evidence-browser-main \{ min-width:0; height:100%; display:flex; flex-direction:column; gap:\.75rem; overflow:hidden; padding-right:\.2rem; \}/);
+  assert.match(view, /\.evidence-browser-main > \.evidence-table-card \{ flex:1 1 auto; min-height:0; margin-bottom:0; \}/);
+  assert.match(view, /\.evidence-table-card > \.table-responsive \{ flex:1 1 auto; min-height:0; overflow:auto; \}/);
+  assert.match(view, /\.evidence-table thead th \{ position:sticky; top:0;/);
+  assert.match(view, /<div class="card evidence-nav-card mb-0">/);
+  assert.match(view, /<div class="evidence-search-section px-3 py-2">/);
   assert.match(view, /\.evidence-directory-sidebar \{ min-width:0; height:100%; display:flex; flex-direction:column; overflow:hidden;/);
   assert.match(view, /const syncEvidenceWorkspaceHeight = \(\) =>/);
   assert.match(view, /sidebarLayout\.style\.height = `\$\{Math\.max\(320, Math\.round\(available\)\)\}px`/);
