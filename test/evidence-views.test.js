@@ -31,6 +31,9 @@ test('shows folder controls, child directories, and evidence list on every libra
   assert.match(view, /@media \(max-width:1899\.98px\)/);
   assert.match(view, /@media \(max-width:991\.98px\) \{[\s\S]*?\.evidence-table th:last-child, \.evidence-table td:last-child \{ width:10rem; min-width:10rem; padding-left:\.3rem; padding-right:\.3rem; \}/);
   assert.match(view, /\.evidence-actions \.btn \{ padding:\.12rem \.3rem; font-size:\.7rem; line-height:1\.2; \}/);
+  assert.match(view, /\.evidence-table-card \{ display:flex; flex-direction:column; overflow:hidden; container-type:inline-size; container-name:evidence-table; \}/);
+  assert.match(view, /@container evidence-table \(max-width:80rem\) \{[\s\S]*?\.evidence-table th:last-child, \.evidence-table td:last-child \{ width:12rem; min-width:12rem;/);
+  assert.match(view, /@container evidence-table \(max-width:64rem\) \{[\s\S]*?\.evidence-table th:last-child, \.evidence-table td:last-child \{ width:10rem; min-width:10rem; \}/);
   assert.match(view, /@media \(max-width:1899\.98px\) \{\s*\.evidence-table \{ min-width:0; \}/);
   assert.match(view, /\.evidence-table th:last-child, \.evidence-table td:last-child \{ position:sticky; right:0; z-index:1; background-color:var\(--bs-table-bg\); border-left:1px solid var\(--bs-border-color\); \}/);
   assert.match(view, /\.evidence-actions \{ flex-wrap:wrap; \}/);
