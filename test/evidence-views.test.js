@@ -114,6 +114,11 @@ test('renders a collapsible directory sidebar and supports dragging evidence ont
   assert.match(view, /class="evidence-directory-sidebar" data-evidence-sidebar/);
   assert.match(view, /data-evidence-sidebar-toggle/);
   assert.match(view, /data-evidence-sidebar-tree/);
+  assert.match(view, /\.app-main \{ overflow:visible; \}/);
+  assert.match(view, /\.evidence-directory-sidebar \{ position:sticky; top:\.75rem; align-self:start; min-width:0; max-height:calc\(100vh - 1\.5rem\);/);
+  assert.match(view, /\.evidence-browser-layout\.is-sidebar-collapsed \{ grid-template-columns:minmax\(0,1fr\); \}/);
+  assert.match(view, /\.evidence-browser-layout\.is-sidebar-collapsed \.evidence-directory-sidebar \{ display:none; \}/);
+  assert.doesNotMatch(view, /evidence-sidebar-toolbar/);
   assert.match(view, /sidebarCollapseKey = 'evidenceSidebarCollapsed'/);
   assert.match(view, /draggable="true" data-evidence-drag-id="<%= row\.id %>"/);
   assert.match(view, /data-evidence-category-id="<%= row\.category_id \|\| '' %>"/);

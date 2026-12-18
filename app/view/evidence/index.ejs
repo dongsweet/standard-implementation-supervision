@@ -201,15 +201,14 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   .evidence-folder-choice-grid .form-check { display:flex; align-items:center; gap:.5rem; padding:.5rem .6rem; margin:0; border:1px solid var(--bs-border-color); border-radius:.375rem; }
   .evidence-folder-choice-grid .form-check-input { margin:0; flex:0 0 auto; }
   .evidence-folder-editor-actions { display:flex; justify-content:flex-end; gap:.5rem; padding-top:.25rem; }
+  .app-main { overflow:visible; }
   .evidence-browser-layout { display:grid; grid-template-columns:minmax(15rem,17rem) minmax(0,1fr); gap:1rem; align-items:start; }
-  .evidence-browser-layout.is-sidebar-collapsed { grid-template-columns:2.75rem minmax(0,1fr); }
+  .evidence-browser-layout.is-sidebar-collapsed { grid-template-columns:minmax(0,1fr); }
   .evidence-browser-layout.is-sidebar-hidden { grid-template-columns:minmax(0,1fr); }
   .evidence-browser-main { min-width:0; }
-  .evidence-directory-sidebar { position:sticky; top:1rem; min-width:0; max-height:calc(100vh - 2rem); display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); }
-  .evidence-sidebar-toolbar { display:flex; align-items:center; gap:.45rem; padding:.55rem .65rem; border-bottom:1px solid var(--bs-border-color); background:var(--bs-tertiary-bg); }
+  .evidence-directory-sidebar { position:sticky; top:.75rem; align-self:start; min-width:0; max-height:calc(100vh - 1.5rem); display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); }
   .evidence-sidebar-toggle { width:2rem; height:2rem; flex:0 0 auto; display:inline-grid; place-items:center; border:1px solid var(--bs-border-color); border-radius:.35rem; background:var(--bs-body-bg); color:var(--bs-secondary-color); }
   .evidence-sidebar-toggle:hover { color:var(--bs-primary); border-color:var(--bs-primary); }
-  .evidence-sidebar-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem; }
   .evidence-sidebar-body { min-height:0; flex:1 1 auto; display:flex; flex-direction:column; }
   .evidence-sidebar-tree { min-height:0; overflow:auto; padding:.35rem; }
   .evidence-sidebar-branch { min-width:0; }
@@ -228,10 +227,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   .evidence-sidebar-children { min-width:0; }
   .evidence-sidebar-children[hidden] { display:none; }
   .evidence-sidebar-empty { padding:.75rem; color:var(--bs-secondary-color); font-size:.8rem; }
-  .evidence-browser-layout.is-sidebar-collapsed .evidence-sidebar-body { display:none; }
-  .evidence-browser-layout.is-sidebar-collapsed .evidence-directory-sidebar { width:2.75rem; }
-  .evidence-browser-layout.is-sidebar-collapsed .evidence-sidebar-toolbar { justify-content:center; padding:.45rem .3rem; }
-  .evidence-browser-layout.is-sidebar-collapsed .evidence-sidebar-title { display:none; }
+  .evidence-browser-layout.is-sidebar-collapsed .evidence-directory-sidebar { display:none; }
   .evidence-table tr[data-evidence-drag-id] { cursor:grab; }
   .evidence-table tr[data-evidence-drag-id]:active { cursor:grabbing; }
   .evidence-table tr.is-dragging { opacity:.55; }
@@ -245,10 +241,6 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
 <div class="evidence-browser-layout<%= inboxMode ? ' is-sidebar-hidden' : '' %>" data-evidence-browser-layout>
 <% if (!inboxMode) { %>
 <aside class="evidence-directory-sidebar" data-evidence-sidebar aria-label="证据目录树">
-  <div class="evidence-sidebar-toolbar">
-    <button class="evidence-sidebar-toggle" type="button" data-evidence-sidebar-toggle aria-expanded="true" aria-label="收起或展开证据目录" title="收起或展开目录树">☰</button>
-    <strong class="evidence-sidebar-title">证据目录</strong>
-  </div>
   <div class="evidence-sidebar-body">
     <div class="evidence-sidebar-tree" data-evidence-sidebar-tree>
       <div class="evidence-sidebar-empty">正在加载目录…</div>
@@ -260,6 +252,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
 <div class="card mb-3">
   <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
     <div class="d-flex align-items-center gap-2 min-w-0">
+      <% if (!inboxMode) { %><button class="evidence-sidebar-toggle" type="button" data-evidence-sidebar-toggle aria-expanded="true" aria-label="收起或展开证据目录" title="收起或展开目录树">☰</button><% } %>
       <span class="text-secondary"><%= inboxMode ? '集中处理新上传、范围和有效期异常的证据材料。' : (filters.scope === 'all' ? '全项目查找' : '证据目录') %></span>
       <span class="badge text-bg-secondary"><%= total %> 项</span>
       <% if (!inboxMode && !selectedCategory && filters.scope !== 'all') { %><span class="badge text-bg-light border"><%= categories.filter(category => !category.parent_id).length %> 个目录</span><% } %>
@@ -1081,7 +1074,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   const sidebarElement = document.querySelector('[data-evidence-sidebar]');
   if (sidebarElement) {
     const sidebarTree = sidebarElement.querySelector('[data-evidence-sidebar-tree]');
-    const sidebarToggle = sidebarElement.querySelector('[data-evidence-sidebar-toggle]');
+    const sidebarToggle = document.querySelector('[data-evidence-sidebar-toggle]');
     const sidebarSelectedId = <%- JSON.stringify(selectedCategory?.id || '').replace(/</g, '\\u003c') %>;
     const sidebarCollapseKey = 'evidenceSidebarCollapsed';
     const setSidebarCollapsed = (collapsed, persist = true) => {
