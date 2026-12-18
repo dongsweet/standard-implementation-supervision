@@ -108,6 +108,23 @@ test('exposes the evidence library without the construction placeholder', () => 
   assert.match(view, /复用同一文件版本和底层存储内容/);
 });
 
+test('renders a collapsible directory sidebar and supports dragging evidence onto directories', () => {
+  const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
+  assert.match(view, /data-evidence-browser-layout/);
+  assert.match(view, /class="evidence-directory-sidebar" data-evidence-sidebar/);
+  assert.match(view, /data-evidence-sidebar-toggle/);
+  assert.match(view, /data-evidence-sidebar-tree/);
+  assert.match(view, /sidebarCollapseKey = 'evidenceSidebarCollapsed'/);
+  assert.match(view, /draggable="true" data-evidence-drag-id="<%= row\.id %>"/);
+  assert.match(view, /data-evidence-category-id="<%= row\.category_id \|\| '' %>"/);
+  assert.match(view, /id="evidenceSidebarMoveForm" method="post" action="\/evidence\/batch\/move"/);
+  assert.match(view, /document\.addEventListener\('dragstart'/);
+  assert.match(view, /document\.addEventListener\('dragover'/);
+  assert.match(view, /document\.addEventListener\('drop'/);
+  assert.match(view, /window\.confirmAppAction[\s\S]*?'移动证据'/);
+  assert.match(view, /form\.requestSubmit\(\)/);
+});
+
 test('offers descriptor-level evidence linking and pinned-version unlink controls', () => {
   const view = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
   const descriptors = fs.readFileSync(path.join(root, 'projects/partials/evidence-descriptors.ejs'), 'utf8');
