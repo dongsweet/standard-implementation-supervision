@@ -139,6 +139,10 @@ test('uses a bounded chapter pattern when ranking evidence sources', async () =>
   await repository.suggestions('project-1', 'descriptor-1');
   const candidateQuery = calls[1];
   assert.match(candidateQuery.statement, /source_path ~\* \$5/);
+  assert.match(candidateQuery.statement, /a\.alias = \$2::text/);
+  assert.match(candidateQuery.statement, /\$3::text IS NOT NULL/);
+  assert.match(candidateQuery.statement, /\$5::text IS NOT NULL/);
+  assert.match(candidateQuery.statement, /LIMIT \$7::int/);
   assert.equal(candidateQuery.values[4], '(^|[^[:alnum:]])6([^[:alnum:]]|$)');
 });
 

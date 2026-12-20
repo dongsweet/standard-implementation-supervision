@@ -124,19 +124,19 @@ class AnswerEvidenceDescriptorRepository {
              v.id AS version_id, v.original_filename,
              max(
                CASE
-                 WHEN a.alias = $2 THEN 100
-                 WHEN $3 IS NOT NULL AND a.alias LIKE $3 || '%' THEN 80
-                 WHEN a.alias LIKE '%' || $4 || '%' OR $4 LIKE '%' || a.alias || '%' THEN 60
+                 WHEN a.alias = $2::text THEN 100
+                 WHEN $3::text IS NOT NULL AND a.alias LIKE $3::text || '%' THEN 80
+                 WHEN a.alias LIKE '%' || $4::text || '%' OR $4::text LIKE '%' || a.alias || '%' THEN 60
                  ELSE 0
                END
-               + CASE WHEN $5 IS NOT NULL AND EXISTS (
+               + CASE WHEN $5::text IS NOT NULL AND EXISTS (
                    SELECT 1
                    FROM jsonb_array_elements_text(COALESCE(e.import_source_paths, '[]'::jsonb)) source_path
-                   WHERE source_path ~* $5
+                   WHERE source_path ~* $5::text
                  ) THEN 35 ELSE 0 END
-               + CASE WHEN $6 IS NOT NULL AND EXISTS (
+               + CASE WHEN $6::text IS NOT NULL AND EXISTS (
                    SELECT 1 FROM jsonb_array_elements_text(COALESCE(e.import_source_paths, '[]'::jsonb)) source_path
-                   WHERE source_path ILIKE '%' || $6 || '%'
+                   WHERE source_path ILIKE '%' || $6::text || '%'
                  ) THEN 20 ELSE 0 END
              )::integer AS score
       FROM evidence_materials e
@@ -165,17 +165,17 @@ class AnswerEvidenceDescriptorRepository {
         )
         AND a.alias IS NOT NULL
         AND (
-          a.alias = $2
-          OR ($3 IS NOT NULL AND length($3) >= 4 AND a.alias LIKE $3 || '%')
-          OR (
-            length($4) >= 8
-            AND length(a.alias) >= 6
-            AND (a.alias LIKE '%' || $4 || '%' OR $4 LIKE '%' || a.alias || '%')
-          )
+           a.alias = $2::text
+           OR ($3::text IS NOT NULL AND length($3::text) >= 4 AND a.alias LIKE $3::text || '%')
+           OR (
+             length($4::text) >= 8
+             AND length(a.alias) >= 6
+             AND (a.alias LIKE '%' || $4::text || '%' OR $4::text LIKE '%' || a.alias || '%')
+           )
         )
       GROUP BY e.id, v.id, e.import_source_paths
       ORDER BY score DESC, e.topic, e.name
-      LIMIT $7`, [
+      LIMIT $7::int`, [
       projectId,
       descriptor.normalized_value,
       descriptor.evidence_code,
@@ -205,10 +205,10 @@ class AnswerEvidenceDescriptorRepository {
              (
                CASE
                  WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(c.reference_aliases) alias_value
-                   WHERE lower(regexp_replace(alias_value, '[《》〈〉【】\\[\\]（）()·•\\-—_:：,，.。/\\\\"“”‘’[:space:]]', '', 'g')) = lower($2)) THEN 100
-                 WHEN c.code IS NOT NULL AND lower(c.code) = lower($2) THEN 100
-                 WHEN lower(c.name) = lower($2) THEN 100
-                 WHEN c.name ILIKE '%' || $3 || '%' OR $3 ILIKE '%' || c.name || '%' THEN 70
+                   WHERE lower(regexp_replace(alias_value, '[《》〈〉【】\\[\\]（）()·•\\-—_:：,，.。/\\\\"“”‘’[:space:]]', '', 'g')) = lower($2::text)) THEN 100
+                 WHEN c.code IS NOT NULL AND lower(c.code) = lower($2::text) THEN 100
+                 WHEN lower(c.name) = lower($2::text) THEN 100
+                 WHEN c.name ILIKE '%' || $3::text || '%' OR $3::text ILIKE '%' || c.name || '%' THEN 70
                  ELSE 0
                END
                + CASE WHEN c.reference_visibility = 'public' THEN 15
@@ -227,14 +227,14 @@ class AnswerEvidenceDescriptorRepository {
           ) SELECT 1 FROM category_path WHERE is_virtual
         )
         AND (
-          (c.code IS NOT NULL AND lower(c.code) = lower($2))
+          (c.code IS NOT NULL AND lower(c.code) = lower($2::text))
           OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(c.reference_aliases) alias_value
-            WHERE lower(regexp_replace(alias_value, '[《》〈〉【】\\[\\]（）()·•\\-—_:：,，.。/\\\\"“”‘’[:space:]]', '', 'g')) = lower($2))
-          OR lower(c.name) = lower($2)
-          OR (length($3) >= 4 AND (c.name ILIKE '%' || $3 || '%' OR $3 ILIKE '%' || c.name || '%'))
+            WHERE lower(regexp_replace(alias_value, '[《》〈〉【】\\[\\]（）()·•\\-—_:：,，.。/\\\\"“”‘’[:space:]]', '', 'g')) = lower($2::text))
+          OR lower(c.name) = lower($2::text)
+          OR (length($3::text) >= 4 AND (c.name ILIKE '%' || $3::text || '%' OR $3::text ILIKE '%' || c.name || '%'))
         )
       ORDER BY score DESC, c.name
-      LIMIT $5`, [ projectId, descriptor.normalized_value, descriptor.normalized_title, descriptor.cloud_center_id, limit ]);
+      LIMIT $5::int`, [ projectId, descriptor.normalized_value, descriptor.normalized_title, descriptor.cloud_center_id, limit ]);
     return folders.rows.map(row => ({
       ...row,
       id: `folder:${row.folder_category_id}`,
