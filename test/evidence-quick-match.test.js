@@ -65,6 +65,8 @@ test('quick match modal is shared by chapter and branch answer pages', () => {
   assert.match(modal, /trigger\.dataset\.descriptorIds/);
   assert.match(picker, /descriptorLinkDescriptorIds/);
   assert.match(picker, /trigger\?\.dataset\.descriptorIds/);
+  assert.match(picker, /loadInitialSuggestions/);
+  assert.match(picker, /evidence-descriptors\/' \+ encodeURIComponent\(descriptorId\) \+ '\/suggestions/);
 });
 
 test('chapter descriptor groups dedupe repeated values and keep their standard items', () => {

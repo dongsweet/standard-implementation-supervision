@@ -326,6 +326,32 @@
         }
       }, delay);
     };
+    const loadInitialSuggestions = async descriptorId => {
+      clearTimeout(searchTimer);
+      searchTimer = null;
+      const version = ++searchVersion;
+      selectedInput.value = '';
+      submit.disabled = true;
+      status.textContent = '正在加载推荐候选…';
+      try {
+        const response = await fetch(
+          '/api/evidence-descriptors/' + encodeURIComponent(descriptorId) + '/suggestions',
+          { headers: { accept: 'application/json' }, credentials: 'same-origin' },
+        );
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.message || '推荐候选加载失败');
+        if (version !== searchVersion) return;
+        const rows = Array.isArray(payload.data?.suggestions) ? payload.data.suggestions : [];
+        renderResults(rows, search.value.trim());
+        status.textContent = rows.length
+          ? `已加载 ${rows.length} 条推荐候选；修改关键词或目录范围可重新搜索。`
+          : '没有推荐候选，请修改关键词或目录范围搜索。';
+      } catch (error) {
+        if (version !== searchVersion) return;
+        status.textContent = error.message || '推荐候选加载失败，改为关键词搜索';
+        runSearch(0);
+      }
+    };
 
     modal.addEventListener('show.bs.modal', event => {
       const trigger = event.relatedTarget;
@@ -341,7 +367,8 @@
       selectedInput.value = '';
       submit.disabled = true;
       loadTree();
-      runSearch(0);
+      if (trigger?.dataset.descriptorId) loadInitialSuggestions(trigger.dataset.descriptorId);
+      else runSearch(0);
     });
     search.addEventListener('input', () => runSearch());
     treeSearch.addEventListener('input', () => {

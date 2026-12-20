@@ -305,10 +305,10 @@
       button.className = `evidence-quick-match-group${String(group.key) === selectedKey ? ' is-active' : ''}`;
       button.dataset.groupKey = group.key;
       button.setAttribute('aria-pressed', String(String(group.key) === selectedKey));
-      const value = document.createElement('div');
+      const value = document.createElement('span');
       value.className = 'evidence-quick-match-group-value';
       value.textContent = group.value || '';
-      const meta = document.createElement('div');
+      const meta = document.createElement('span');
       meta.className = 'evidence-quick-match-group-meta';
       const countBadge = document.createElement('span');
       countBadge.className = 'badge text-bg-light border';
