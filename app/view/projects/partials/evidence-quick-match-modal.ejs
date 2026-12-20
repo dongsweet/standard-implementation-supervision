@@ -59,7 +59,7 @@
   window.__evidenceQuickMatchBound = true;
   const modalElement = document.getElementById('evidenceQuickMatchModal');
   if (!modalElement) return;
-  const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+  const getModal = () => bootstrap.Modal.getOrCreateInstance(modalElement);
   const csrf = modalElement.dataset.quickMatchCsrf || '';
   const listNode = modalElement.querySelector('[data-quick-match-list]');
   const scopeNode = modalElement.querySelector('[data-quick-match-scope]');
@@ -122,7 +122,7 @@
     const pickerElement = document.getElementById('descriptorLinkModal');
     if (!pickerElement) return;
     openingPicker = true;
-    modal.hide();
+    getModal().hide();
     window.setTimeout(() => {
       const trigger = document.createElement('button');
       trigger.type = 'button';

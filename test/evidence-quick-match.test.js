@@ -56,6 +56,15 @@ test('quick match modal is shared by chapter and branch answer pages', () => {
   assert.match(modal, /evidence-descriptors\/\$\{encodeURIComponent\(descriptor\.id\)\}\/unlink/);
 });
 
+test('quick match modal defers bootstrap lookup until after the page scripts load', () => {
+  const modal = fs.readFileSync(path.join(root, 'app/view/projects/partials/evidence-quick-match-modal.ejs'), 'utf8');
+  assert.doesNotMatch(modal, /\n\s*const modal = bootstrap\.Modal/);
+  assert.match(modal, /const getModal = \(\) => bootstrap\.Modal\.getOrCreateInstance\(modalElement\)/);
+  assert.match(modal, /getModal\(\)\.hide\(\)/);
+  const script = modal.match(/<script>([\s\S]*?)<\/script>/)?.[1] || '';
+  assert.doesNotThrow(() => new Function(script));
+});
+
 test('candidate profile includes source directory names for fuzzy matching', () => {
   const profile = createCandidateProfile({
     id: 'e1',
