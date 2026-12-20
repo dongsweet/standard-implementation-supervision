@@ -3,7 +3,7 @@
 const { normalizeDescriptorValue } = require('./evidenceDescriptors');
 
 const DEFAULT_LIMIT = 5;
-const MAX_SCORE_POOL = 120;
+const MAX_SCORE_POOL = 80;
 const MAX_CANDIDATE_FIELDS = 60;
 
 function normalizeMatchText(value) {
@@ -40,20 +40,28 @@ function createCandidateProfile(candidate) {
   addField(fields, seen, '文件名', candidate.original_filename);
   addField(fields, seen, '主题', candidate.topic);
   addField(fields, seen, '目录', candidate.category_name);
-  for (const alias of Array.isArray(candidate.aliases) ? candidate.aliases : []) {
-    addField(fields, seen, '别名', alias);
-  }
+  const aliases = [ ...new Set((Array.isArray(candidate.aliases) ? candidate.aliases : [])
+    .map(alias => normalizeMatchText(alias))
+    .filter(text => text.length >= 2)) ];
+  if (aliases.length) fields.push({ label: '别名', text: aliases.join('\n') });
+  const sourceFiles = [];
+  const sourceDirectories = [];
   for (const sourcePath of Array.isArray(candidate.import_source_paths) ? candidate.import_source_paths : []) {
     const segments = String(sourcePath || '').replace(/\\/g, '/').split('/').filter(Boolean);
     const fileName = segments.pop();
-    addField(fields, seen, '来源文件', fileName);
-    for (const segment of segments) addField(fields, seen, '来源目录', segment);
+    sourceFiles.push(fileName);
+    sourceDirectories.push(...segments);
   }
+  const normalizedSourceFiles = [ ...new Set(sourceFiles.map(value => normalizeMatchText(value)).filter(text => text.length >= 2)) ];
+  const normalizedSourceDirectories = [ ...new Set(sourceDirectories.map(value => normalizeMatchText(value)).filter(text => text.length >= 2)) ];
+  if (normalizedSourceFiles.length) fields.push({ label: '来源文件', text: normalizedSourceFiles.join('\n') });
+  if (normalizedSourceDirectories.length) fields.push({ label: '来源目录', text: normalizedSourceDirectories.join('\n') });
   const limitedFields = fields.slice(0, MAX_CANDIDATE_FIELDS);
   const bigrams = new Set();
   const tokens = new Set();
   for (const field of limitedFields) {
-    for (const gram of charBigrams(field.text)) bigrams.add(gram);
+    field.grams = charBigrams(field.text);
+    for (const gram of field.grams) bigrams.add(gram);
     for (const token of alphanumericTokens(field.text)) tokens.add(token);
   }
   return { candidate, fields: limitedFields, bigrams, tokens };
@@ -118,7 +126,7 @@ function scoreCandidate(descriptorProfile, candidateProfile) {
         score = 0.82;
         relation = 'contains-reverse';
       } else {
-        const candidateGrams = charBigrams(candidateField.text);
+        const candidateGrams = candidateField.grams || charBigrams(candidateField.text);
         const overlap = intersectSize(descriptorGrams, candidateGrams);
         const coverage = overlap / Math.max(1, descriptorGrams.size);
         const dice = (2 * overlap) / Math.max(1, descriptorGrams.size + candidateGrams.size);
