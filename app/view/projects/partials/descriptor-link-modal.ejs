@@ -227,8 +227,10 @@
         title.textContent = `${targetLabel} ${evidence.name}`;
         const meta = document.createElement('div');
         meta.className = 'descriptor-evidence-result-meta';
+        const categoryPath = String(evidence.category_path || evidence.category_name || '')
+          .replace(/^证据库\s*\/\s*/, '');
         meta.textContent = [
-          evidence.category_path || evidence.category_name,
+          categoryPath,
           targetType === 'folder' ? '关联目录内全部证据' : '选择后可关联此证据',
         ].filter(Boolean).join(' · ');
         result.append(title, meta);

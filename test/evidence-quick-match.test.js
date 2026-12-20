@@ -61,12 +61,17 @@ test('quick match modal is shared by chapter and branch answer pages', () => {
   assert.match(modal, /evidence-descriptors\/\$\{encodeURIComponent\(group\.descriptorId\)\}\/link/);
   assert.match(modal, /evidence-descriptors\/\$\{encodeURIComponent\(group\.descriptorId\)\}\/unlink/);
   assert.match(modal, /descriptorIds: group\.descriptorIds/);
+  assert.ok(modal.includes("[ '公共/项目级', '公共' ].includes(topic)"));
+  assert.ok(modal.includes("replace(/^证据库\\s*\\/\\s*/, '')"));
+  assert.ok(modal.includes('split(/[\\\\/]/).pop()'));
+  assert.ok(modal.includes('originalStem !== normalizedName'));
   const picker = fs.readFileSync(path.join(root, 'app/view/projects/partials/descriptor-link-modal.ejs'), 'utf8');
   assert.match(modal, /trigger\.dataset\.descriptorIds/);
   assert.match(picker, /descriptorLinkDescriptorIds/);
   assert.match(picker, /trigger\?\.dataset\.descriptorIds/);
   assert.match(picker, /loadInitialSuggestions/);
   assert.match(picker, /evidence-descriptors\/' \+ encodeURIComponent\(descriptorId\) \+ '\/suggestions/);
+  assert.ok(picker.includes("replace(/^证据库\\s*\\/\\s*/, '')"));
 });
 
 test('chapter descriptor groups dedupe repeated values and keep their standard items', () => {

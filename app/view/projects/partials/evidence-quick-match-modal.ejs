@@ -331,10 +331,16 @@
     name.className = 'evidence-quick-match-candidate-name';
     name.textContent = `${isFolderTarget(candidate) ? '[证据目录]' : '[文件]'} ${candidate.name || '未命名证据'}`;
     main.append(name);
+    const topic = String(candidate.topic || '').trim();
+    const categoryPath = String(candidate.category_path || candidate.category_name || '')
+      .replace(/^证据库\s*\/\s*/, '');
+    const originalFilename = String(candidate.original_filename || '').split(/[\\/]/).pop();
+    const normalizedName = String(candidate.name || '').replace(/\.[a-z0-9]{1,8}$/i, '');
+    const originalStem = originalFilename.replace(/\.[a-z0-9]{1,8}$/i, '');
     const metaParts = [
-      candidate.topic,
-      candidate.category_path || candidate.category_name,
-      candidate.original_filename && candidate.original_filename !== candidate.name ? candidate.original_filename : '',
+      topic && ![ '公共/项目级', '公共' ].includes(topic) ? topic : '',
+      categoryPath,
+      originalFilename && originalStem !== normalizedName ? originalFilename : '',
     ].filter(Boolean);
     if (metaParts.length) {
       const meta = document.createElement('div');
