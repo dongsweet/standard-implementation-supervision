@@ -81,7 +81,7 @@ test('chapter answer evidence points open the modal without navigating away', as
   assert.match(descriptorPartial, /data-standard-version-id="<%= typeof standardVersionId === 'undefined' \? '' : standardVersionId %>"/);
   assert.match(descriptorPartial, /data-descriptor-id="<%= descriptor\.id %>"/);
   assert.match(source, /include\('\.\/partials\/answer-evidence-browser-modal'\)/);
-  assert.match(source, /addEventListener\('show\.bs\.modal', async event =>/);
+  assert.match(source, /include\('\.\/partials\/evidence-quick-match-modal'/);
   assert.match(source, /const getModal = \(\) =>/);
   assert.match(source, /getModal\(\)\.show\(\)/);
   assert.doesNotMatch(source, /const modal = bootstrap\.Modal\.getOrCreateInstance\(modalElement\)/);

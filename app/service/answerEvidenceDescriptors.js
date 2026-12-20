@@ -2,6 +2,7 @@
 
 const Service = require('egg').Service;
 const { AnswerEvidenceDescriptorRepository } = require('../repository/answerEvidenceDescriptors');
+const { createEvidenceMatcher, DEFAULT_LIMIT } = require('../lib/evidenceQuickMatch');
 
 class AnswerEvidenceDescriptorService extends Service {
   get repository() {
@@ -12,8 +13,32 @@ class AnswerEvidenceDescriptorService extends Service {
     return this.repository.linkedDescriptors(projectId, answerIds.filter(Boolean));
   }
 
-  async chapter(projectId, standardVersionId, chapterCode) {
-    return this.repository.chapterDescriptors({ projectId, standardVersionId, chapterCode });
+  async chapter(projectId, standardVersionId, chapterCode, branchId = null) {
+    const descriptors = await this.repository.quickMatchDescriptors({
+      projectId, standardVersionId, chapterCode, branchId,
+    });
+    if (!descriptors.length) return { descriptors: [], candidateCount: 0 };
+    const candidates = await this.repository.matchCandidates(projectId);
+    if (!candidates.length) return { descriptors, candidateCount: 0 };
+    const matcher = createEvidenceMatcher(candidates);
+    const recommendationCache = new Map();
+    const rows = descriptors.map(descriptor => {
+      const cacheKey = [
+        descriptor.normalized_value || '',
+        descriptor.normalized_title || '',
+        descriptor.evidence_code || '',
+      ].join('|');
+      let recommendations = recommendationCache.get(cacheKey);
+      if (!recommendations) {
+        recommendations = matcher.recommend(descriptor, { limit: DEFAULT_LIMIT + 1 });
+        recommendationCache.set(cacheKey, recommendations);
+      }
+      const filtered = descriptor.evidence_id
+        ? recommendations.filter(item => String(item.id) !== String(descriptor.evidence_id))
+        : recommendations;
+      return { ...descriptor, recommendations: filtered.slice(0, DEFAULT_LIMIT) };
+    });
+    return { descriptors: rows, candidateCount: matcher.candidateCount };
   }
 
   async suggestions(projectId, descriptorId) {
@@ -21,8 +46,20 @@ class AnswerEvidenceDescriptorService extends Service {
       this.repository.suggestions(projectId, descriptorId),
       this.repository.folderSuggestions(projectId, descriptorId),
     ]);
-    const suggestions = [ ...folders, ...files ]
+    let suggestions = [ ...folders, ...files ]
       .sort((left, right) => Number(right.score || 0) - Number(left.score || 0));
+    if (suggestions.length < DEFAULT_LIMIT + 3) {
+      const descriptor = await this.repository.matchDescriptor(projectId, descriptorId);
+      if (descriptor) {
+        const candidates = await this.repository.matchCandidates(projectId);
+        const matcher = createEvidenceMatcher(candidates);
+        const knownIds = new Set(suggestions.map(item => String(item.id)));
+        const fuzzy = matcher.recommend(descriptor, { limit: DEFAULT_LIMIT + 3 })
+          .filter(item => !knownIds.has(String(item.id)))
+          .map(item => ({ ...item, target_type: 'file' }));
+        suggestions = [ ...suggestions, ...fuzzy ].slice(0, DEFAULT_LIMIT + 3);
+      }
+    }
     const state = await this.repository.setSuggestionState(
       projectId,
       descriptorId,

@@ -31,6 +31,7 @@ const requiredCount = Number(data.summary.total_count || 0);
 const answeredCount = Number(data.summary.answered_count || 0);
 const completeness = requiredCount ? Math.round(answeredCount * 100 / requiredCount) : 0;
 const canEditItemAnswer = item => item.answer_editable === true;
+const editableChapterIdSet = new Set(typeof editableChapterIds === 'undefined' ? [] : editableChapterIds.map(String));
 const normalizeEvidenceText = value => String(value || '').trim().replace(/\r\n?/g, '\n').replace(/\n{2,}/g, '\n');
 %>
 <style>
@@ -101,7 +102,7 @@ const normalizeEvidenceText = value => String(value || '').trim().replace(/\r\n?
   <% if (!data.chapters.length) { %><div class="card"><div class="card-body text-center text-secondary py-5">没有符合条件的安全措施标准项。</div></div><% } %>
 <% for (const chapter of data.chapters) { const chapterItems = data.items.filter(item => item.chapter_code_snapshot === chapter.code); %>
         <div class="card mb-3">
-          <div class="card-header d-flex align-items-center"><h3 class="card-title h6 mb-0"><%= chapter.code %> · <%= chapter.name %></h3><span class="badge text-bg-light ms-2"><%= chapter.item_count %> 项</span></div>
+          <div class="card-header d-flex flex-wrap align-items-center gap-2"><h3 class="card-title h6 mb-0"><%= chapter.code %> · <%= chapter.name %></h3><span class="badge text-bg-light ms-2"><%= chapter.item_count %> 项</span><div class="ms-auto d-flex align-items-center gap-2"><% if ((canEditAllAnswers || editableChapterIdSet.has(String(chapter.chapter_id || ''))) && chapter.code) { %><button class="btn btn-sm btn-outline-secondary evidence-quick-match-button" type="button" data-bs-toggle="modal" data-bs-target="#evidenceQuickMatchModal" data-chapter-code="<%= chapter.code %>" data-chapter-label="<%= chapter.code %> · <%= chapter.name %>" data-standard-version-id="<%= selectedVersion.standard_version_id %>" data-branch-id="<%= branch.id %>" data-branch-name="<%= branch.name %>">快速匹配证据</button><% } %></div></div>
           <div class="table-responsive branch-answer-table-wrap"><table class="table table-sm table-striped align-middle mb-0 branch-answer-table answer-shared-table">
             <colgroup><col class="branch-answer-col-item"><col class="branch-answer-col-content"><col class="branch-answer-col-mark"><col class="branch-answer-col-mark"><col class="branch-answer-col-evidence"><col class="branch-answer-col-measure"><col class="branch-answer-col-action"></colgroup>
             <thead><tr><th>标准项 / 编号</th><th>条款说明与标准内容</th><th>适用性</th><th>符合性</th><th>实际证据</th><th>安全措施运行情况描述</th><th>操作</th></tr></thead>
@@ -131,6 +132,7 @@ const normalizeEvidenceText = value => String(value || '').trim().replace(/\r\n?
     evidenceLinkCsrf,
   }) %>
   <%- await include('./partials/answer-evidence-browser-modal') %>
+  <%- await include('./partials/evidence-quick-match-modal', { csrf, evidenceLinkReturnTo, evidenceLinkCsrf }) %>
   <%- await include('./partials/answer-editor', { answerEditorItems: data.items }) %>
   <%- await include('./partials/chapter-heading-groups', { controlMode: 'answer', headingDepthElementId: 'branchAnswerHeadingDepth', headingTableSelectorOverride: '.branch-answer-table', headingItemSelectorOverride: '.branch-answer-item-row', collapseButtonElementId: 'branchAnswerCollapseGroups', expandButtonElementId: 'branchAnswerExpandGroups' }) %>
 </div>

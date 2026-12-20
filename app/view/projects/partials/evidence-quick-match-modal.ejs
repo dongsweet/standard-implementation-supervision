@@ -1,0 +1,443 @@
+<style>
+  .evidence-quick-match-modal .modal-dialog { max-width:min(96vw, 76rem); }
+  .evidence-quick-match-list { display:grid; gap:.65rem; }
+  .evidence-quick-match-item { border:1px solid var(--bs-border-color); border-radius:.55rem; padding:.75rem; background:var(--bs-body-bg); }
+  .evidence-quick-match-item.is-linked { border-left:4px solid var(--bs-success); }
+  .evidence-quick-match-value { overflow-wrap:anywhere; white-space:pre-wrap; }
+  .evidence-quick-match-current { margin-top:.45rem; padding:.45rem .55rem; border-radius:.4rem; background:var(--bs-tertiary-bg); font-size:.82rem; }
+  .evidence-quick-match-candidates { display:grid; gap:.4rem; margin-top:.55rem; }
+  .evidence-quick-match-candidate { display:flex; align-items:flex-start; gap:.6rem; padding:.5rem .6rem; border:1px solid var(--bs-border-color); border-radius:.4rem; background:var(--bs-body-bg); }
+  .evidence-quick-match-candidate.is-current { border-color:var(--bs-success); background:rgba(var(--bs-success-rgb),.05); }
+  .evidence-quick-match-candidate-main { min-width:0; flex:1 1 auto; }
+  .evidence-quick-match-candidate-name { font-weight:600; overflow-wrap:anywhere; }
+  .evidence-quick-match-candidate-meta { margin-top:.15rem; color:var(--bs-secondary-color); font-size:.76rem; overflow-wrap:anywhere; }
+  .evidence-quick-match-reason { margin-top:.2rem; color:var(--bs-secondary-color); font-size:.75rem; overflow-wrap:anywhere; }
+  .evidence-quick-match-score { flex:0 0 auto; min-width:4.8rem; text-align:right; }
+  .evidence-quick-match-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin-bottom:.75rem; }
+  .evidence-quick-match-toolbar input[type="search"] { min-width:12rem; max-width:22rem; }
+  @media (max-width:767.98px) {
+    .evidence-quick-match-candidate { flex-wrap:wrap; }
+    .evidence-quick-match-score { text-align:left; min-width:0; }
+  }
+</style>
+
+<div class="modal fade evidence-quick-match-modal" id="evidenceQuickMatchModal" tabindex="-1" aria-labelledby="evidenceQuickMatchTitle" aria-hidden="true" data-quick-match-csrf="<%= evidenceLinkCsrf || csrf %>">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="min-w-0">
+          <h2 class="modal-title fs-5" id="evidenceQuickMatchTitle">章节证据快速匹配</h2>
+          <div class="small text-secondary" data-quick-match-scope></div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body">
+        <div class="evidence-quick-match-toolbar">
+          <span class="badge text-bg-light border">描述符 <strong data-quick-match-total>0</strong></span>
+          <span class="badge text-bg-success">已关联 <strong data-quick-match-linked>0</strong></span>
+          <span class="badge text-bg-warning">未关联 <strong data-quick-match-unlinked>0</strong></span>
+          <span class="small text-secondary" data-quick-match-candidate-count></span>
+          <input class="form-control form-control-sm" type="search" placeholder="筛选描述符 / 编号…" aria-label="筛选证据描述符" data-quick-match-filter>
+          <label class="form-check-label small"><input class="form-check-input me-1" type="checkbox" data-quick-match-only-unlinked>只看未关联</label>
+          <button class="btn btn-sm btn-outline-secondary ms-auto" type="button" data-quick-match-refresh>刷新推荐</button>
+        </div>
+        <div class="alert alert-info py-2 small" data-quick-match-hint hidden></div>
+        <div class="alert alert-danger py-2 small" data-quick-match-error hidden></div>
+        <div class="evidence-quick-match-list" data-quick-match-list></div>
+      </div>
+      <div class="modal-footer">
+        <span class="small text-secondary me-auto">推荐基于名称、文件名、目录、编号和别名的模糊匹配；低匹配度仅作参考，关联前请核对。</span>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">完成</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  if (window.__evidenceQuickMatchBound) return;
+  window.__evidenceQuickMatchBound = true;
+  const modalElement = document.getElementById('evidenceQuickMatchModal');
+  if (!modalElement) return;
+  const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+  const csrf = modalElement.dataset.quickMatchCsrf || '';
+  const listNode = modalElement.querySelector('[data-quick-match-list]');
+  const scopeNode = modalElement.querySelector('[data-quick-match-scope]');
+  const totalNode = modalElement.querySelector('[data-quick-match-total]');
+  const linkedNode = modalElement.querySelector('[data-quick-match-linked]');
+  const unlinkedNode = modalElement.querySelector('[data-quick-match-unlinked]');
+  const candidateCountNode = modalElement.querySelector('[data-quick-match-candidate-count]');
+  const filterNode = modalElement.querySelector('[data-quick-match-filter]');
+  const onlyUnlinkedNode = modalElement.querySelector('[data-quick-match-only-unlinked]');
+  const errorNode = modalElement.querySelector('[data-quick-match-error]');
+  const hintNode = modalElement.querySelector('[data-quick-match-hint]');
+  const refreshButton = modalElement.querySelector('[data-quick-match-refresh]');
+  let scope = { standardVersionId: '', chapterCode: '', branchId: '', chapterLabel: '', branchName: '' };
+  let descriptors = [];
+  let candidateCount = 0;
+  let canEdit = false;
+  let changed = false;
+  let openingPicker = false;
+  let loadVersion = 0;
+
+  const confidenceMeta = {
+    high: { label: '较高', className: 'text-bg-success' },
+    medium: { label: '推荐', className: 'text-bg-primary' },
+    low: { label: '较低', className: 'text-bg-warning' },
+    reference: { label: '参考', className: 'text-bg-secondary' },
+  };
+
+  const showError = message => {
+    if (!errorNode) return;
+    errorNode.textContent = message || '';
+    errorNode.hidden = !message;
+  };
+  const showHint = message => {
+    if (!hintNode) return;
+    hintNode.textContent = message || '';
+    hintNode.hidden = !message;
+  };
+  const isLinked = descriptor => Boolean(
+    descriptor.evidence_id || descriptor.evidence_category_id || descriptor.package_version_id,
+  );
+  const normalizeFilter = value => String(value || '').normalize('NFKC').trim().toLowerCase();
+
+  const postJson = async (url, body) => {
+    const response = await fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'x-csrf-token': csrf,
+      },
+      body: JSON.stringify(body || {}),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.message || '操作失败');
+    return payload;
+  };
+
+  const openDescriptorPicker = descriptor => {
+    const pickerElement = document.getElementById('descriptorLinkModal');
+    if (!pickerElement) return;
+    openingPicker = true;
+    modal.hide();
+    window.setTimeout(() => {
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.hidden = true;
+      trigger.dataset.descriptorId = descriptor.id;
+      trigger.dataset.descriptorValue = descriptor.value || '';
+      document.body.append(trigger);
+      const pickerModal = bootstrap.Modal.getOrCreateInstance(pickerElement);
+      pickerElement.addEventListener('hidden.bs.modal', () => {
+        trigger.remove();
+        if (changed) window.location.reload();
+      }, { once: true });
+      pickerModal.show(trigger);
+    }, 180);
+  };
+
+  const bindItemActions = item => {
+    item.querySelectorAll('[data-quick-match-link]').forEach(button => {
+      button.addEventListener('click', async () => {
+        const descriptor = descriptors.find(entry => entry.id === button.dataset.descriptorId);
+        if (!descriptor) return;
+        const candidate = (descriptor.recommendations || [])
+          .find(entry => String(entry.id) === String(button.dataset.evidenceId));
+        if (!candidate) return;
+        button.disabled = true;
+        showError('');
+        try {
+          await postJson(`/evidence-descriptors/${encodeURIComponent(descriptor.id)}/link`, {
+            evidenceId: candidate.id,
+          });
+          descriptor.evidence_id = candidate.id;
+          descriptor.evidence_category_id = null;
+          descriptor.package_version_id = null;
+          descriptor.evidence_name = candidate.name || '';
+          descriptor.evidence_status = candidate.status || '';
+          descriptor.original_filename = candidate.original_filename || '';
+          descriptor.state = 'linked';
+          changed = true;
+          render();
+        } catch (error) {
+          button.disabled = false;
+          showError(error.message || '关联失败');
+        }
+      });
+    });
+    item.querySelectorAll('[data-quick-match-unlink]').forEach(button => {
+      button.addEventListener('click', async () => {
+        const descriptor = descriptors.find(entry => entry.id === button.dataset.descriptorId);
+        if (!descriptor) return;
+        button.disabled = true;
+        showError('');
+        try {
+          await postJson(`/evidence-descriptors/${encodeURIComponent(descriptor.id)}/unlink`, {});
+          descriptor.evidence_id = null;
+          descriptor.evidence_category_id = null;
+          descriptor.package_version_id = null;
+          descriptor.evidence_name = null;
+          descriptor.folder_name = null;
+          descriptor.package_name = null;
+          descriptor.original_filename = null;
+          descriptor.state = 'unmatched';
+          changed = true;
+          render();
+        } catch (error) {
+          button.disabled = false;
+          showError(error.message || '解除关联失败');
+        }
+      });
+    });
+    item.querySelectorAll('[data-quick-match-pick]').forEach(button => {
+      button.addEventListener('click', () => {
+        const descriptor = descriptors.find(entry => entry.id === button.dataset.descriptorId);
+        if (descriptor) openDescriptorPicker(descriptor);
+      });
+    });
+  };
+
+  const renderCandidate = descriptor => candidate => {
+    const row = document.createElement('div');
+    row.className = `evidence-quick-match-candidate${String(candidate.id) === String(descriptor.evidence_id) ? ' is-current' : ''}`;
+    const main = document.createElement('div');
+    main.className = 'evidence-quick-match-candidate-main';
+    const name = document.createElement('div');
+    name.className = 'evidence-quick-match-candidate-name';
+    name.textContent = candidate.name || '未命名证据';
+    main.append(name);
+    const metaParts = [
+      candidate.category_path || candidate.category_name,
+      candidate.original_filename,
+      candidate.topic,
+      candidate.evidence_period,
+    ].filter(Boolean);
+    if (metaParts.length) {
+      const meta = document.createElement('div');
+      meta.className = 'evidence-quick-match-candidate-meta';
+      meta.textContent = metaParts.join(' · ');
+      main.append(meta);
+    }
+    if (Array.isArray(candidate.reasons) && candidate.reasons.length) {
+      const reason = document.createElement('div');
+      reason.className = 'evidence-quick-match-reason';
+      reason.textContent = candidate.reasons.join('；');
+      main.append(reason);
+    }
+    row.append(main);
+    const scoreWrap = document.createElement('div');
+    scoreWrap.className = 'evidence-quick-match-score';
+    const meta = confidenceMeta[candidate.confidence] || confidenceMeta.reference;
+    const badge = document.createElement('span');
+    badge.className = `badge ${meta.className}`;
+    badge.textContent = candidate.confidence === 'reference' && !Number(candidate.score || 0)
+      ? meta.label
+      : `${meta.label} ${Number(candidate.score || 0)}%`;
+    scoreWrap.append(badge);
+    if (canEdit) {
+      const action = document.createElement('div');
+      action.className = 'mt-1';
+      if (String(candidate.id) === String(descriptor.evidence_id)) {
+        const current = document.createElement('span');
+        current.className = 'small text-success';
+        current.textContent = '当前关联';
+        action.append(current);
+      } else {
+        const linkButton = document.createElement('button');
+        linkButton.type = 'button';
+        linkButton.className = 'btn btn-sm btn-outline-primary';
+        linkButton.dataset.quickMatchLink = '';
+        linkButton.dataset.descriptorId = descriptor.id;
+        linkButton.dataset.evidenceId = candidate.id;
+        linkButton.textContent = isLinked(descriptor) ? '改为关联' : '关联';
+        action.append(linkButton);
+      }
+      scoreWrap.append(action);
+    }
+    row.append(scoreWrap);
+    return row;
+  };
+
+  const render = () => {
+    if (!listNode) return;
+    const query = normalizeFilter(filterNode?.value);
+    const onlyUnlinked = Boolean(onlyUnlinkedNode?.checked);
+    const linkedCount = descriptors.filter(isLinked).length;
+    if (totalNode) totalNode.textContent = String(descriptors.length);
+    if (linkedNode) linkedNode.textContent = String(linkedCount);
+    if (unlinkedNode) unlinkedNode.textContent = String(descriptors.length - linkedCount);
+    if (candidateCountNode) {
+      candidateCountNode.textContent = candidateCount
+        ? `候选证据文件 ${candidateCount} 个`
+        : '当前项目没有可关联的候选证据文件';
+    }
+    listNode.replaceChildren();
+    const filtered = descriptors.filter(descriptor => {
+      if (onlyUnlinked && isLinked(descriptor)) return false;
+      if (!query) return true;
+      return normalizeFilter([
+        descriptor.value,
+        descriptor.standard_number_snapshot,
+        descriptor.item_code_snapshot,
+      ].filter(Boolean).join(' ')).includes(query);
+    });
+    if (!descriptors.length) {
+      showHint('本章没有证据描述。');
+      return;
+    }
+    showHint(filtered.length ? '' : '没有符合筛选条件的证据描述。');
+    for (const descriptor of filtered) {
+      const item = document.createElement('div');
+      item.className = `evidence-quick-match-item${isLinked(descriptor) ? ' is-linked' : ''}`;
+      item.dataset.descriptorId = descriptor.id;
+      const head = document.createElement('div');
+      head.className = 'd-flex flex-wrap align-items-start gap-2';
+      const text = document.createElement('div');
+      text.className = 'min-w-0 flex-grow-1';
+      const number = document.createElement('div');
+      number.className = 'small text-secondary';
+      number.textContent = [ descriptor.standard_number_snapshot, descriptor.item_code_snapshot ].filter(Boolean).join(' · ');
+      const value = document.createElement('div');
+      value.className = 'evidence-quick-match-value fw-semibold';
+      value.textContent = descriptor.value || '';
+      text.append(number, value);
+      head.append(text);
+      const status = document.createElement('span');
+      status.className = `badge ${isLinked(descriptor) ? 'text-bg-success' : 'text-bg-warning'}`;
+      status.textContent = isLinked(descriptor) ? '已关联' : '未关联';
+      head.append(status);
+      item.append(head);
+
+      if (isLinked(descriptor)) {
+        const current = document.createElement('div');
+        current.className = 'evidence-quick-match-current d-flex flex-wrap align-items-center gap-2';
+        const label = document.createElement('span');
+        if (descriptor.evidence_id) {
+          label.textContent = `当前证据：${descriptor.evidence_name || '已关联证据'}`;
+        } else if (descriptor.evidence_category_id) {
+          label.textContent = `当前目录：${descriptor.folder_name || '已关联目录'}`;
+        } else {
+          label.textContent = `当前目录包：${descriptor.package_name || '已关联目录包'}`;
+        }
+        current.append(label);
+        if (descriptor.evidence_id) {
+          const preview = document.createElement('button');
+          preview.type = 'button';
+          preview.className = 'btn btn-link btn-sm p-0';
+          preview.dataset.answerEvidenceOpen = '';
+          preview.dataset.answerId = descriptor.answer_id || '';
+          preview.dataset.standardVersionId = scope.standardVersionId || '';
+          preview.dataset.descriptorId = descriptor.id;
+          preview.textContent = '查看证据';
+          current.append(preview);
+        }
+        if (canEdit) {
+          const unlink = document.createElement('button');
+          unlink.type = 'button';
+          unlink.className = 'btn btn-sm btn-link text-danger p-0 ms-auto';
+          unlink.dataset.quickMatchUnlink = '';
+          unlink.dataset.descriptorId = descriptor.id;
+          unlink.textContent = '解除关联';
+          current.append(unlink);
+        }
+        item.append(current);
+      }
+
+      const candidateHeader = document.createElement('div');
+      candidateHeader.className = 'small text-secondary mt-2';
+      candidateHeader.textContent = '推荐匹配';
+      item.append(candidateHeader);
+      const candidates = Array.isArray(descriptor.recommendations) ? descriptor.recommendations : [];
+      if (candidates.length) {
+        const candidateList = document.createElement('div');
+        candidateList.className = 'evidence-quick-match-candidates';
+        for (const candidate of candidates) candidateList.append(renderCandidate(descriptor)(candidate));
+        item.append(candidateList);
+      } else {
+        const empty = document.createElement('div');
+        empty.className = 'small text-secondary mt-1';
+        empty.textContent = candidateCount
+          ? '没有合适的候选证据。'
+          : '当前项目没有可关联的候选证据文件。';
+        item.append(empty);
+      }
+      if (canEdit) {
+        const pickButton = document.createElement('button');
+        pickButton.type = 'button';
+        pickButton.className = 'btn btn-sm btn-outline-secondary mt-2';
+        pickButton.dataset.quickMatchPick = '';
+        pickButton.dataset.descriptorId = descriptor.id;
+        pickButton.textContent = '手动选择其他证据';
+        item.append(pickButton);
+      }
+      bindItemActions(item);
+      listNode.append(item);
+    }
+  };
+
+  const load = async () => {
+    const requestVersion = ++loadVersion;
+    showError('');
+    showHint('');
+    listNode.replaceChildren();
+    const loading = document.createElement('div');
+    loading.className = 'text-secondary';
+    loading.textContent = '正在加载证据描述并计算推荐…';
+    listNode.append(loading);
+    try {
+      const query = new URLSearchParams({ chapterCode: scope.chapterCode || '' });
+      if (scope.branchId) query.set('branchId', scope.branchId);
+      const response = await fetch(
+        `/api/chapter-answers/${encodeURIComponent(scope.standardVersionId || '')}/evidence-descriptors?${query.toString()}`,
+        { headers: { Accept: 'application/json' }, credentials: 'same-origin' },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.message || '证据描述加载失败');
+      if (requestVersion !== loadVersion) return;
+      descriptors = Array.isArray(payload.data?.descriptors) ? payload.data.descriptors : [];
+      candidateCount = Number(payload.data?.candidateCount || 0);
+      canEdit = payload.data?.canEdit === true;
+      render();
+    } catch (error) {
+      if (requestVersion !== loadVersion) return;
+      descriptors = [];
+      candidateCount = 0;
+      listNode.replaceChildren();
+      showError(error.message || '证据描述加载失败');
+    }
+  };
+
+  modalElement.addEventListener('show.bs.modal', event => {
+    const trigger = event.relatedTarget;
+    scope = {
+      standardVersionId: trigger?.dataset.standardVersionId || '',
+      chapterCode: trigger?.dataset.chapterCode || '',
+      branchId: trigger?.dataset.branchId || '',
+      chapterLabel: trigger?.dataset.chapterLabel || '',
+      branchName: trigger?.dataset.branchName || '',
+    };
+    changed = false;
+    openingPicker = false;
+    if (filterNode) filterNode.value = '';
+    if (onlyUnlinkedNode) onlyUnlinkedNode.checked = false;
+    if (scopeNode) {
+      scopeNode.textContent = [ scope.chapterLabel, scope.branchName ? `分支：${scope.branchName}` : '' ]
+        .filter(Boolean).join(' · ');
+    }
+    load();
+  });
+  modalElement.addEventListener('hidden.bs.modal', () => {
+    if (openingPicker) {
+      openingPicker = false;
+      return;
+    }
+    if (changed) window.location.reload();
+  });
+  filterNode?.addEventListener('input', render);
+  onlyUnlinkedNode?.addEventListener('change', render);
+  refreshButton?.addEventListener('click', load);
+})();
+</script>

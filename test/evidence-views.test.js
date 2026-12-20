@@ -172,7 +172,8 @@ test('offers descriptor-level evidence linking and pinned-version unlink control
   assert.match(modal, /id="descriptorLinkModal"/);
   assert.match(repository, /COALESCE\(psa\.id::text, ''\) AS answer_id/);
   assert.match(descriptorRepository, /descriptor_evidence_links/);
-  assert.match(view, /本章关联工作台/);
+  assert.match(view, /快速匹配证据/);
+  assert.match(view, /partials\/evidence-quick-match-modal/);
   assert.match(modal, /curatedOnly: '1'/);
   assert.match(modal, /search\.value = trigger\?\.dataset\.descriptorValue \|\| ''/);
   assert.match(modal, /descriptorEvidenceTree/);

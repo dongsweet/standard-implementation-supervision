@@ -30,7 +30,8 @@ test('chapter answer view exposes an explicit evidence match action and lazy evi
   assert.match(view, /api\/chapter-answers/);
   assert.match(view, /api\/evidence-match-jobs/);
   assert.match(modal, /curatedOnly: '1'/);
-  assert.match(view, /本章关联工作台/);
+  assert.match(view, /快速匹配证据/);
+  assert.match(view, /evidence-quick-match-modal/);
   assert.match(descriptors, /evidence-lookup-button/);
 });
 

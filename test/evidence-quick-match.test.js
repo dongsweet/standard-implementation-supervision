@@ -1,0 +1,67 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  createCandidateProfile,
+  createEvidenceMatcher,
+} = require('../app/lib/evidenceQuickMatch');
+
+const root = path.join(__dirname, '..');
+
+test('fuzzy evidence matching recommends exact, near and fallback candidates', () => {
+  const matcher = createEvidenceMatcher([
+    {
+      id: 'e1', name: '云计算平台规划和建设管理规范', original_filename: '云计算平台规划和建设管理规范.pdf',
+      topic: '制度', category_name: '制度规范', aliases: [ '云计算平台规划和建设管理规范' ],
+    },
+    {
+      id: 'e2', name: '云计算平台规划与建设管理规范2023', original_filename: '云计算平台规划与建设管理规范2023.pdf',
+      topic: '制度', category_name: '制度规范', aliases: [],
+    },
+    {
+      id: 'e3', name: '人员培训记录', original_filename: '人员培训记录.docx',
+      topic: '培训', category_name: '人员与培训', aliases: [],
+    },
+  ]);
+  const exact = matcher.recommend({ id: 'd1', value: '《云计算平台规划和建设管理规范》' });
+  assert.equal(exact[0].id, 'e1');
+  assert.equal(exact[0].score, 100);
+  assert.equal(exact[0].confidence, 'high');
+  const near = matcher.recommend({ id: 'd2', value: '云计算平台规划与建设管理规范' });
+  assert.equal(near[0].id, 'e2');
+  assert.ok(near[0].score >= 70);
+  const unrelated = matcher.recommend({ id: 'd3', value: '完全无关的描述' });
+  assert.ok(unrelated.length > 0);
+  assert.equal(unrelated[0].confidence, 'reference');
+});
+
+test('quick match modal is shared by chapter and branch answer pages', () => {
+  const chapterView = fs.readFileSync(path.join(root, 'app/view/projects/answer-standard.ejs'), 'utf8');
+  const branchView = fs.readFileSync(path.join(root, 'app/view/projects/branch-answers.ejs'), 'utf8');
+  const modal = fs.readFileSync(path.join(root, 'app/view/projects/partials/evidence-quick-match-modal.ejs'), 'utf8');
+  assert.match(chapterView, /partials\/evidence-quick-match-modal/);
+  assert.match(branchView, /partials\/evidence-quick-match-modal/);
+  assert.match(chapterView, /快速匹配证据/);
+  assert.match(branchView, /快速匹配证据/);
+  assert.match(chapterView, /data-branch-id=""/);
+  assert.match(branchView, /data-branch-id="<%= branch\.id %>"/);
+  assert.match(modal, /\/api\/chapter-answers\//);
+  assert.match(modal, /data-quick-match-link/);
+  assert.match(modal, /data-quick-match-unlink/);
+  assert.match(modal, /data-quick-match-pick/);
+  assert.match(modal, /evidence-descriptors\/\$\{encodeURIComponent\(descriptor\.id\)\}\/link/);
+  assert.match(modal, /evidence-descriptors\/\$\{encodeURIComponent\(descriptor\.id\)\}\/unlink/);
+});
+
+test('candidate profile includes source directory names for fuzzy matching', () => {
+  const profile = createCandidateProfile({
+    id: 'e1',
+    name: '某文件',
+    original_filename: '某文件.pdf',
+    import_source_paths: [ '6 系统开发与供应链安全/供应链/新疆中心/某文件.pdf' ],
+  });
+  assert.ok(profile.fields.some(field => field.label === '来源目录' && field.text.includes('新疆中心')));
+});

@@ -141,3 +141,28 @@ test('uses a bounded chapter pattern when ranking evidence sources', async () =>
   assert.match(candidateQuery.statement, /source_path ~\* \$5/);
   assert.equal(candidateQuery.values[4], '(^|[^[:alnum:]])6([^[:alnum:]]|$)');
 });
+
+test('quick match queries scope chapter and branch answers and load eligible evidence candidates', async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, values = []) {
+      const statement = String(sql).replace(/\s+/g, ' ').trim();
+      calls.push({ statement, values });
+      return { rows: [], rowCount: 0 };
+    },
+  };
+  const repository = new AnswerEvidenceDescriptorRepository(pool);
+  await repository.quickMatchDescriptors({
+    projectId: 'project-1',
+    standardVersionId: 'version-1',
+    chapterCode: '6',
+    branchId: 'branch-1',
+  });
+  assert.match(calls[0].statement, /pa\.cloud_center_id IS NOT DISTINCT FROM \$4::uuid/);
+  assert.deepEqual(calls[0].values, [ 'project-1', 'version-1', '6', 'branch-1' ]);
+  await repository.matchCandidates('project-1');
+  assert.match(calls[1].statement, /e\.candidate_eligible = true/);
+  assert.match(calls[1].statement, /WHERE is_virtual/);
+  assert.match(calls[1].statement, /evidence_aliases/);
+  assert.deepEqual(calls[1].values, [ 'project-1', 12000 ]);
+});

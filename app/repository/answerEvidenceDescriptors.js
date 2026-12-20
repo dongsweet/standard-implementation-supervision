@@ -324,6 +324,101 @@ class AnswerEvidenceDescriptorRepository {
     return result.rows;
   }
 
+  async quickMatchDescriptors({ projectId, standardVersionId, chapterCode, branchId = null }) {
+    const result = await this.pool.query(`
+      SELECT d.id, d.answer_id, d.value, d.normalized_value, d.evidence_code, d.evidence_title, d.normalized_title,
+             d.state, d.cloud_center_id,
+             psi.standard_number_snapshot, psi.item_code_snapshot, psi.chapter_code_snapshot,
+             si.chapter_id,
+             COALESCE(l.evidence_id, r.evidence_id) AS evidence_id,
+             COALESCE(l.evidence_version_id, r.evidence_version_id) AS evidence_version_id,
+             COALESCE(l.package_version_id, r.package_version_id) AS package_version_id,
+             COALESCE(l.evidence_category_id, r.evidence_category_id) AS evidence_category_id,
+             e.name AS evidence_name, e.evidence_kind, e.topic, e.status AS evidence_status,
+             v.original_filename,
+             fc.name AS folder_name, fc.code AS folder_code,
+             epv.name AS package_name, ep.id AS package_id
+      FROM answer_evidence_descriptors d
+      JOIN project_standard_answers pa
+        ON pa.id = d.answer_id AND pa.project_id = $1
+       AND pa.cloud_center_id IS NOT DISTINCT FROM $4::uuid
+      JOIN project_standard_items psi
+        ON psi.project_id = pa.project_id AND psi.standard_item_id = pa.standard_item_id
+      JOIN standard_items si
+        ON si.id = psi.standard_item_id AND si.standard_version_id = $2
+      LEFT JOIN descriptor_evidence_links l ON l.descriptor_id = d.id
+      LEFT JOIN descriptor_evidence_rules r
+        ON r.project_id = d.project_id AND r.normalized_value = d.normalized_value
+       AND r.cloud_center_id IS NOT DISTINCT FROM d.cloud_center_id
+       AND l.descriptor_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM descriptor_evidence_rule_exclusions x WHERE x.descriptor_id = d.id)
+      LEFT JOIN evidence_materials e ON e.id = COALESCE(l.evidence_id, r.evidence_id)
+      LEFT JOIN evidence_versions v ON v.id = COALESCE(l.evidence_version_id, r.evidence_version_id)
+      LEFT JOIN evidence_categories fc ON fc.id = COALESCE(l.evidence_category_id, r.evidence_category_id)
+      LEFT JOIN evidence_package_versions epv ON epv.id = COALESCE(l.package_version_id, r.package_version_id)
+      LEFT JOIN evidence_packages ep ON ep.id = epv.package_id
+      WHERE d.project_id = $1 AND d.is_active = true AND psi.chapter_code_snapshot = $3
+      ORDER BY psi.standard_number_snapshot, psi.item_code_snapshot, d.ordinal, d.id`,
+    [ projectId, standardVersionId, chapterCode, branchId ]);
+    return result.rows;
+  }
+
+  async matchCandidates(projectId, limit = 12000) {
+    const result = await this.pool.query(`
+      WITH RECURSIVE category_paths AS (
+        SELECT id, parent_id, ARRAY[name]::text[] AS label_parts,
+               ARRAY[name]::text[] AS display_parts
+        FROM evidence_categories
+        WHERE project_id = $1 AND parent_id IS NULL
+        UNION ALL
+        SELECT child.id, child.parent_id,
+               parent.label_parts || child.name,
+               parent.display_parts || child.name
+        FROM evidence_categories child
+        JOIN category_paths parent ON child.parent_id = parent.id
+        WHERE child.project_id = $1
+      )
+      SELECT e.id, e.name, e.code, e.topic, e.evidence_period, e.status, e.cloud_center_id,
+             e.import_source_paths, v.id AS version_id, v.original_filename,
+             ec.name AS category_name,
+             '证据库 / ' || array_to_string(cp.display_parts, ' / ') AS category_path,
+             COALESCE((
+               SELECT array_agg(DISTINCT a.alias)
+               FROM evidence_aliases a
+               WHERE a.evidence_id = e.id
+             ), '{}'::text[]) AS aliases
+      FROM evidence_materials e
+      JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
+      LEFT JOIN evidence_categories ec ON ec.id = e.category_id
+      LEFT JOIN category_paths cp ON cp.id = e.category_id
+      WHERE e.project_id = $1 AND e.evidence_kind = 'file'
+        AND e.category_id IS NOT NULL
+        AND e.candidate_eligible = true
+        AND e.status IN ('pending_review', 'active')
+        AND (e.effective_to IS NULL OR e.effective_to >= CURRENT_DATE)
+        AND NOT EXISTS (
+          WITH RECURSIVE category_path AS (
+            SELECT id, parent_id, is_virtual FROM evidence_categories WHERE id = e.category_id
+            UNION ALL
+            SELECT parent.id, parent.parent_id, parent.is_virtual
+            FROM evidence_categories parent JOIN category_path child ON child.parent_id = parent.id
+          ) SELECT 1 FROM category_path WHERE is_virtual
+        )
+        AND COALESCE(cp.label_parts[1], '') <> '原始来源证据树（临时参照）'
+      ORDER BY e.name COLLATE "zh-Hans-x-icu", e.id
+      LIMIT $2`, [ projectId, limit ]);
+    return result.rows;
+  }
+
+  async matchDescriptor(projectId, descriptorId) {
+    const result = await this.pool.query(`
+      SELECT d.id, d.value, d.normalized_value, d.evidence_code, d.evidence_title, d.normalized_title,
+             d.cloud_center_id, d.answer_id
+      FROM answer_evidence_descriptors d
+      WHERE d.id = $1 AND d.project_id = $2 AND d.is_active = true`, [ descriptorId, projectId ]);
+    return result.rows[0] || null;
+  }
+
   async removeLegacyEvidenceDescriptors(projectId, externalClient = null) {
     const client = externalClient || await this.pool.connect();
     const ownTransaction = !externalClient;
