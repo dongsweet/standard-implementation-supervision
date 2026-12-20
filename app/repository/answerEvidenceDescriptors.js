@@ -479,7 +479,22 @@ class AnswerEvidenceDescriptorRepository {
     return inserted.rows[0].id;
   }
 
-  async link({ projectId, descriptorId, evidenceId, actorId, method = 'manual' }) {
+  async resolveGroupDescriptorIds(client, { projectId, descriptorId, descriptor, descriptorIds = [] }) {
+    const requested = [ ...new Set([ descriptorId, ...(Array.isArray(descriptorIds) ? descriptorIds : []) ]
+      .map(value => String(value || '').trim())
+      .filter(Boolean)) ];
+    if (requested.length <= 1) return [ descriptorId ];
+    const result = await client.query(`
+      SELECT id
+      FROM answer_evidence_descriptors
+      WHERE project_id = $1 AND id = ANY($2::uuid[]) AND is_active = true
+        AND normalized_value = $3 AND cloud_center_id IS NOT DISTINCT FROM $4::uuid
+      FOR UPDATE`, [ projectId, requested, descriptor.normalized_value, descriptor.cloud_center_id ]);
+    const ids = result.rows.map(row => row.id);
+    return ids.length ? ids : [ descriptorId ];
+  }
+
+  async link({ projectId, descriptorId, evidenceId, actorId, method = 'manual', descriptorIds = [] }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -514,16 +529,19 @@ class AnswerEvidenceDescriptorRepository {
         error.code = 'DESCRIPTOR_NOT_FOUND';
         throw error;
       }
+      const groupIds = await this.resolveGroupDescriptorIds(client, {
+        projectId, descriptorId, descriptor: descriptor.rows[0], descriptorIds,
+      });
       await this.upsertEvidenceRule(client, {
         projectId, cloudCenterId: descriptor.rows[0].cloud_center_id,
         normalizedValue: descriptor.rows[0].normalized_value,
         evidenceId, evidenceVersionId: evidence.rows[0].version_id, method, actorId,
       });
-      await client.query('DELETE FROM descriptor_evidence_links WHERE descriptor_id = $1', [ descriptorId ]);
+      await client.query('DELETE FROM descriptor_evidence_links WHERE descriptor_id = ANY($1::uuid[])', [ groupIds ]);
       await client.query(`
         UPDATE answer_evidence_descriptors
         SET state = 'linked', updated_at = now()
-        WHERE id = $1`, [ descriptorId ]);
+        WHERE id = ANY($1::uuid[])`, [ groupIds ]);
       await client.query('COMMIT');
       return evidence.rows[0];
     } catch (error) {
@@ -534,7 +552,7 @@ class AnswerEvidenceDescriptorRepository {
     }
   }
 
-  async linkFolder({ projectId, descriptorId, folderCategoryId, actorId, method = 'manual' }) {
+  async linkFolder({ projectId, descriptorId, folderCategoryId, actorId, method = 'manual', descriptorIds = [] }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -546,6 +564,9 @@ class AnswerEvidenceDescriptorRepository {
         error.code = 'DESCRIPTOR_NOT_FOUND';
         throw error;
       }
+      const groupIds = await this.resolveGroupDescriptorIds(client, {
+        projectId, descriptorId, descriptor: descriptor.rows[0], descriptorIds,
+      });
       const folder = await client.query(`
         SELECT id FROM evidence_categories
         WHERE id = $1 AND project_id = $2 AND is_active = true AND is_referenceable = true AND is_virtual = false
@@ -570,8 +591,10 @@ class AnswerEvidenceDescriptorRepository {
         normalizedValue: descriptor.rows[0].normalized_value,
         evidenceCategoryId: folderCategoryId, method, actorId,
       });
-      await client.query('DELETE FROM descriptor_evidence_links WHERE descriptor_id = $1', [ descriptorId ]);
-      await client.query(`UPDATE answer_evidence_descriptors SET state = 'linked', updated_at = now() WHERE id = $1`, [ descriptorId ]);
+      await client.query('DELETE FROM descriptor_evidence_links WHERE descriptor_id = ANY($1::uuid[])', [ groupIds ]);
+      await client.query(`
+        UPDATE answer_evidence_descriptors SET state = 'linked', updated_at = now()
+        WHERE id = ANY($1::uuid[])`, [ groupIds ]);
       await client.query('COMMIT');
       return folder.rows[0];
     } catch (error) {
@@ -582,21 +605,53 @@ class AnswerEvidenceDescriptorRepository {
     }
   }
 
+  async unlinkDescriptorWithClient(client, projectId, descriptorId) {
+    const direct = await client.query('DELETE FROM descriptor_evidence_links WHERE descriptor_id = $1 RETURNING descriptor_id', [ descriptorId ]);
+    const rule = await client.query(`
+      SELECT r.id FROM descriptor_evidence_rules r
+      JOIN answer_evidence_descriptors d ON d.project_id = r.project_id
+        AND d.normalized_value = r.normalized_value
+        AND d.cloud_center_id IS NOT DISTINCT FROM r.cloud_center_id
+      WHERE d.id = $1 AND d.project_id = $2`, [ descriptorId, projectId ]);
+    if (rule.rowCount) await client.query('INSERT INTO descriptor_evidence_rule_exclusions (descriptor_id) VALUES ($1) ON CONFLICT DO NOTHING', [ descriptorId ]);
+    if (direct.rowCount || rule.rowCount) await client.query('UPDATE answer_evidence_descriptors SET state = \'unmatched\', updated_at = now() WHERE id = $1', [ descriptorId ]);
+    return direct.rowCount > 0 || rule.rowCount > 0;
+  }
+
   async unlink({ projectId, descriptorId }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const direct = await client.query('DELETE FROM descriptor_evidence_links WHERE descriptor_id = $1 RETURNING descriptor_id', [ descriptorId ]);
-      const rule = await client.query(`
-        SELECT r.id FROM descriptor_evidence_rules r
-        JOIN answer_evidence_descriptors d ON d.project_id = r.project_id
-          AND d.normalized_value = r.normalized_value
-          AND d.cloud_center_id IS NOT DISTINCT FROM r.cloud_center_id
-        WHERE d.id = $1 AND d.project_id = $2`, [ descriptorId, projectId ]);
-      if (rule.rowCount) await client.query('INSERT INTO descriptor_evidence_rule_exclusions (descriptor_id) VALUES ($1) ON CONFLICT DO NOTHING', [ descriptorId ]);
-      if (direct.rowCount || rule.rowCount) await client.query('UPDATE answer_evidence_descriptors SET state = \'unmatched\', updated_at = now() WHERE id = $1', [ descriptorId ]);
+      const removed = await this.unlinkDescriptorWithClient(client, projectId, descriptorId);
       await client.query('COMMIT');
-      return direct.rowCount > 0 || rule.rowCount > 0;
+      return removed;
+    } catch (error) {
+      await client.query('ROLLBACK'); throw error;
+    } finally { client.release(); }
+  }
+
+  async unlinkMany({ projectId, descriptorId, descriptorIds = [] }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const base = await client.query(`
+        SELECT id, normalized_value, cloud_center_id
+        FROM answer_evidence_descriptors
+        WHERE id = $1 AND project_id = $2 AND is_active = true
+        FOR UPDATE`, [ descriptorId, projectId ]);
+      if (!base.rowCount) {
+        await client.query('ROLLBACK');
+        return { removed: false, descriptorIds: [] };
+      }
+      const groupIds = await this.resolveGroupDescriptorIds(client, {
+        projectId, descriptorId, descriptor: base.rows[0], descriptorIds,
+      });
+      const affected = [];
+      for (const id of groupIds) {
+        if (await this.unlinkDescriptorWithClient(client, projectId, id)) affected.push(id);
+      }
+      await client.query('COMMIT');
+      return { removed: affected.length > 0, descriptorIds: affected };
     } catch (error) {
       await client.query('ROLLBACK'); throw error;
     } finally { client.release(); }

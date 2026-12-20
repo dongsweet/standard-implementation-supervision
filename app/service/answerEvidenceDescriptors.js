@@ -3,6 +3,13 @@
 const Service = require('egg').Service;
 const { AnswerEvidenceDescriptorRepository } = require('../repository/answerEvidenceDescriptors');
 const { createEvidenceMatcher, DEFAULT_LIMIT } = require('../lib/evidenceQuickMatch');
+const { groupChapterDescriptors } = require('../lib/evidenceDescriptorGroups');
+
+function normalizeDescriptorIds(value) {
+  return [ ...new Set((Array.isArray(value) ? value : [])
+    .map(item => String(item || '').trim())
+    .filter(Boolean)) ];
+}
 
 class AnswerEvidenceDescriptorService extends Service {
   get repository() {
@@ -17,28 +24,12 @@ class AnswerEvidenceDescriptorService extends Service {
     const descriptors = await this.repository.quickMatchDescriptors({
       projectId, standardVersionId, chapterCode, branchId,
     });
-    if (!descriptors.length) return { descriptors: [], candidateCount: 0 };
-    const candidates = await this.repository.matchCandidates(projectId);
-    if (!candidates.length) return { descriptors, candidateCount: 0 };
-    const matcher = createEvidenceMatcher(candidates);
-    const recommendationCache = new Map();
-    const rows = descriptors.map(descriptor => {
-      const cacheKey = [
-        descriptor.normalized_value || '',
-        descriptor.normalized_title || '',
-        descriptor.evidence_code || '',
-      ].join('|');
-      let recommendations = recommendationCache.get(cacheKey);
-      if (!recommendations) {
-        recommendations = matcher.recommend(descriptor, { limit: DEFAULT_LIMIT + 1 });
-        recommendationCache.set(cacheKey, recommendations);
-      }
-      const filtered = descriptor.evidence_id
-        ? recommendations.filter(item => String(item.id) !== String(descriptor.evidence_id))
-        : recommendations;
-      return { ...descriptor, recommendations: filtered.slice(0, DEFAULT_LIMIT) };
-    });
-    return { descriptors: rows, candidateCount: matcher.candidateCount };
+    const groups = groupChapterDescriptors(descriptors);
+    return {
+      groups,
+      descriptorCount: descriptors.length,
+      groupCount: groups.length,
+    };
   }
 
   async suggestions(projectId, descriptorId) {
@@ -68,15 +59,19 @@ class AnswerEvidenceDescriptorService extends Service {
     return { state, suggestions };
   }
 
-  async link(projectId, descriptorId, evidenceId, actorId) {
+  async link(projectId, descriptorId, evidenceId, actorId, descriptorIds = []) {
+    const groupIds = normalizeDescriptorIds(descriptorIds);
     try {
       if (String(evidenceId).startsWith('folder:')) {
         return await this.repository.linkFolder({
           projectId, descriptorId,
           folderCategoryId: String(evidenceId).slice('folder:'.length), actorId,
+          descriptorIds: groupIds,
         });
       }
-      return await this.repository.link({ projectId, descriptorId, evidenceId, actorId });
+      return await this.repository.link({
+        projectId, descriptorId, evidenceId, actorId, descriptorIds: groupIds,
+      });
     } catch (error) {
       if (error.code === 'EVIDENCE_NOT_AVAILABLE') this.ctx.throw(409, error.message);
       if (error.code === 'DESCRIPTOR_NOT_FOUND') this.ctx.throw(404, error.message);
@@ -85,7 +80,11 @@ class AnswerEvidenceDescriptorService extends Service {
     }
   }
 
-  async unlink(projectId, descriptorId) {
+  async unlink(projectId, descriptorId, descriptorIds = []) {
+    const groupIds = normalizeDescriptorIds(descriptorIds);
+    if (groupIds.length) {
+      return this.repository.unlinkMany({ projectId, descriptorId, descriptorIds: groupIds });
+    }
     return this.repository.unlink({ projectId, descriptorId });
   }
 }

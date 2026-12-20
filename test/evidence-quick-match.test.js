@@ -8,6 +8,7 @@ const {
   createCandidateProfile,
   createEvidenceMatcher,
 } = require('../app/lib/evidenceQuickMatch');
+const { groupChapterDescriptors } = require('../app/lib/evidenceDescriptorGroups');
 
 const root = path.join(__dirname, '..');
 
@@ -48,12 +49,53 @@ test('quick match modal is shared by chapter and branch answer pages', () => {
   assert.match(branchView, /快速匹配证据/);
   assert.match(chapterView, /data-branch-id=""/);
   assert.match(branchView, /data-branch-id="<%= branch\.id %>"/);
+  assert.match(modal, /evidence-quick-match-layout/);
+  assert.match(modal, /data-quick-match-list/);
+  assert.match(modal, /data-quick-match-detail/);
   assert.match(modal, /\/api\/chapter-answers\//);
+  assert.match(modal, /\/api\/evidence-descriptors\/\$\{encodeURIComponent\(group\.descriptorId\)\}\/suggestions/);
+  assert.match(modal, /payload\.data\?\.groups/);
   assert.match(modal, /data-quick-match-link/);
   assert.match(modal, /data-quick-match-unlink/);
   assert.match(modal, /data-quick-match-pick/);
-  assert.match(modal, /evidence-descriptors\/\$\{encodeURIComponent\(descriptor\.id\)\}\/link/);
-  assert.match(modal, /evidence-descriptors\/\$\{encodeURIComponent\(descriptor\.id\)\}\/unlink/);
+  assert.match(modal, /evidence-descriptors\/\$\{encodeURIComponent\(group\.descriptorId\)\}\/link/);
+  assert.match(modal, /evidence-descriptors\/\$\{encodeURIComponent\(group\.descriptorId\)\}\/unlink/);
+  assert.match(modal, /descriptorIds: group\.descriptorIds/);
+  const picker = fs.readFileSync(path.join(root, 'app/view/projects/partials/descriptor-link-modal.ejs'), 'utf8');
+  assert.match(modal, /trigger\.dataset\.descriptorIds/);
+  assert.match(picker, /descriptorLinkDescriptorIds/);
+  assert.match(picker, /trigger\?\.dataset\.descriptorIds/);
+});
+
+test('chapter descriptor groups dedupe repeated values and keep their standard items', () => {
+  const groups = groupChapterDescriptors([
+    {
+      id: 'descriptor-1', answer_id: 'answer-1', chapter_id: 'chapter-1', cloud_center_id: null,
+      value: '《云计算平台规划和建设管理规范》', normalized_value: '云计算平台规划和建设管理规范',
+      standard_number_snapshot: '6.1', item_code_snapshot: '6.1.1',
+    },
+    {
+      id: 'descriptor-2', answer_id: 'answer-2', chapter_id: 'chapter-1', cloud_center_id: null,
+      value: '云计算平台规划和建设管理规范', normalized_value: '云计算平台规划和建设管理规范',
+      standard_number_snapshot: '6.2', item_code_snapshot: '6.2.1',
+      evidence_id: 'evidence-1', evidence_name: '云计算平台规划和建设管理规范',
+    },
+    {
+      id: 'descriptor-3', answer_id: 'answer-3', chapter_id: 'chapter-1', cloud_center_id: null,
+      value: '人员培训记录', normalized_value: '人员培训记录',
+      standard_number_snapshot: '7.1', item_code_snapshot: '7.1.1',
+    },
+  ]);
+  assert.equal(groups.length, 2);
+  const grouping = groups.find(group => group.descriptorId === 'descriptor-1');
+  assert.equal(grouping.count, 2);
+  assert.deepEqual(grouping.descriptorIds, [ 'descriptor-1', 'descriptor-2' ]);
+  assert.equal(grouping.standardItemCount, 2);
+  assert.equal(grouping.linkedCount, 1);
+  assert.equal(grouping.linked, true);
+  assert.equal(grouping.fullyLinked, false);
+  assert.equal(grouping.link.evidence_id, 'evidence-1');
+  assert.equal(grouping.link.descriptorId, 'descriptor-2');
 });
 
 test('quick match modal defers bootstrap lookup until after the page scripts load', () => {

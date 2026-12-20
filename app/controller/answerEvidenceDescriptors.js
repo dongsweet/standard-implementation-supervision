@@ -13,6 +13,21 @@ function wantsJson(ctx) {
   return String(ctx.get('accept') || '').includes('application/json') || ctx.query.format === 'json';
 }
 
+function descriptorIds(value) {
+  if (Array.isArray(value)) {
+    return value.map(item => String(item || '').trim()).filter(Boolean);
+  }
+  if (typeof value !== 'string' || !value.trim()) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.map(item => String(item || '').trim()).filter(Boolean)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 class AnswerEvidenceDescriptorController extends Controller {
   async suggestions() {
     const project = this.ctx.state.currentProject;
@@ -48,8 +63,8 @@ class AnswerEvidenceDescriptorController extends Controller {
       canEdit = String(branch.owner_user_id || '') === String(userId || '');
     }
     if (!canEdit) {
-      const chapterIds = [ ...new Set(result.descriptors
-        .map(descriptor => String(descriptor.chapter_id || ''))
+      const chapterIds = [ ...new Set(result.groups
+        .map(group => String(group.chapterId || ''))
         .filter(Boolean)) ];
       if (chapterIds.length) {
         const responsible = await this.ctx.app.db.query(`
@@ -68,14 +83,18 @@ class AnswerEvidenceDescriptorController extends Controller {
     if (!project) this.ctx.throw(400, '请先选择项目');
     const evidenceId = String(this.ctx.request.body?.evidenceId || '');
     if (!evidenceId) this.ctx.throw(400, '请选择证据文件');
+    const groupIds = descriptorIds(this.ctx.request.body?.descriptorIds);
     await this.ctx.service.answerEvidenceDescriptors.link(
       project.id,
       this.ctx.params.descriptorId,
       evidenceId,
       this.ctx.session.userId,
+      groupIds,
     );
     if (wantsJson(this.ctx)) {
-      this.ctx.body = { data: { descriptorId: this.ctx.params.descriptorId, evidenceId, linked: true } };
+      this.ctx.body = {
+        data: { descriptorId: this.ctx.params.descriptorId, evidenceId, linked: true, descriptorIds: groupIds },
+      };
       return;
     }
     this.ctx.redirect(appendNotice(returnTo(this.ctx.request.body?.returnTo), '证据已关联'));
@@ -84,12 +103,21 @@ class AnswerEvidenceDescriptorController extends Controller {
   async unlink() {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');
-    await this.ctx.service.answerEvidenceDescriptors.unlink(
+    const groupIds = descriptorIds(this.ctx.request.body?.descriptorIds);
+    const result = await this.ctx.service.answerEvidenceDescriptors.unlink(
       project.id,
       this.ctx.params.descriptorId,
+      groupIds,
     );
     if (wantsJson(this.ctx)) {
-      this.ctx.body = { data: { descriptorId: this.ctx.params.descriptorId, linked: false } };
+      this.ctx.body = {
+        data: {
+          descriptorId: this.ctx.params.descriptorId,
+          linked: false,
+          descriptorIds: groupIds,
+          removed: Array.isArray(result) ? result.length > 0 : Boolean(result?.removed ?? result),
+        },
+      };
       return;
     }
     this.ctx.redirect(appendNotice(returnTo(this.ctx.request.body?.returnTo), '证据关联已解除'));

@@ -31,6 +31,7 @@
         <input type="hidden" name="_csrf" value="<%= evidenceLinkCsrf || csrf %>">
         <input type="hidden" name="returnTo" value="<%= evidenceLinkReturnTo %>">
         <input type="hidden" name="evidenceId" id="descriptorEvidenceSelected">
+        <input type="hidden" name="descriptorIds" id="descriptorLinkDescriptorIds">
         <div class="modal-header">
           <div class="min-w-0"><h2 class="modal-title fs-5" id="descriptorLinkModalTitle">匹配证据</h2><div class="small text-secondary text-truncate" id="descriptorLinkValue"></div></div>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
@@ -330,6 +331,7 @@
       const trigger = event.relatedTarget;
       form.action = '/evidence-descriptors/' + encodeURIComponent(trigger?.dataset.descriptorId || '') + '/link';
       document.getElementById('descriptorLinkValue').textContent = trigger?.dataset.descriptorValue || '';
+      document.getElementById('descriptorLinkDescriptorIds').value = trigger?.dataset.descriptorIds || '';
       search.value = trigger?.dataset.descriptorValue || '';
       treeSearch.value = '';
       treeQuery = '';

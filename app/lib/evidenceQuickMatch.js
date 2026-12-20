@@ -187,6 +187,7 @@ function summarizeCandidate(candidate, score) {
     original_filename: candidate.original_filename || null,
     category_name: candidate.category_name || null,
     category_path: candidate.category_path || null,
+    import_source_paths: Array.isArray(candidate.import_source_paths) ? candidate.import_source_paths : [],
     evidence_period: candidate.evidence_period || null,
     status: candidate.status || null,
     version_id: candidate.version_id || null,
