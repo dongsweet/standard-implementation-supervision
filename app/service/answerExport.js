@@ -2,7 +2,7 @@
 
 const zlib = require('node:zlib');
 const Service = require('egg').Service;
-const AnswerExportRepository = require('../repository/answerExport');
+const { AnswerExportRepository } = require('../repository/answerExport');
 const { createTarStream } = require('../lib/tarArchive');
 const {
   buildAnswerArchiveEntries,
