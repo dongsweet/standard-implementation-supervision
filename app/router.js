@@ -81,11 +81,15 @@ module.exports = app => {
   router.post('/projects/:projectId/supervision-executions', controller.supervisionExecution.create);
   router.get('/project-overview', controller.project.overview);
   router.get('/chapter-answers', controller.project.answers);
+  router.post('/chapter-answers/:standardVersionId/export/excel', controller.answerExport.chapterExcel);
+  router.post('/chapter-answers/:standardVersionId/export/archive', controller.answerExport.chapterArchive);
   router.get('/api/chapter-answers/:standardVersionId/answers/:answerId/evidence', controller.project.apiAnswerEvidenceBrowser);
   router.get('/chapter-answers/:standardVersionId/answers/:answerId/evidence', controller.project.answerEvidenceBrowser);
   router.get('/chapter-answers/:standardVersionId', controller.project.standardAnswers);
   router.get('/branch-answers', controller.projectBranchAnswer.index);
   router.get('/branch-answers/:standardVersionId/workbook-template', controller.projectBranchAnswer.downloadWorkbookTemplate);
+  router.post('/branch-answers/:standardVersionId/:branchId/export/excel', controller.answerExport.branchExcel);
+  router.post('/branch-answers/:standardVersionId/:branchId/export/archive', controller.answerExport.branchArchive);
   router.get('/branch-answers/:standardVersionId/:branchId', controller.projectBranchAnswer.detail);
   router.get('/branch-answers/:standardVersionId/:branchId/import-template', controller.projectBranchAnswer.downloadTemplate);
   router.post('/projects/:projectId/branch-answers/:branchId/standard-items/:standardItemId', controller.projectBranchAnswer.saveAnswer);

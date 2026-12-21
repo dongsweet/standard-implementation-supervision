@@ -52,6 +52,7 @@ const normalizeEvidenceText = value => String(value || '').trim().replace(/\r\n?
       <div class="text-secondary">当前项目：<strong><%= currentProject.name %></strong>　仅维护本分支机构实际落实情况、运行证据和符合性；公司制度与统一规范在章节应答中维护。</div>
     </div>
     <div class="ms-auto d-flex flex-wrap gap-2">
+      <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerExportModal">导出</button>
       <a class="btn btn-sm btn-outline-secondary" href="<%= detailPath %>/import-template">下载分支导入模板</a>
       <% if (canEditAllAnswers) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#branchAnswerImportModal">导入分支应答</button><% } %>
       <a class="btn btn-sm btn-outline-secondary" href="/branch-answers">返回选择标准与分支</a>
@@ -130,6 +131,14 @@ const normalizeEvidenceText = value => String(value || '').trim().replace(/\r\n?
     csrf,
     evidenceLinkReturnTo,
     evidenceLinkCsrf,
+  }) %>
+  <%- await include('./partials/answer-export-modal', {
+    chapterOptions: data.chapterOptions,
+    defaultChapterCodes: data.chapters.map(chapter => chapter.code),
+    csrf,
+    actionExcel: detailPath + '/export/excel',
+    actionArchive: detailPath + '/export/archive',
+    scopeLabel: [ selectedVersion.standard_code, selectedVersion.standard_name, selectedVersion.version, branch.name ].filter(Boolean).join(' · '),
   }) %>
   <%- await include('./partials/answer-evidence-browser-modal') %>
   <%- await include('./partials/evidence-quick-match-modal', { csrf, evidenceLinkReturnTo, evidenceLinkCsrf }) %>

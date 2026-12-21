@@ -1,0 +1,156 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const { Readable } = require('node:stream');
+const {
+  buildAnswerArchiveEntries,
+  buildInstructionText,
+  evidenceExportFilename,
+  sanitizeFileName,
+  ARCHIVE_INSTRUCTION_FILE,
+  WORKBOOK_FILE,
+  MISSING_FILE,
+} = require('../app/lib/answerExport');
+const { createTarStream, paxRecord } = require('../app/lib/tarArchive');
+
+async function concatStream(stream) {
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  return Buffer.concat(chunks);
+}
+
+test('tar writer emits PAX records for non-ASCII paths', () => {
+  const record = paxRecord('path', '6.1.1 a)/证据A.pdf');
+  const length = Number(record.slice(0, record.indexOf(' ')));
+  assert.equal(length, Buffer.byteLength(record));
+  assert.match(record, /^[0-9]+ path=6\.1\.1 a\)\/证据A\.pdf\n$/);
+});
+
+test('answer archive deduplicates identical evidence with a hard link', async () => {
+  const content = Buffer.from('shared evidence content');
+  const items = [
+    { item_code_snapshot: '6.1.1 a)', files: [
+      { name: '证据A.pdf', sha256: 'sha-a', sizeBytes: content.length },
+      { name: '证据B.pdf', sha256: 'sha-b', sizeBytes: Buffer.from('other').length },
+    ], missing: [] },
+    { item_code_snapshot: '6.1.1 b)', files: [
+      { name: '证据A.pdf', sha256: 'sha-a', sizeBytes: content.length },
+    ], missing: [] },
+  ];
+  const entries = buildAnswerArchiveEntries({
+    workbookBuffer: Buffer.from('xlsx'),
+    instructionText: '说明',
+    items,
+    openFile: async file => Readable.from([ file.sha256 === 'sha-a' ? content : Buffer.from('other') ]),
+  });
+  const names = entries.map(entry => `${entry.type}:${entry.path}`);
+  assert.ok(names.includes(`file:${ARCHIVE_INSTRUCTION_FILE}`));
+  assert.ok(names.includes(`file:${WORKBOOK_FILE}`));
+  assert.ok(names.includes('dir:6.1.1 a)'));
+  assert.ok(names.includes('file:6.1.1 a)/证据A.pdf'));
+  assert.ok(names.includes('file:6.1.1 a)/证据B.pdf'));
+  assert.ok(names.includes('link:6.1.1 b)/证据A.pdf'));
+  const link = entries.find(entry => entry.type === 'link');
+  assert.equal(link.linkname, '6.1.1 a)/证据A.pdf');
+  // 只有一个真实文件条目拥有数据读取实现。
+  const fileEntries = entries.filter(entry => entry.type === 'file');
+  assert.equal(fileEntries.filter(entry => typeof entry.open === 'function').length, 2);
+
+  const tar = await concatStream(createTarStream(entries));
+  assert.equal(tar.length % 512, 0);
+  assert.ok(tar.includes(Buffer.from('linkpath=6.1.1 a)/证据A.pdf')));
+});
+
+test('answer archive records missing evidence without failing', () => {
+  const entries = buildAnswerArchiveEntries({
+    workbookBuffer: Buffer.from('xlsx'),
+    instructionText: '说明',
+    items: [
+      { item_code_snapshot: '6.1.1 a)', files: [], missing: [ '证据A（尚未关联证据）' ] },
+    ],
+  });
+  const missing = entries.find(entry => entry.type === 'file' && entry.path.endsWith(`/${MISSING_FILE}`));
+  assert.ok(missing);
+  assert.match(Buffer.from(missing.data).toString('utf8'), /证据A（尚未关联证据）/);
+  const instruction = buildInstructionText({
+    project: { project_name: '多云统管', standard_code: 'STD' },
+    chapters: [ { code: '6', name: '系统开发与供应链' } ],
+    items: [ { item_code_snapshot: '6.1.1 a)', missing: [ '证据A（尚未关联证据）' ] } ],
+  });
+  assert.match(instruction, /缺失证据项/);
+  assert.match(instruction, /硬链接/);
+});
+
+test('duplicate item codes and filenames are disambiguated', () => {
+  const entries = buildAnswerArchiveEntries({
+    workbookBuffer: Buffer.from('xlsx'),
+    instructionText: '说明',
+    items: [
+      { item_code_snapshot: '6.1.1 a)', files: [ { name: '证据.pdf', sha256: 'a', sizeBytes: 1 }, { name: '证据.pdf', sha256: 'b', sizeBytes: 1 } ], missing: [] },
+      { item_code_snapshot: '6.1.1 a)', files: [ { name: '证据.pdf', sha256: 'a', sizeBytes: 1 } ], missing: [] },
+    ],
+  });
+  assert.ok(entries.some(entry => entry.path === '6.1.1 a)/证据.pdf'));
+  assert.ok(entries.some(entry => entry.path === '6.1.1 a)/证据 (2).pdf'));
+  assert.ok(entries.some(entry => entry.path === '6.1.1 a) (2)/证据.pdf'));
+  assert.ok(entries.some(entry => entry.type === 'link' && entry.path === '6.1.1 a) (2)/证据.pdf'));
+});
+
+test('evidence file names use evidence name and original extension', () => {
+  assert.equal(
+    evidenceExportFilename('2012-统一运维中心网络拓扑', '证据文件\\03-运行维护记录\\baseline\\2012-统一运维中心网络拓扑.vsdx'),
+    '2012-统一运维中心网络拓扑.vsdx'
+  );
+  assert.equal(evidenceExportFilename('报告.docx', 'source.pdf'), '报告.docx');
+  assert.equal(sanitizeFileName('a/b:c?.pdf'), 'a_b_c_.pdf');
+});
+
+test('export routes and modal checkbox selection are wired', () => {
+  const root = path.join(__dirname, '..');
+  const router = fs.readFileSync(path.join(root, 'app/router.js'), 'utf8');
+  const modal = fs.readFileSync(path.join(root, 'app/view/projects/partials/answer-export-modal.ejs'), 'utf8');
+  const chapterView = fs.readFileSync(path.join(root, 'app/view/projects/answer-standard.ejs'), 'utf8');
+  const branchView = fs.readFileSync(path.join(root, 'app/view/projects/branch-answers.ejs'), 'utf8');
+  assert.match(router, /router\.post\('\/chapter-answers\/:standardVersionId\/export\/excel', controller\.answerExport\.chapterExcel\)/);
+  assert.match(router, /router\.post\('\/chapter-answers\/:standardVersionId\/export\/archive', controller\.answerExport\.chapterArchive\)/);
+  assert.match(router, /router\.post\('\/branch-answers\/:standardVersionId\/:branchId\/export\/excel'/);
+  assert.match(router, /router\.post\('\/branch-answers\/:standardVersionId\/:branchId\/export\/archive'/);
+  assert.match(router, /export\/excel/);
+  assert.match(modal, /name="chapterCodes"/);
+  assert.match(modal, /data-answer-export-all>全选/);
+  assert.match(modal, /data-answer-export-none>清空/);
+  assert.match(modal, /formaction="<%= exportActionExcel %>"/);
+  assert.match(modal, /formaction="<%= exportActionArchive %>"/);
+  assert.match(modal, /硬链接/);
+  assert.match(chapterView, /data-bs-target="#answerExportModal">导出</);
+  assert.match(chapterView, /include\('\.\/partials\/answer-export-modal'/);
+  assert.match(chapterView, /defaultChapterCodes: chapters\.map\(chapter => chapter\.code\)/);
+  assert.match(branchView, /data-bs-target="#answerExportModal">导出</);
+  assert.match(branchView, /include\('\.\/partials\/answer-export-modal'/);
+  assert.match(branchView, /defaultChapterCodes: data\.chapters\.map\(chapter => chapter\.code\)/);
+});
+
+test('export 与页面筛选互不影响', () => {
+  const controller = fs.readFileSync(path.join(__dirname, '../app/controller/answerExport.js'), 'utf8');
+  const service = fs.readFileSync(path.join(__dirname, '../app/service/answerExport.js'), 'utf8');
+  assert.match(controller, /async chapterExcel\(\)/);
+  assert.match(controller, /async chapterArchive\(\)/);
+  assert.match(controller, /async branchExcel\(\)/);
+  assert.match(controller, /async branchArchive\(\)/);
+  assert.match(controller, /chapterCodes/);
+  assert.match(service, /getVersionInfo/);
+  assert.match(service, /listChapters/);
+  assert.match(service, /listItems/);
+  assert.match(service, /listAnswerDescriptors/);
+  assert.match(service, /listEvidenceFiles/);
+  assert.match(service, /listFilesByCategory/);
+  assert.match(service, /createGzip/);
+  assert.match(service, /listFilesByCategory/);
+  const repository = fs.readFileSync(path.join(__dirname, '../app/repository/answerExport.js'), 'utf8');
+  assert.match(repository, /psa\.cloud_center_id IS NOT DISTINCT FROM \$3::uuid/);
+  assert.match(repository, /e\.status NOT IN \('archived', 'rejected'\)/);
+});

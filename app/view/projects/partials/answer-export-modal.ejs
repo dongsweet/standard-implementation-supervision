@@ -1,0 +1,96 @@
+<%
+const exportChapters = Array.isArray(chapterOptions) ? chapterOptions : [];
+const exportDefaultCodes = new Set(
+  (Array.isArray(defaultChapterCodes) ? defaultChapterCodes : [])
+    .map(code => String(code || ''))
+    .filter(Boolean)
+);
+if (!exportDefaultCodes.size) {
+  exportChapters.slice(0, 1).forEach(chapter => exportDefaultCodes.add(String(chapter.code)));
+}
+const exportActionExcel = String(actionExcel || '');
+const exportActionArchive = String(actionArchive || '');
+const exportScopeLabel = String(scopeLabel || '');
+%>
+<div class="modal fade answer-export-modal" id="answerExportModal" tabindex="-1" aria-labelledby="answerExportModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <form method="post" action="<%= exportActionExcel %>" id="answerExportForm">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title fs-5" id="answerExportModalLabel">导出应答与证据</h2>
+            <div class="small text-secondary"><%= exportScopeLabel %></div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <strong class="small">选择导出章节</strong>
+            <span class="small text-secondary">已选 <span data-answer-export-count>0</span> 章</span>
+            <div class="ms-auto d-flex gap-2">
+              <button class="btn btn-sm btn-outline-secondary" type="button" data-answer-export-all>全选</button>
+              <button class="btn btn-sm btn-outline-secondary" type="button" data-answer-export-none>清空</button>
+            </div>
+          </div>
+          <div class="answer-export-chapters" data-answer-export-chapters>
+            <% exportChapters.forEach(chapter => { const code = String(chapter.code); %>
+              <label class="answer-export-chapter">
+                <input class="form-check-input" type="checkbox" name="chapterCodes" value="<%= code %>" <%= exportDefaultCodes.has(code) ? 'checked' : '' %>>
+                <span><strong><%= code %></strong> · <%= chapter.name %></span>
+              </label>
+            <% }) %>
+          </div>
+          <div class="form-text mt-2">
+            压缩包内每个编号文件夹对应一条应答，相同证据只保存一份，通过硬链接在多个文件夹中出现。
+            请使用支持硬链接的工具（tar、7-Zip、WinRAR）解压；缺失证据会被记录在对应文件夹的“缺失证据.txt”中，不会中断导出。
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-outline-primary" formaction="<%= exportActionExcel %>">导出应答 Excel</button>
+          <button type="submit" class="btn btn-primary" formaction="<%= exportActionArchive %>">导出应答及证据压缩包</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<style>
+  .answer-export-chapters { display:grid; grid-template-columns:repeat(auto-fill,minmax(15rem,1fr)); gap:.35rem; max-height:48vh; overflow:auto; padding:.1rem; }
+  .answer-export-chapter { display:flex; align-items:flex-start; gap:.4rem; padding:.4rem .5rem; border:1px solid var(--bs-border-color); border-radius:.4rem; font-size:.82rem; cursor:pointer; }
+  .answer-export-chapter:hover { background:var(--bs-tertiary-bg); }
+  .answer-export-chapter input { margin-top:.15rem; flex:none; }
+</style>
+<script>
+(() => {
+  const modal = document.getElementById('answerExportModal');
+  if (!modal) return;
+  const chapters = modal.querySelector('[data-answer-export-chapters]');
+  const count = modal.querySelector('[data-answer-export-count]');
+  const allButton = modal.querySelector('[data-answer-export-all]');
+  const noneButton = modal.querySelector('[data-answer-export-none]');
+  const sync = () => {
+    const boxes = chapters ? Array.from(chapters.querySelectorAll('input[name="chapterCodes"]')) : [];
+    const checked = boxes.filter(box => box.checked).length;
+    if (count) count.textContent = String(checked);
+    if (allButton) allButton.disabled = !boxes.length || checked === boxes.length;
+    if (noneButton) noneButton.disabled = checked === 0;
+    modal.querySelectorAll('button[type="submit"][formaction]').forEach(button => {
+      button.disabled = checked === 0;
+    });
+  };
+  chapters?.addEventListener('change', event => {
+    if (event.target.matches('input[name="chapterCodes"]')) sync();
+  });
+  allButton?.addEventListener('click', () => {
+    chapters?.querySelectorAll('input[name="chapterCodes"]').forEach(box => { box.checked = true; });
+    sync();
+  });
+  noneButton?.addEventListener('click', () => {
+    chapters?.querySelectorAll('input[name="chapterCodes"]').forEach(box => { box.checked = false; });
+    sync();
+  });
+  modal.addEventListener('shown.bs.modal', sync);
+  sync();
+})();
+</script>
