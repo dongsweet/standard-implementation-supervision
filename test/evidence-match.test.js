@@ -26,9 +26,9 @@ test('chapter answer view exposes an explicit evidence match action and lazy evi
   const view = fs.readFileSync(path.join(__dirname, '../app/view/projects/answer-standard.ejs'), 'utf8');
   const modal = fs.readFileSync(path.join(__dirname, '../app/view/projects/partials/descriptor-link-modal.ejs'), 'utf8');
   const descriptors = fs.readFileSync(path.join(__dirname, '../app/view/projects/partials/evidence-descriptors.ejs'), 'utf8');
-  assert.match(view, /匹配本章节证据/);
-  assert.match(view, /api\/chapter-answers/);
-  assert.match(view, /api\/evidence-match-jobs/);
+  assert.doesNotMatch(view, /匹配本章节证据/);
+  assert.doesNotMatch(view, /evidence-match-button/);
+  assert.doesNotMatch(view, /id="evidenceMatchModal"/);
   assert.match(modal, /curatedOnly: '1'/);
   assert.match(view, /快速匹配证据/);
   assert.match(view, /evidence-quick-match-modal/);

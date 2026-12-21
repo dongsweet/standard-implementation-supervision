@@ -210,10 +210,11 @@ test('registers evidence pages and answer-link APIs before generic application p
 
 test('shows original evidence sources in candidate review and keeps duplicate governance review-only', () => {
   const answerView = fs.readFileSync(path.join(root, 'projects/answer-standard.ejs'), 'utf8');
+  const quickMatchModal = fs.readFileSync(path.join(root, 'projects/partials/evidence-quick-match-modal.ejs'), 'utf8');
   const duplicateView = fs.readFileSync(path.join(root, 'evidence/duplicates.ejs'), 'utf8');
   const duplicateController = fs.readFileSync(path.join(__dirname, '../app/controller/evidenceDuplicate.js'), 'utf8');
-  assert.match(answerView, /candidate\.import_source_paths/);
-  assert.match(answerView, /原始来源：/);
+  assert.match(quickMatchModal, /candidate\.import_source_paths/);
+  assert.match(quickMatchModal, /原始来源：/);
   assert.match(duplicateView, /SHA-256/);
   assert.match(duplicateView, /原始来源/);
   assert.match(duplicateView, /不自动改动数据/);

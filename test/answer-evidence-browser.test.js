@@ -82,8 +82,6 @@ test('chapter answer evidence points open the modal without navigating away', as
   assert.match(descriptorPartial, /data-descriptor-id="<%= descriptor\.id %>"/);
   assert.match(source, /include\('\.\/partials\/answer-evidence-browser-modal'\)/);
   assert.match(source, /include\('\.\/partials\/evidence-quick-match-modal'/);
-  assert.match(source, /const getModal = \(\) =>/);
-  assert.match(source, /getModal\(\)\.show\(\)/);
   assert.doesNotMatch(source, /const modal = bootstrap\.Modal\.getOrCreateInstance\(modalElement\)/);
   assert.doesNotMatch(source, /const answerEvidenceBrowserUrl/);
   assert.doesNotMatch(source, /\/evidence\?descriptorId=/);

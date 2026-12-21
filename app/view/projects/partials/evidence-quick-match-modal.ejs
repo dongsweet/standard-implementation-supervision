@@ -1,18 +1,20 @@
 <style>
-  .evidence-quick-match-modal .modal-dialog { max-width:min(96vw, 82rem); }
-  .evidence-quick-match-modal .modal-content { max-height:calc(100vh - 1.5rem); }
-  .evidence-quick-match-modal .modal-body { overflow:auto; }
-  .evidence-quick-match-layout { display:grid; grid-template-columns:minmax(15rem, .82fr) minmax(0, 1.6fr); gap:.85rem; align-items:start; }
-  .evidence-quick-match-pane { min-width:0; }
-  .evidence-quick-match-pane-title { margin-bottom:.35rem; color:var(--bs-secondary-color); font-size:.78rem; font-weight:600; }
-  .evidence-quick-match-groups { display:grid; gap:.35rem; max-height:min(58vh, 35rem); overflow:auto; align-content:start; padding-right:.15rem; }
+  .evidence-quick-match-modal .modal-dialog { max-width:min(96vw, 82rem); width:min(96vw, 82rem); height:min(86vh, 50rem); min-height:0; margin:1.75rem auto; }
+  .evidence-quick-match-modal .modal-content { height:100%; max-height:none; overflow:hidden; display:flex; flex-direction:column; }
+  .evidence-quick-match-modal .modal-header,
+  .evidence-quick-match-modal .modal-footer { flex:0 0 auto; }
+  .evidence-quick-match-modal > .modal-dialog > .modal-content > .modal-body { flex:1 1 auto; min-height:0; overflow:hidden; display:flex; flex-direction:column; }
+  .evidence-quick-match-layout { display:grid; grid-template-columns:minmax(15rem, .82fr) minmax(0, 1.6fr); grid-template-rows:minmax(0, 1fr); gap:.85rem; align-items:stretch; flex:1 1 auto; min-height:0; }
+  .evidence-quick-match-pane { min-width:0; display:flex; flex-direction:column; min-height:0; }
+  .evidence-quick-match-pane-title { flex:0 0 auto; margin-bottom:.35rem; color:var(--bs-secondary-color); font-size:.78rem; font-weight:600; }
+  .evidence-quick-match-groups { display:grid; gap:.35rem; flex:1 1 auto; min-height:0; overflow:auto; align-content:start; padding-right:.15rem; }
   .evidence-quick-match-group { width:100%; border:1px solid var(--bs-border-color); border-radius:.45rem; padding:.55rem .6rem; background:var(--bs-body-bg); color:var(--bs-body-color); text-align:left; cursor:pointer; }
   .evidence-quick-match-group:hover { border-color:var(--bs-primary); }
   .evidence-quick-match-group:focus-visible { outline:2px solid var(--bs-primary); outline-offset:2px; }
   .evidence-quick-match-group.is-active { border-color:var(--bs-primary); background:rgba(var(--bs-primary-rgb),.07); box-shadow:0 0 0 .12rem rgba(var(--bs-primary-rgb),.12); }
   .evidence-quick-match-group-value { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; font-weight:600; line-height:1.35; }
   .evidence-quick-match-group-meta { display:flex; flex-wrap:wrap; gap:.3rem; margin-top:.45rem; font-size:.72rem; }
-  .evidence-quick-match-detail { display:grid; gap:.7rem; max-height:min(58vh, 35rem); overflow:auto; align-content:start; padding-right:.15rem; }
+  .evidence-quick-match-detail { display:grid; gap:.7rem; flex:1 1 auto; min-height:0; overflow:auto; align-content:start; padding-right:.15rem; }
   .evidence-quick-match-detail-card { border:1px solid var(--bs-border-color); border-radius:.5rem; padding:.65rem .7rem; background:var(--bs-body-bg); }
   .evidence-quick-match-value { overflow-wrap:anywhere; white-space:pre-wrap; }
   .evidence-quick-match-current { border-left:4px solid var(--bs-success); }
@@ -27,20 +29,20 @@
   .evidence-quick-match-reason { margin-top:.2rem; color:var(--bs-secondary-color); font-size:.73rem; overflow-wrap:anywhere; }
   .evidence-quick-match-candidate-side { flex:0 0 auto; text-align:right; }
   .evidence-quick-match-candidate-side .badge { margin-bottom:.25rem; }
-  .evidence-quick-match-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin-bottom:.6rem; }
+  .evidence-quick-match-toolbar { flex:0 0 auto; display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin-bottom:.6rem; }
+  .evidence-quick-match-modal .modal-body > .alert { flex:0 0 auto; }
   .evidence-quick-match-toolbar input[type="search"] { min-width:12rem; max-width:22rem; }
   .evidence-quick-match-empty { padding:1.2rem; border:1px dashed var(--bs-border-color); border-radius:.5rem; color:var(--bs-secondary-color); text-align:center; }
   @media (max-width:991.98px) {
-    .evidence-quick-match-layout { grid-template-columns:1fr; }
-    .evidence-quick-match-groups { max-height:16rem; }
-    .evidence-quick-match-detail { max-height:44vh; }
+    .evidence-quick-match-modal .modal-dialog { height:calc(100vh - 1.5rem); min-height:0; margin:.75rem auto; }
+    .evidence-quick-match-layout { grid-template-columns:1fr; grid-template-rows:minmax(8rem, .8fr) minmax(0, 1.2fr); }
     .evidence-quick-match-candidate { flex-wrap:wrap; }
     .evidence-quick-match-candidate-side { text-align:left; }
   }
 </style>
 
 <div class="modal fade evidence-quick-match-modal" id="evidenceQuickMatchModal" tabindex="-1" aria-labelledby="evidenceQuickMatchTitle" aria-hidden="true" data-quick-match-csrf="<%= evidenceLinkCsrf || csrf %>">
-  <div class="modal-dialog modal-xl modal-dialog-centered">
+  <div class="modal-dialog modal-xl">
     <div class="modal-content">
       <div class="modal-header">
         <div class="min-w-0">
@@ -84,7 +86,6 @@
   window.__evidenceQuickMatchBound = true;
   const modalElement = document.getElementById('evidenceQuickMatchModal');
   if (!modalElement) return;
-  const getModal = () => bootstrap.Modal.getOrCreateInstance(modalElement);
   const csrf = modalElement.dataset.quickMatchCsrf || '';
   const listNode = modalElement.querySelector('[data-quick-match-list]');
   const detailNode = modalElement.querySelector('[data-quick-match-detail]');
@@ -108,7 +109,6 @@
   let suggestionRequestVersion = 0;
   let loadVersion = 0;
   let changed = false;
-  let openingPicker = false;
 
   const confidenceMeta = {
     high: { label: '较高', className: 'text-bg-success' },
@@ -177,23 +177,17 @@
   const openDescriptorPicker = group => {
     const pickerElement = document.getElementById('descriptorLinkModal');
     if (!pickerElement) return;
-    openingPicker = true;
-    getModal().hide();
-    window.setTimeout(() => {
-      const trigger = document.createElement('button');
-      trigger.type = 'button';
-      trigger.hidden = true;
-      trigger.dataset.descriptorId = group.descriptorId;
-      trigger.dataset.descriptorValue = group.value || '';
-      trigger.dataset.descriptorIds = JSON.stringify(group.descriptorIds || []);
-      document.body.append(trigger);
-      const pickerModal = bootstrap.Modal.getOrCreateInstance(pickerElement);
-      pickerElement.addEventListener('hidden.bs.modal', () => {
-        trigger.remove();
-        if (changed) window.location.reload();
-      }, { once: true });
-      pickerModal.show(trigger);
-    }, 180);
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.hidden = true;
+    trigger.dataset.stackedPicker = 'true';
+    trigger.dataset.descriptorId = group.descriptorId;
+    trigger.dataset.descriptorValue = group.value || '';
+    trigger.dataset.descriptorIds = JSON.stringify(group.descriptorIds || []);
+    document.body.append(trigger);
+    const pickerModal = bootstrap.Modal.getOrCreateInstance(pickerElement);
+    pickerElement.addEventListener('hidden.bs.modal', () => trigger.remove(), { once: true });
+    pickerModal.show(trigger);
   };
 
   const selectedCandidate = candidateId => suggestions
@@ -586,11 +580,14 @@
     loadSuggestions(selectedGroup());
   };
 
-  const load = async () => {
+  const load = async ({ preserveSelection = false } = {}) => {
     const requestVersion = ++loadVersion;
+    const previousKey = selectedKey;
     groupsLoading = true;
-    groups = [];
-    descriptorCount = 0;
+    if (!preserveSelection) {
+      groups = [];
+      descriptorCount = 0;
+    }
     selectedKey = '';
     suggestions = [];
     suggestionsError = '';
@@ -612,7 +609,9 @@
       descriptorCount = Number(payload.data?.descriptorCount || 0);
       canEdit = payload.data?.canEdit === true;
       groupsLoading = false;
-      selectedKey = groups.length ? String(groups[0].key) : '';
+      selectedKey = preserveSelection && groups.some(group => String(group.key) === previousKey)
+        ? previousKey
+        : (groups.length ? String(groups[0].key) : '');
       render();
       if (selectedGroup()) loadSuggestions(selectedGroup());
     } catch (error) {
@@ -620,10 +619,20 @@
       groups = [];
       descriptorCount = 0;
       groupsLoading = false;
+      selectedKey = preserveSelection ? previousKey : '';
       showError(error.message || '证据描述符加载失败');
       render();
     }
   };
+
+  document.addEventListener('evidence-descriptor-linked', event => {
+    const detail = event.detail || {};
+    const group = groups.find(item => item.descriptorId === detail.descriptorId
+      || (Array.isArray(detail.descriptorIds) && detail.descriptorIds.includes(item.descriptorId)));
+    if (!group) return;
+    changed = true;
+    load({ preserveSelection: true });
+  });
 
   listNode?.addEventListener('click', event => {
     const button = event.target.closest('[data-group-key]');
@@ -663,7 +672,6 @@
       branchName: trigger?.dataset.branchName || '',
     };
     changed = false;
-    openingPicker = false;
     suggestionRequestVersion += 1;
     if (filterNode) filterNode.value = '';
     if (onlyUnlinkedNode) onlyUnlinkedNode.checked = false;
@@ -674,10 +682,6 @@
     load();
   });
   modalElement.addEventListener('hidden.bs.modal', () => {
-    if (openingPicker) {
-      openingPicker = false;
-      return;
-    }
     if (changed) window.location.reload();
   });
   filterNode?.addEventListener('input', renderLeft);

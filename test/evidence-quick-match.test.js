@@ -50,6 +50,9 @@ test('quick match modal is shared by chapter and branch answer pages', () => {
   assert.match(chapterView, /data-branch-id=""/);
   assert.match(branchView, /data-branch-id="<%= branch\.id %>"/);
   assert.match(modal, /evidence-quick-match-layout/);
+  assert.match(modal, /width:min\(96vw, 82rem\)/);
+  assert.match(modal, /height:min\(86vh, 50rem\)/);
+  assert.doesNotMatch(modal, /modal-dialog-centered/);
   assert.match(modal, /data-quick-match-list/);
   assert.match(modal, /data-quick-match-detail/);
   assert.match(modal, /\/api\/chapter-answers\//);
@@ -66,6 +69,14 @@ test('quick match modal is shared by chapter and branch answer pages', () => {
   assert.ok(modal.includes('split(/[\\\\/]/).pop()'));
   assert.ok(modal.includes('originalStem !== normalizedName'));
   const picker = fs.readFileSync(path.join(root, 'app/view/projects/partials/descriptor-link-modal.ejs'), 'utf8');
+  assert.match(modal, /dataset\.stackedPicker = 'true'/);
+  assert.doesNotMatch(modal, /openingPicker|getModal\(\)\.hide\(\)/);
+  assert.match(modal, /evidence-descriptor-linked/);
+  assert.match(modal, /load\(\{ preserveSelection: true \}\)/);
+  assert.match(picker, /stackedPicker = trigger\?\.dataset\.stackedPicker === 'true'/);
+  assert.match(picker, /dispatchEvent\(new CustomEvent\('evidence-descriptor-linked'/);
+  assert.match(picker, /body: JSON\.stringify\(\{ evidenceId: selectedInput\.value, descriptorIds \}\)/);
+  assert.match(picker, /if \(!stackedPicker\) return;/);
   assert.match(modal, /trigger\.dataset\.descriptorIds/);
   assert.match(picker, /descriptorLinkDescriptorIds/);
   assert.match(picker, /trigger\?\.dataset\.descriptorIds/);
@@ -108,8 +119,8 @@ test('chapter descriptor groups dedupe repeated values and keep their standard i
 test('quick match modal defers bootstrap lookup until after the page scripts load', () => {
   const modal = fs.readFileSync(path.join(root, 'app/view/projects/partials/evidence-quick-match-modal.ejs'), 'utf8');
   assert.doesNotMatch(modal, /\n\s*const modal = bootstrap\.Modal/);
-  assert.match(modal, /const getModal = \(\) => bootstrap\.Modal\.getOrCreateInstance\(modalElement\)/);
-  assert.match(modal, /getModal\(\)\.hide\(\)/);
+  assert.doesNotMatch(modal, /bootstrap\.Modal\.getOrCreateInstance\(modalElement\)/);
+  assert.match(modal, /bootstrap\.Modal\.getOrCreateInstance\(pickerElement\)/);
   const script = modal.match(/<script>([\s\S]*?)<\/script>/)?.[1] || '';
   assert.doesNotThrow(() => new Function(script));
 });

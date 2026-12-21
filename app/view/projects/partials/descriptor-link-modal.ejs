@@ -21,6 +21,7 @@
   .descriptor-evidence-source-list li { margin-top:.12rem; }
   .descriptor-evidence-source-list li[hidden] { display:none; }
   .descriptor-evidence-source-toggle { margin-top:.25rem; padding:0; border:0; background:transparent; color:var(--bs-primary); font-size:.76rem; }
+  .modal.descriptor-link-modal-stacked { z-index:1065; }
   @media (max-width:991.98px) { .descriptor-picker-tree { max-height:14rem; } .descriptor-evidence-results { max-height:20rem; } }
 </style>
 
@@ -91,6 +92,22 @@
     let treeNodes = [];
     let childrenByParent = new Map();
     let treeQuery = '';
+    let stackedPicker = false;
+    let activeDescriptorId = '';
+    let pickerBackdrop = null;
+    const quickMatchModalElement = () => document.getElementById('evidenceQuickMatchModal');
+    const quickMatchModal = () => {
+      const element = quickMatchModalElement();
+      return element ? bootstrap.Modal.getInstance(element) : null;
+    };
+    const restoreQuickMatchModalState = () => {
+      const quickElement = quickMatchModalElement();
+      if (!stackedPicker || !quickElement?.classList.contains('show')) return;
+      document.body.classList.add('modal-open');
+      const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+      if (scrollbarWidth > 0) document.body.style.paddingRight = `${scrollbarWidth}px`;
+      quickMatchModal()?._focustrap?.activate();
+    };
 
     const categoryLabel = category => {
       if (category.is_virtual) {
@@ -359,6 +376,10 @@
 
     modal.addEventListener('show.bs.modal', event => {
       const trigger = event.relatedTarget;
+      stackedPicker = trigger?.dataset.stackedPicker === 'true';
+      activeDescriptorId = trigger?.dataset.descriptorId || '';
+      modal.classList.toggle('descriptor-link-modal-stacked', stackedPicker);
+      if (stackedPicker) quickMatchModal()?._focustrap?.deactivate();
       form.action = '/evidence-descriptors/' + encodeURIComponent(trigger?.dataset.descriptorId || '') + '/link';
       document.getElementById('descriptorLinkValue').textContent = trigger?.dataset.descriptorValue || '';
       document.getElementById('descriptorLinkDescriptorIds').value = trigger?.dataset.descriptorIds || '';
@@ -373,6 +394,22 @@
       loadTree();
       if (trigger?.dataset.descriptorId) loadInitialSuggestions(trigger.dataset.descriptorId);
       else runSearch(0);
+    });
+    modal.addEventListener('shown.bs.modal', () => {
+      if (!stackedPicker) return;
+      const backdrops = [ ...document.querySelectorAll('.modal-backdrop') ];
+      pickerBackdrop = backdrops[backdrops.length - 1] || null;
+      if (pickerBackdrop) pickerBackdrop.style.zIndex = '1060';
+    });
+    modal.addEventListener('hidden.bs.modal', () => {
+      modal.classList.remove('descriptor-link-modal-stacked');
+      if (pickerBackdrop) {
+        pickerBackdrop.style.zIndex = '';
+        pickerBackdrop = null;
+      }
+      restoreQuickMatchModalState();
+      stackedPicker = false;
+      activeDescriptorId = '';
     });
     search.addEventListener('input', () => runSearch());
     treeSearch.addEventListener('input', () => {
@@ -402,10 +439,46 @@
       expandAll.textContent = expanded ? '全部收起' : '全部展开';
     });
     allCategories.addEventListener('click', () => selectScope(''));
-    form.addEventListener('submit', event => {
-      if (selectedInput.value) return;
+    form.addEventListener('submit', async event => {
+      if (!stackedPicker) return;
       event.preventDefault();
-      status.textContent = '请选择要关联的证据文件或目录。';
+      if (!selectedInput.value) {
+        status.textContent = '请选择要关联的证据文件或目录。';
+        return;
+      }
+      if (!activeDescriptorId) {
+        status.textContent = '缺少证据描述，无法关联。';
+        return;
+      }
+      let descriptorIds = [];
+      try {
+        descriptorIds = JSON.parse(document.getElementById('descriptorLinkDescriptorIds').value || '[]');
+      } catch {
+        descriptorIds = [];
+      }
+      submit.disabled = true;
+      status.textContent = '正在关联…';
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'x-csrf-token': form.querySelector('input[name="_csrf"]')?.value || '',
+          },
+          body: JSON.stringify({ evidenceId: selectedInput.value, descriptorIds }),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.message || '关联失败');
+        document.dispatchEvent(new CustomEvent('evidence-descriptor-linked', {
+          detail: { descriptorId: activeDescriptorId, descriptorIds, evidenceId: selectedInput.value },
+        }));
+        bootstrap.Modal.getOrCreateInstance(modal).hide();
+      } catch (error) {
+        submit.disabled = false;
+        status.textContent = error.message || '关联失败';
+      }
     });
   })();
 </script>
