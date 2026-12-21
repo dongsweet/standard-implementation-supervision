@@ -9,6 +9,16 @@
 - Deploy application changes to `17007` first unless the user explicitly requests production deployment.
 - Deploying to `17007` does not authorize deploying to `17006`.
 
+## Environment data synchronization
+
+- Before any "双向同步" or data-only merge between `17006` and `17007`, read `docs/environment-data-synchronization.md`.
+- "双向同步" means aligning business data while preserving each environment's own configuration and audit history. Never replace the production database or Docker volumes with test data.
+- Merge missing identity data (`users`, `user_roles`) from whichever environment has it; preserve password hashes and role bindings. Do not overwrite existing users.
+- Sync differing business rows through a temporary staging schema and a transactional upsert. Never truncate tables or delete production-only records.
+- Keep environment-specific `system_settings`, `audit_logs`, `.env`, volumes, sessions and logs independent.
+- Put one-off sync scripts outside Git repositories. Any `17006` database write still requires the production backup gate above.
+- After a sync, verify full-table content hashes and `/health`; expected remaining differences are only explicitly independent tables such as `system_settings` and `audit_logs`.
+
 ## Development and testing
 
 - Do not install dependencies or run dependency installation commands in the local Windows workspace. Local read-only inspection and tests using already available tools are fine.
