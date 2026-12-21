@@ -242,6 +242,10 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   .evidence-table tr[data-evidence-drag-id] { cursor:grab; }
   .evidence-table tr[data-evidence-drag-id]:active { cursor:grabbing; }
   .evidence-table tr.is-dragging { opacity:.55; }
+  .evidence-name-cell { display:flex; align-items:flex-start; gap:.35rem; flex-wrap:wrap; }
+  .evidence-name-text { min-width:0; overflow-wrap:anywhere; cursor:text; user-select:text; }
+  .evidence-name-copy { flex:0 0 auto; padding:0 .3rem; border:1px solid var(--bs-border-color); border-radius:.25rem; background:var(--bs-body-bg); color:var(--bs-secondary-color); font-size:.7rem; line-height:1.5; white-space:nowrap; }
+  .evidence-name-copy:hover { color:var(--bs-primary); border-color:var(--bs-primary); }
   .evidence-search-section .btn { white-space:nowrap; }
   @media (max-width:1199.98px) {
     .evidence-directory-sidebar { position:absolute; z-index:30; top:0; bottom:0; left:0; width:min(18rem,85%); flex:0 0 auto; height:100%; box-shadow:0 0 0 100vmax rgba(0,0,0,.16), 0 8px 24px rgba(0,0,0,.25); }
@@ -622,7 +626,10 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     <tr<% if (canReview && isFile) { %> draggable="true" data-evidence-drag-id="<%= row.id %>" data-evidence-drag-name="<%= row.name %>" data-evidence-category-id="<%= row.category_id || '' %>"<% } %>>
       <% if (canReview) { %><td class="evidence-select-column"><% if (isFile) { %><input class="form-check-input" type="checkbox" name="evidenceIds" value="<%= row.id %>" form="evidenceBatchForm" data-evidence-select aria-label="选择证据 <%= row.name %>"><% } %></td><% } %>
       <td>
-        <strong><%= row.name %></strong>
+        <div class="evidence-name-cell">
+          <strong class="evidence-name-text"><%= row.name %></strong>
+          <button class="evidence-name-copy" type="button" data-evidence-copy-name="<%= row.name %>" title="复制证据名称" aria-label="复制证据名称 <%= row.name %>">复制</button>
+        </div>
         <% if (isCopy) { %>
           <div class="small mt-1">
             <span class="badge text-bg-primary me-1" title="引用自：<%= copySource %>"><%= copyLabel %></span>
@@ -957,7 +964,36 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   };
   previewModal?.addEventListener('hidden.bs.modal', resetPreviewModal);
 
+  const copyTextToClipboard = async text => {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (_) {}
+    }
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.append(textarea);
+    textarea.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch (_) {}
+    textarea.remove();
+    return copied;
+  };
   let bindEvidenceTableActions = () => {
+    document.querySelectorAll('[data-evidence-copy-name]').forEach(button => {
+      if (button.dataset.bound === 'true') return;
+      button.dataset.bound = 'true';
+      button.addEventListener('click', async event => {
+        event.preventDefault();
+        event.stopPropagation();
+        const copied = await copyTextToClipboard(button.dataset.evidenceCopyName || '');
+        window.showAppToast?.(copied ? '已复制证据名称' : '复制失败，请手动选择名称');
+      });
+    });
     document.querySelectorAll('[data-evidence-preview]').forEach(button => {
       if (button.dataset.bound === 'true') return;
       button.dataset.bound = 'true';
@@ -1230,6 +1266,10 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     });
     let sidebarDrag = null;
     document.addEventListener('dragstart', event => {
+      if (event.target.closest?.('button, a, input, select, textarea, [data-evidence-copy-name]')) {
+        event.preventDefault();
+        return;
+      }
       const row = event.target.closest?.('tr[data-evidence-drag-id]');
       if (!row) return;
       const checkbox = row.querySelector('[data-evidence-select]');
@@ -1288,22 +1328,25 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       if (!confirmed) return;
       const form = document.getElementById('evidenceSidebarMoveForm');
       if (!form) return;
-      form.querySelectorAll('[data-sidebar-move-input]').forEach(input => input.remove());
-      drag.ids.forEach(id => {
-        const input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = 'evidenceIds';
-        input.value = id;
-        input.dataset.sidebarMoveInput = '';
-        form.append(input);
-      });
-      const categoryInput = document.createElement('input');
-      categoryInput.type = 'hidden';
-      categoryInput.name = 'categoryId';
-      categoryInput.value = targetId;
-      categoryInput.dataset.sidebarMoveInput = '';
-      form.append(categoryInput);
-      form.requestSubmit();
+      const csrfInput = form.querySelector('input[name="_csrf"]');
+      const body = new URLSearchParams();
+      drag.ids.forEach(id => body.append('evidenceIds', id));
+      body.append('categoryId', targetId);
+      body.append('_csrf', csrfInput?.value || '');
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          credentials: 'same-origin',
+          body: body.toString(),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.message || '移动失败');
+        window.showAppToast?.(`已移动 ${payload.data?.updated ?? drag.ids.length} 项证据`);
+        await reloadEvidenceTable(window.location.href);
+      } catch (error) {
+        window.showAppToast?.(error.message || '移动失败');
+      }
     });
     const loadSidebarTree = async () => {
       try {

@@ -20,6 +20,9 @@ function safeReturnTo(value, fallback = '/evidence') {
   const target = String(value || '');
   return target.startsWith('/evidence') && !target.startsWith('//') ? target : fallback;
 }
+function wantsJson(ctx) {
+  return String(ctx.get('accept') || '').includes('application/json') || ctx.query.format === 'json';
+}
 
 class EvidenceController extends Controller {
   async index() {
@@ -406,12 +409,21 @@ class EvidenceController extends Controller {
         body.categoryId,
         this.ctx.session.userId
       );
+      if (wantsJson(this.ctx)) {
+        this.ctx.body = { data: { updated: result.updated } };
+        return;
+      }
       this.ctx.redirect(appendNotice(
         safeReturnTo(body.returnTo),
         `已移动 ${result.updated} 项证据`
       ));
     } catch (error) {
       if (error.status === 400 || error.status === 404 || error.status === 409) {
+        if (wantsJson(this.ctx)) {
+          this.ctx.status = error.status;
+          this.ctx.body = { message: '批量移动失败：' + error.message };
+          return;
+        }
         this.ctx.redirect(appendNotice(
           safeReturnTo(body.returnTo),
           '批量移动失败：' + error.message,

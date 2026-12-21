@@ -150,12 +150,26 @@ test('renders a collapsible directory sidebar and supports dragging evidence ont
   assert.match(view, /sidebarCollapseKey = 'evidenceSidebarCollapsed'/);
   assert.match(view, /draggable="true" data-evidence-drag-id="<%= row\.id %>"/);
   assert.match(view, /data-evidence-category-id="<%= row\.category_id \|\| '' %>"/);
+  assert.match(view, /data-evidence-copy-name="<%= row\.name %>"/);
   assert.match(view, /id="evidenceSidebarMoveForm" method="post" action="\/evidence\/batch\/move"/);
   assert.match(view, /document\.addEventListener\('dragstart'/);
   assert.match(view, /document\.addEventListener\('dragover'/);
   assert.match(view, /document\.addEventListener\('drop'/);
   assert.match(view, /window\.confirmAppAction[\s\S]*?'移动证据'/);
-  assert.match(view, /form\.requestSubmit\(\)/);
+  assert.match(view, /fetch\(form\.action, \{/);
+  assert.match(view, /Accept: 'application\/json'/);
+  assert.match(view, /await reloadEvidenceTable\(window\.location\.href\)/);
+  assert.doesNotMatch(view, /form\.requestSubmit\(\)/);
+  assert.match(view, /copyTextToClipboard/);
+  assert.match(view, /navigator\.clipboard\?\.writeText/);
+  assert.match(view, /已复制证据名称/);
+});
+
+test('batch move returns JSON for drag-drop without a full page reload', () => {
+  const controller = fs.readFileSync(path.join(__dirname, '../app/controller/evidence.js'), 'utf8');
+  assert.match(controller, /function wantsJson\(ctx\)/);
+  assert.match(controller, /if \(wantsJson\(this\.ctx\)\) \{[\s\S]*?this\.ctx\.body = \{ data: \{ updated: result\.updated \} \}/);
+  assert.match(controller, /this\.ctx\.status = error\.status;[\s\S]*?this\.ctx\.body = \{ message: '批量移动失败：' \+ error\.message \}/);
 });
 
 test('offers descriptor-level evidence linking and pinned-version unlink controls', () => {
