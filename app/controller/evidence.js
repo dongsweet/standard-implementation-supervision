@@ -612,7 +612,12 @@ class EvidenceController extends Controller {
       this.ctx.params.evidenceId,
       this.ctx.query.versionId || null
     );
-    const filename = String(evidence.original_filename || 'evidence');
+    const originalFilename = String(evidence.original_filename || '').split(/[\\/]/).pop() || '';
+    const extension = (originalFilename.match(/\.[A-Za-z0-9]+$/) || [ '' ])[0];
+    const displayName = String(evidence.name || '').replace(/[\\/]/g, '_').trim() || 'evidence';
+    const filename = extension && !/\.[A-Za-z0-9]+$/.test(displayName)
+      ? `${displayName}${extension}`
+      : displayName;
     const asciiFilename = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
     this.ctx.set('Content-Type', evidence.mime_type || 'application/octet-stream');
     this.ctx.set('Content-Length', String(data.length));

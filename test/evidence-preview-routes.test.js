@@ -47,3 +47,16 @@ test('preview controller sends inline content with safe response headers', () =>
   assert.match(controller, /X-Content-Type-Options/);
   assert.match(controller, /Cache-Control', 'private, max-age=300'/);
 });
+
+test('evidence download uses the evidence name and keeps the original extension', () => {
+  const controller = fs.readFileSync(path.join(root, 'app/controller/evidence.js'), 'utf8');
+  const download = controller.slice(
+    controller.indexOf('async download()'),
+    controller.indexOf('async previewInfo()'),
+  );
+  assert.match(download, /String\(evidence\.name \|\| ''\)/);
+  assert.match(download, /split\(\/\[\\\\\/\]\/\)\.pop\(\)/);
+  assert.match(download, /const extension = \(originalFilename\.match/);
+  assert.match(download, /`\$\{displayName\}\$\{extension\}`/);
+  assert.doesNotMatch(download, /const filename = String\(evidence\.original_filename \|\| 'evidence'\)/);
+});
