@@ -148,7 +148,13 @@ test('renders a collapsible directory sidebar and supports dragging evidence ont
   assert.match(view, /\.evidence-browser-layout\.is-sidebar-collapsed \.evidence-directory-sidebar \{ display:none; \}/);
   assert.doesNotMatch(view, /evidence-sidebar-toolbar/);
   assert.match(view, /sidebarCollapseKey = 'evidenceSidebarCollapsed'/);
-  assert.match(view, /draggable="true" data-evidence-drag-id="<%= row\.id %>"/);
+  assert.match(view, /<tr<% if \(canReview && isFile\) \{ %> data-evidence-drag-id="<%= row\.id %>"/);
+  assert.match(view, /<span class="evidence-drag-handle" draggable="true" data-evidence-drag-handle/);
+  assert.match(view, /\.evidence-table tbody td \{ cursor:text; user-select:text; -webkit-user-select:text; \}/);
+  assert.match(view, /\.evidence-drag-handle \{[\s\S]*?cursor:grab/);
+  assert.match(view, /const handle = event\.target\.closest\?\.\('\[data-evidence-drag-handle\]'\)/);
+  assert.match(view, /const row = handle\.closest\('tr\[data-evidence-drag-id\]'\)/);
+  assert.doesNotMatch(view, /\.evidence-table tr\[data-evidence-drag-id\] \{ cursor:grab; \}/);
   assert.match(view, /data-evidence-category-id="<%= row\.category_id \|\| '' %>"/);
   assert.match(view, /data-evidence-copy-name="<%= row\.name %>"/);
   assert.match(view, /id="evidenceSidebarMoveForm" method="post" action="\/evidence\/batch\/move"/);
