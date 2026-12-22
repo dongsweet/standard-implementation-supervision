@@ -143,7 +143,31 @@ test('uses a bounded chapter pattern when ranking evidence sources', async () =>
   assert.match(candidateQuery.statement, /\$3::text IS NOT NULL/);
   assert.match(candidateQuery.statement, /\$5::text IS NOT NULL/);
   assert.match(candidateQuery.statement, /LIMIT \$7::int/);
+  assert.match(candidateQuery.statement, /ec\.name AS category_name/);
+  assert.match(candidateQuery.statement, /CASE WHEN cp\.id IS NOT NULL THEN '证据库 \/ ' \|\| array_to_string\(cp\.display_parts, ' \/ '\) ELSE NULL END AS category_path/);
+  assert.match(candidateQuery.statement, /WHEN code ~ '\^\[0-9\]\{2\}\$' THEN code \|\| ' · ' \|\| name ELSE name END/);
   assert.equal(candidateQuery.values[4], '(^|[^[:alnum:]])6([^[:alnum:]]|$)');
+});
+
+test('folder suggestions expose their full evidence category path', async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, values = []) {
+      calls.push({ statement: String(sql).replace(/\s+/g, ' ').trim(), values });
+      if (String(sql).includes('FROM answer_evidence_descriptors')) {
+        return { rows: [ {
+          normalized_value: '证据A', evidence_code: '0001',
+          normalized_title: '证据A', cloud_center_id: null,
+        } ], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  };
+  await new AnswerEvidenceDescriptorRepository(pool).folderSuggestions('project-1', 'descriptor-1');
+  const folderQuery = calls[1];
+  assert.match(folderQuery.statement, /CASE WHEN cp\.id IS NOT NULL THEN '证据库 \/ ' \|\| array_to_string\(cp\.display_parts, ' \/ '\) ELSE NULL END AS category_path/);
+  assert.match(folderQuery.statement, /c\.name AS category_name/);
+  assert.match(folderQuery.statement, /LEFT JOIN category_paths cp ON cp\.id = c\.id/);
 });
 
 test('quick match queries scope chapter and branch answers and load eligible evidence candidates', async () => {
@@ -168,5 +192,6 @@ test('quick match queries scope chapter and branch answers and load eligible evi
   assert.match(calls[1].statement, /e\.candidate_eligible = true/);
   assert.match(calls[1].statement, /WHERE is_virtual/);
   assert.match(calls[1].statement, /evidence_aliases/);
+  assert.match(calls[1].statement, /WHEN code ~ '\^\[0-9\]\{2\}\$' THEN code \|\| ' · ' \|\| name ELSE name END/);
   assert.deepEqual(calls[1].values, [ 'project-1', 12000 ]);
 });

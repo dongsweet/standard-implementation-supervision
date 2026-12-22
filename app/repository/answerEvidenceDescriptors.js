@@ -119,9 +119,25 @@ class AnswerEvidenceDescriptorRepository {
       ? `(^|[^[:alnum:]])${String(sourceChapterCode).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^[:alnum:]]|$)`
       : null;
     const candidates = await this.pool.query(`
+      WITH RECURSIVE category_paths AS (
+        SELECT id, parent_id,
+               ARRAY[CASE WHEN code ~ '^[0-9]{2}$' THEN code || ' · ' || name ELSE name END]::text[] AS display_parts
+        FROM evidence_categories
+        WHERE project_id = $1 AND parent_id IS NULL
+        UNION ALL
+        SELECT child.id, child.parent_id,
+               parent.display_parts || child.name
+        FROM evidence_categories child
+        JOIN category_paths parent ON child.parent_id = parent.id
+        WHERE child.project_id = $1
+      )
       SELECT e.id, e.name, e.topic, e.evidence_period, e.status,
              e.import_source_paths,
              v.id AS version_id, v.original_filename,
+             ec.name AS category_name,
+             CASE WHEN cp.id IS NOT NULL
+               THEN '证据库 / ' || array_to_string(cp.display_parts, ' / ')
+               ELSE NULL END AS category_path,
              max(
                CASE
                  WHEN a.alias = $2::text THEN 100
@@ -142,6 +158,8 @@ class AnswerEvidenceDescriptorRepository {
       FROM evidence_materials e
       JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
       LEFT JOIN evidence_aliases a ON a.evidence_id = e.id
+      LEFT JOIN evidence_categories ec ON ec.id = e.category_id
+      LEFT JOIN category_paths cp ON cp.id = e.category_id
       WHERE e.project_id = $1 AND e.evidence_kind = 'file'
         AND e.candidate_eligible = true
         AND e.status IN ('pending_review', 'active')
@@ -173,7 +191,7 @@ class AnswerEvidenceDescriptorRepository {
              AND (a.alias LIKE '%' || $4::text || '%' OR $4::text LIKE '%' || a.alias || '%')
            )
         )
-      GROUP BY e.id, v.id, e.import_source_paths
+      GROUP BY e.id, v.id, e.import_source_paths, ec.name, cp.id, cp.display_parts
       ORDER BY score DESC, e.topic, e.name
       LIMIT $7::int`, [
       projectId,
@@ -196,12 +214,28 @@ class AnswerEvidenceDescriptorRepository {
     const descriptor = result.rows[0];
     if (!descriptor) return [];
     const folders = await this.pool.query(`
+      WITH RECURSIVE category_paths AS (
+        SELECT id, parent_id,
+               ARRAY[CASE WHEN code ~ '^[0-9]{2}$' THEN code || ' · ' || name ELSE name END]::text[] AS display_parts
+        FROM evidence_categories
+        WHERE project_id = $1 AND parent_id IS NULL
+        UNION ALL
+        SELECT child.id, child.parent_id,
+               parent.display_parts || child.name
+        FROM evidence_categories child
+        JOIN category_paths parent ON child.parent_id = parent.id
+        WHERE child.project_id = $1
+      )
       SELECT c.id AS folder_category_id,
              (CASE WHEN c.reference_visibility = 'branch'
                THEN '【特有·' || COALESCE(cc.name, '分支') || '】'
                ELSE '【公共】' END) || c.name AS name,
              c.name AS folder_name, c.code, c.reference_visibility,
              c.reference_cloud_center_id, c.reference_cloud_center_ids, cc.name AS branch_name,
+             c.name AS category_name,
+             CASE WHEN cp.id IS NOT NULL
+               THEN '证据库 / ' || array_to_string(cp.display_parts, ' / ')
+               ELSE NULL END AS category_path,
              (
                CASE
                  WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(c.reference_aliases) alias_value
@@ -215,6 +249,7 @@ class AnswerEvidenceDescriptorRepository {
                       WHEN c.reference_cloud_center_ids @> jsonb_build_array($4::text) THEN 30 ELSE 0 END
              )::integer AS score
       FROM evidence_categories c
+      LEFT JOIN category_paths cp ON cp.id = c.id
       LEFT JOIN cloud_centers cc ON cc.id = c.reference_cloud_center_id
       WHERE c.project_id = $1 AND c.is_active = true AND c.is_referenceable = true AND c.is_virtual = false
         AND (c.reference_visibility = 'public' OR c.reference_cloud_center_ids @> jsonb_build_array($4::text))
@@ -367,7 +402,7 @@ class AnswerEvidenceDescriptorRepository {
     const result = await this.pool.query(`
       WITH RECURSIVE category_paths AS (
         SELECT id, parent_id, ARRAY[name]::text[] AS label_parts,
-               ARRAY[name]::text[] AS display_parts
+               ARRAY[CASE WHEN code ~ '^[0-9]{2}$' THEN code || ' · ' || name ELSE name END]::text[] AS display_parts
         FROM evidence_categories
         WHERE project_id = $1 AND parent_id IS NULL
         UNION ALL
