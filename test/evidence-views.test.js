@@ -129,6 +129,7 @@ test('upload evidence keeps only file, name, directory and description fields', 
   const uploadModal = view.slice(start, view.indexOf('</form>', start));
   assert.match(uploadModal, /id="evidenceFile" name="file"/);
   assert.match(uploadModal, /id="evidenceName" name="name" maxlength="500" required/);
+  assert.match(uploadModal, /保存后自动生成证据编号/);
   assert.match(uploadModal, /id="evidenceCategory" name="categoryId" value="" required/);
   assert.match(uploadModal, /id="evidenceUploadCategoryTrigger"/);
   assert.match(uploadModal, /id="evidenceSourcePaths" name="sourcePaths"/);

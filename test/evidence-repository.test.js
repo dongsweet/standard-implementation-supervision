@@ -45,7 +45,7 @@ test('creates a blob, evidence record, version, and audit in one transaction', a
         return { rows: [ { id: 'blob-1', sha256: values[0] } ], rowCount: 1 };
       }
       if (statement.startsWith('INSERT INTO evidence_materials')) {
-        return { rows: [ { id: 'evidence-1', name: values[3], status: 'pending_review' } ], rowCount: 1 };
+        return { rows: [ { id: 'evidence-1', code: 'EV-000001', name: values[3], status: 'pending_review' } ], rowCount: 1 };
       }
       if (statement.startsWith('INSERT INTO evidence_versions')) {
         return { rows: [ { id: 'version-1', evidence_id: values[0], version_no: 1 } ], rowCount: 1 };
@@ -74,9 +74,20 @@ test('creates a blob, evidence record, version, and audit in one transaction', a
   assert.equal(statements[0].statement, 'BEGIN');
   const insertMaterial = statements.find(call => call.statement.startsWith('INSERT INTO evidence_materials'));
   assert.match(insertMaterial.statement, /import_source_paths/);
+  assert.match(insertMaterial.statement, /COALESCE\(\$3, 'EV-' \|\| lpad\(nextval\('evidence_material_code_seq'\)::text, 6, '0'\)\)/);
   assert.equal(insertMaterial.values[13], JSON.stringify([ '原始目录/证据一.pdf' ]));
   assert.ok(statements.some(call => call.statement.startsWith('INSERT INTO audit_logs')));
   assert.equal(statements.at(-1).statement, 'COMMIT');
+});
+
+test('migration adds a sequence-backed EV evidence code', () => {
+  const migration = fs.readFileSync(
+    path.join(__dirname, '../db/migrations/064_evidence_material_code_sequence.js'),
+    'utf8'
+  );
+  assert.match(migration, /createSequence\('evidence_material_code_seq'/);
+  assert.match(migration, /'EV-' \|\| lpad\(nextval\('evidence_material_code_seq'\)::text, 6, '0'\)/);
+  assert.match(migration, /alterColumn\('evidence_materials', 'code'/);
 });
 
 test('copies evidence into a new directory record while reusing its current blob', async () => {

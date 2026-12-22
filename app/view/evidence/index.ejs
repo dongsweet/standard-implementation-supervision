@@ -728,7 +728,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     <div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceUploadTitle">上传证据</h2><div class="small text-secondary">上传后进入待审核状态。相同文件内容只保存一份。</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
     <div class="modal-body"><div class="row g-3">
       <div class="col-12"><label class="form-label" for="evidenceFile">文件</label><input class="form-control" id="evidenceFile" name="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx,.txt,.csv" required><div class="form-text">支持 PDF、PNG、JPEG、WebP、DOCX、XLSX、PPTX、TXT、CSV，最大 50 MB。</div></div>
-      <div class="col-12"><label class="form-label" for="evidenceName">证据名称</label><input class="form-control" id="evidenceName" name="name" maxlength="500" required></div>
+      <div class="col-12"><label class="form-label" for="evidenceName">证据名称</label><input class="form-control" id="evidenceName" name="name" maxlength="500" required><div class="form-text">保存后自动生成证据编号。</div></div>
       <div class="col-12">
         <label class="form-label" for="evidenceUploadCategoryTrigger">目录</label>
         <input type="hidden" id="evidenceCategory" name="categoryId" value="" required>

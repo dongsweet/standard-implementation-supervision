@@ -949,7 +949,8 @@ class EvidenceRepository {
           (project_id, cloud_center_id, code, name, evidence_kind, category_id,
            topic, evidence_period, description, confidentiality, effective_from, effective_to,
            status, content_hash, storage_key, import_source_paths, candidate_eligible, created_by, updated_at)
-        VALUES ($1, $2, $3, $4, 'file', $5, $6, $7, $8, $9, $10, $11,
+        VALUES ($1, $2, COALESCE($3, 'EV-' || lpad(nextval('evidence_material_code_seq')::text, 6, '0')),
+                $4, 'file', $5, $6, $7, $8, $9, $10, $11,
                 'pending_review', $12, $13, $14, $15, $16, now())
         RETURNING *`, [
         projectId, cloudCenterId, code, name, categoryId, topic, evidencePeriod,
@@ -983,6 +984,7 @@ class EvidenceRepository {
         sha256: blob.sha256,
         originalFilename: file.originalFilename,
         sourcePaths: Array.isArray(sourcePaths) ? sourcePaths : [],
+        code: evidence.code || null,
       });
       await client.query('COMMIT');
       return { ...evidence, version: versionResult.rows[0], blob: blobResult.rows[0] };
