@@ -166,6 +166,16 @@ test('upload evidence selects a directory from a tree and defaults to the curren
   assert.match(view, /uploadCategoryConfirm\?\.addEventListener\('click'/);
 });
 
+test('upload evidence name follows the selected filename until manually edited', () => {
+  const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
+  assert.match(view, /uploadFileInput\?\.addEventListener\('change'/);
+  assert.match(view, /raw\.replace\(\/\\\.\[\^\.\]\+\$\/, ''\)\.trim\(\)/);
+  assert.match(view, /let uploadNameTouched = false/);
+  assert.match(view, /if \(uploadNameTouched && uploadNameInput\.value\.trim\(\)\) return/);
+  assert.match(view, /uploadNameInput\.value = derived/);
+  assert.match(view, /uploadNameInput\?\.addEventListener\('input'/);
+});
+
 test('renders a collapsible directory sidebar and supports dragging evidence onto directories', () => {
   const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
   assert.match(view, /data-evidence-browser-layout/);

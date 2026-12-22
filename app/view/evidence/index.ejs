@@ -1183,6 +1183,31 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   const uploadCategoryModalElement = document.getElementById('evidenceUploadCategoryModal');
   const uploadCategoryTrigger = document.getElementById('evidenceUploadCategoryTrigger');
   const uploadCategoryConfirm = document.getElementById('evidenceUploadCategoryConfirm');
+  const uploadFileInput = document.getElementById('evidenceFile');
+  const uploadNameInput = document.getElementById('evidenceName');
+  // 选择文件后自动用文件名（去掉扩展名）填充证据名称；
+  // 用户手动改过名称后不再覆盖，直到重新选择文件。
+  let uploadNameTouched = false;
+  const uploadNameFromFile = file => {
+    const raw = String(file?.name || '').replace(/\\/g, '/').split('/').pop() || '';
+    return raw.replace(/\.[^.]+$/, '').trim();
+  };
+  uploadFileInput?.addEventListener('change', () => {
+    const file = uploadFileInput.files?.[0];
+    if (!uploadNameInput) return;
+    if (!file) {
+      if (!uploadNameTouched) uploadNameInput.value = '';
+      return;
+    }
+    if (uploadNameTouched && uploadNameInput.value.trim()) return;
+    const derived = uploadNameFromFile(file).slice(0, 500);
+    if (!derived) return;
+    uploadNameInput.value = derived;
+    uploadNameTouched = false;
+  });
+  uploadNameInput?.addEventListener('input', () => {
+    uploadNameTouched = true;
+  });
   const uploadBranchLabel = category => {
     const visibility = category.reference_visibility;
     if (visibility !== 'branch') return '公共';
