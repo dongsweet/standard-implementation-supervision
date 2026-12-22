@@ -122,6 +122,23 @@ test('exposes the evidence library without the construction placeholder', () => 
   assert.match(view, /复用同一文件版本和底层存储内容/);
 });
 
+test('upload evidence keeps only file, name, directory and description fields', () => {
+  const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
+  const start = view.indexOf('id="evidenceUploadModal"');
+  assert.ok(start > 0);
+  const uploadModal = view.slice(start, view.indexOf('</form>', start));
+  assert.match(uploadModal, /id="evidenceFile" name="file"/);
+  assert.match(uploadModal, /id="evidenceName" name="name" maxlength="500" required/);
+  assert.match(uploadModal, /id="evidenceCategory" name="categoryId" required/);
+  assert.match(uploadModal, /id="evidenceDescription" name="description"/);
+  assert.doesNotMatch(uploadModal, /name="confidentiality"/);
+  assert.doesNotMatch(uploadModal, /name="code"/);
+  assert.doesNotMatch(uploadModal, /name="topic"/);
+  assert.doesNotMatch(uploadModal, /name="period"/);
+  assert.doesNotMatch(uploadModal, /name="effectiveFrom"/);
+  assert.doesNotMatch(uploadModal, /name="effectiveTo"/);
+});
+
 test('renders a collapsible directory sidebar and supports dragging evidence onto directories', () => {
   const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
   assert.match(view, /data-evidence-browser-layout/);
