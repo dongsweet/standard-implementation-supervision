@@ -66,34 +66,17 @@ function paddingLength(size) {
   return remainder === 0 ? 0 : BLOCK_SIZE - remainder;
 }
 
-function paxRecord(key, value) {
-  const line = ` ${key}=${value}\n`;
-  // 长度包含长度数字本身，所以需要迭代到稳定值。
-  let length = byteLength(line) + 1;
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    const record = `${length}${line}`;
-    const actual = byteLength(record);
-    if (actual === length) return record;
-    length = actual;
-  }
-  throw new Error(`无法生成 PAX 记录：${key}`);
-}
-
-function paxEntry({ path, linkname = '' }) {
-  const records = [];
-  if (path && (byteLength(path) > 100 || /[^\x20-\x7e]/.test(path))) {
-    records.push(paxRecord('path', path));
-  }
-  if (linkname && (byteLength(linkname) > 100 || /[^\x20-\x7e]/.test(linkname))) {
-    records.push(paxRecord('linkpath', linkname));
-  }
-  return records.join('');
-}
-
-function asciiPlaceholder(value, fallback) {
-  const text = String(value || '');
-  if (byteLength(text) <= 100 && /^[\x20-\x7e]*$/.test(text)) return text;
-  return fallback;
+// 采用 GNU tar 长文件名扩展（././@LongLink）。PAX 扩展头虽然被 Windows
+// tar 与 Python tarfile 支持，但 WinRAR 5.50 会忽略它并把占位文件名当作真实
+// 文件，导致导出文件丢失、名称截断；GNU 格式在 WinRAR、7-Zip、Python 与
+// GNU/BSD tar 中行为一致。
+function longNameChunks(typeflag, value) {
+  const data = Buffer.from(`${value}\0`, 'utf8');
+  return [
+    createHeader({ name: '././@LongLink', typeflag, mode: 0o644, size: data.length }),
+    data,
+    ...(paddingLength(data.length) ? [ Buffer.alloc(paddingLength(data.length)) ] : []),
+  ];
 }
 
 function normalizePath(value) {
@@ -106,21 +89,13 @@ function normalizePath(value) {
 }
 
 async function* tarChunks(entries) {
-  let counter = 0;
   for (const entry of entries) {
     const path = normalizePath(entry.path);
     if (entry.type === 'dir') {
       const name = path.endsWith('/') ? path : `${path}/`;
-      const pax = paxEntry({ path: name });
-      if (pax) {
-        const data = Buffer.from(pax, 'utf8');
-        counter += 1;
-        yield createHeader({ name: `PaxHeaders/${counter}`, typeflag: 'x', mode: 0o600, size: data.length });
-        yield data;
-        if (paddingLength(data.length)) yield Buffer.alloc(paddingLength(data.length));
-      }
+      if (byteLength(name) > 100) yield* longNameChunks('L', name);
       yield createHeader({
-        name: asciiPlaceholder(name, `LongDir-${counter}`),
+        name: truncateUtf8(name, 100),
         typeflag: '5',
         mode: 0o755,
         size: 0,
@@ -129,20 +104,14 @@ async function* tarChunks(entries) {
     }
     if (entry.type === 'link') {
       const linkname = normalizePath(entry.linkname || '');
-      const pax = paxEntry({ path, linkname });
-      if (pax) {
-        const data = Buffer.from(pax, 'utf8');
-        counter += 1;
-        yield createHeader({ name: `PaxHeaders/${counter}`, typeflag: 'x', mode: 0o600, size: data.length });
-        yield data;
-        if (paddingLength(data.length)) yield Buffer.alloc(paddingLength(data.length));
-      }
+      if (byteLength(path) > 100) yield* longNameChunks('L', path);
+      if (byteLength(linkname) > 100) yield* longNameChunks('K', linkname);
       yield createHeader({
-        name: asciiPlaceholder(path, `LongPath-${counter}`),
+        name: truncateUtf8(path, 100),
         typeflag: '1',
         mode: 0o644,
         size: 0,
-        linkname: asciiPlaceholder(linkname, `LongLink-${counter}`),
+        linkname: truncateUtf8(linkname, 100),
       });
       continue;
     }
@@ -151,16 +120,9 @@ async function* tarChunks(entries) {
     if (!Number.isSafeInteger(size) || size < 0) {
       throw new Error(`归档文件大小无效：${entry.path}`);
     }
-    const pax = paxEntry({ path });
-    if (pax) {
-      const data = Buffer.from(pax, 'utf8');
-      counter += 1;
-      yield createHeader({ name: `PaxHeaders/${counter}`, typeflag: 'x', mode: 0o600, size: data.length });
-      yield data;
-      if (paddingLength(data.length)) yield Buffer.alloc(paddingLength(data.length));
-    }
+    if (byteLength(path) > 100) yield* longNameChunks('L', path);
     yield createHeader({
-      name: asciiPlaceholder(path, `LongPath-${counter}`),
+      name: truncateUtf8(path, 100),
       typeflag: '0',
       mode: 0o644,
       size,
@@ -198,6 +160,5 @@ module.exports = {
   createTarStream,
   normalizePath,
   paddingLength,
-  paxRecord,
   truncateUtf8,
 };

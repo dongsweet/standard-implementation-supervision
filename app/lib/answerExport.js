@@ -17,7 +17,6 @@ const STATUS_LABELS = {
 
 const ARCHIVE_INSTRUCTION_FILE = '导出说明.txt';
 const WORKBOOK_FILE = '应答列表.xlsx';
-const MISSING_FILE = '缺失证据.txt';
 
 function text(value) {
   return String(value ?? '').trim();
@@ -241,8 +240,8 @@ function buildInstructionText({ project = {}, branch = null, chapters = [], item
   lines.push(`1. 根目录“${WORKBOOK_FILE}”为所选章节的应答明细，每个章节一个工作表。`);
   lines.push('2. 每个编号文件夹对应一条标准项应答，文件夹内是该应答关联的证据文件。');
   lines.push('3. 相同内容的证据在压缩包内只保存一份数据，其他位置通过硬链接引用。');
-  lines.push('4. 请使用支持硬链接的 tar 解压工具（例如 tar、7-Zip、WinRAR）解压；解压后每个编号文件夹下都会出现完整文件。');
-  lines.push(`5. 关联证据缺失或未能读取时，不会中断导出，会在对应编号文件夹内生成“${MISSING_FILE}”记录。`);
+  lines.push('4. 请使用支持硬链接的 tar 解压工具（WinRAR、7-Zip，或带 hdrcharset=UTF-8 选项的 tar）解压；解压后每个编号文件夹下都会出现完整文件。');
+  lines.push('5. 没有关联有效证据的编号不会生成文件夹；缺失或未能读取的证据仅在本说明中列出，不会中断导出。');
   const missingLines = [];
   for (const item of items) {
     const missing = Array.isArray(item.missing) ? item.missing : [];
@@ -288,6 +287,10 @@ function buildAnswerArchiveEntries({
 
   items.forEach((item, index) => {
     const baseCode = text(item.item_code_snapshot) || `标准项-${index + 1}`;
+    const usedNames = new Map();
+    const files = Array.isArray(item.files) ? item.files : [];
+    // 没有可导出证据的应答不生成空文件夹，只在说明文件中保留缺失记录。
+    if (!files.length) return;
     let folder = sanitizePathSegment(baseCode, `标准项-${index + 1}`);
     if (usedFolders.has(folder)) {
       let suffix = 2;
@@ -297,8 +300,6 @@ function buildAnswerArchiveEntries({
     usedFolders.add(folder);
     entries.push({ type: 'dir', path: folder });
 
-    const usedNames = new Map();
-    const files = Array.isArray(item.files) ? item.files : [];
     for (const file of files) {
       const baseName = sanitizeFileName(file.name, '证据文件');
       let fileName = baseName;
@@ -334,25 +335,6 @@ function buildAnswerArchiveEntries({
       });
     }
 
-    const missing = Array.isArray(item.missing) ? item.missing : [];
-    if (missing.length) {
-      const missingName = usedNames.has(MISSING_FILE)
-        ? MISSING_FILE.replace(/\.txt$/, '（补充）.txt')
-        : MISSING_FILE;
-      const content = [
-        `标准项：${text(item.standard_number_snapshot)} ${text(item.item_code_snapshot)} ${text(item.title)}`.trim(),
-        '以下证据未能导出：',
-        ...missing.map(value => `- ${text(value)}`),
-        '',
-      ].join('\n');
-      const data = Buffer.from(content, 'utf8');
-      entries.push({
-        type: 'file',
-        path: `${folder}/${missingName}`,
-        size: data.length,
-        data,
-      });
-    }
   });
 
   return entries;
@@ -361,7 +343,6 @@ function buildAnswerArchiveEntries({
 module.exports = {
   APPLICABILITY_LABELS,
   ARCHIVE_INSTRUCTION_FILE,
-  MISSING_FILE,
   STATUS_LABELS,
   WORKBOOK_FILE,
   assignmentText,

@@ -13,9 +13,8 @@ const {
   sanitizeFileName,
   ARCHIVE_INSTRUCTION_FILE,
   WORKBOOK_FILE,
-  MISSING_FILE,
 } = require('../app/lib/answerExport');
-const { createTarStream, paxRecord } = require('../app/lib/tarArchive');
+const { createTarStream } = require('../app/lib/tarArchive');
 
 async function concatStream(stream) {
   const chunks = [];
@@ -23,11 +22,15 @@ async function concatStream(stream) {
   return Buffer.concat(chunks);
 }
 
-test('tar writer emits PAX records for non-ASCII paths', () => {
-  const record = paxRecord('path', '6.1.1 a)/证据A.pdf');
-  const length = Number(record.slice(0, record.indexOf(' ')));
-  assert.equal(length, Buffer.byteLength(record));
-  assert.match(record, /^[0-9]+ path=6\.1\.1 a\)\/证据A\.pdf\n$/);
+test('tar writer emits GNU long-name records for long paths', async () => {
+  const longPath = `6.1.1 a)/${'很长的证据文件名称'.repeat(12)}.pdf`;
+  const entries = [
+    { type: 'file', path: longPath, size: 3, data: Buffer.from('abc') },
+  ];
+  const tar = await concatStream(createTarStream(entries));
+  assert.ok(tar.includes(Buffer.from('././@LongLink')));
+  assert.ok(tar.includes(Buffer.from(`${longPath}\0`, 'utf8')));
+  assert.ok(tar.includes(Buffer.from('very', 'utf8')) === false);
 });
 
 test('answer archive deduplicates identical evidence with a hard link', async () => {
@@ -59,29 +62,26 @@ test('answer archive deduplicates identical evidence with a hard link', async ()
   // 只有一个真实文件条目拥有数据读取实现。
   const fileEntries = entries.filter(entry => entry.type === 'file');
   assert.equal(fileEntries.filter(entry => typeof entry.open === 'function').length, 2);
-
-  const tar = await concatStream(createTarStream(entries));
-  assert.equal(tar.length % 512, 0);
-  assert.ok(tar.includes(Buffer.from('linkpath=6.1.1 a)/证据A.pdf')));
 });
 
-test('answer archive records missing evidence without failing', () => {
+test('answer archive omits folders without evidence and records missing items', () => {
   const entries = buildAnswerArchiveEntries({
     workbookBuffer: Buffer.from('xlsx'),
     instructionText: '说明',
     items: [
       { item_code_snapshot: '6.1.1 a)', files: [], missing: [ '证据A（尚未关联证据）' ] },
+      { item_code_snapshot: '6.1.1 b)', files: [ { name: '证据B.pdf', sha256: 'b', sizeBytes: 1 } ], missing: [] },
     ],
   });
-  const missing = entries.find(entry => entry.type === 'file' && entry.path.endsWith(`/${MISSING_FILE}`));
-  assert.ok(missing);
-  assert.match(Buffer.from(missing.data).toString('utf8'), /证据A（尚未关联证据）/);
+  assert.ok(!entries.some(entry => entry.path.startsWith('6.1.1 a)')));
+  assert.ok(entries.some(entry => entry.path === '6.1.1 b)/证据B.pdf'));
   const instruction = buildInstructionText({
     project: { project_name: '多云统管', standard_code: 'STD' },
     chapters: [ { code: '6', name: '系统开发与供应链' } ],
     items: [ { item_code_snapshot: '6.1.1 a)', missing: [ '证据A（尚未关联证据）' ] } ],
   });
   assert.match(instruction, /缺失证据项/);
+  assert.match(instruction, /6\.1\.1 a\)：证据A（尚未关联证据）/);
   assert.match(instruction, /硬链接/);
 });
 

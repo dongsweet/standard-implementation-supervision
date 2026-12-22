@@ -43,7 +43,8 @@ const exportScopeLabel = String(scopeLabel || '');
           </div>
           <div class="form-text mt-2">
             压缩包内每个编号文件夹对应一条应答，相同证据只保存一份，通过硬链接在多个文件夹中出现。
-            请使用支持硬链接的工具（tar、7-Zip、WinRAR）解压；缺失证据会被记录在对应文件夹的“缺失证据.txt”中，不会中断导出。
+            没有关联有效证据的编号不会生成文件夹；缺失项只记录在根目录的“导出说明.txt”中，不会中断导出。
+            建议用 WinRAR 或 7-Zip 解压；若使用 tar 命令，请加 <code>--options hdrcharset=UTF-8</code> 以正确处理中文文件名。
           </div>
         </div>
         <div class="modal-footer">
