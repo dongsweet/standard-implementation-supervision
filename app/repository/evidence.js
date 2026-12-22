@@ -930,7 +930,7 @@ class EvidenceRepository {
     projectId, cloudCenterId = null, name, code = null, categoryId = null,
     category = null, topic = null, evidencePeriod = 'baseline', description = null,
     confidentiality = 'internal', effectiveFrom = null, effectiveTo = null,
-    candidateEligible = true, actorId, file, blob,
+    candidateEligible = true, sourcePaths = [], actorId, file, blob,
   }) {
     const client = await this.pool.connect();
     try {
@@ -948,13 +948,14 @@ class EvidenceRepository {
         INSERT INTO evidence_materials
           (project_id, cloud_center_id, code, name, evidence_kind, category_id,
            topic, evidence_period, description, confidentiality, effective_from, effective_to,
-           status, content_hash, storage_key, candidate_eligible, created_by, updated_at)
+           status, content_hash, storage_key, import_source_paths, candidate_eligible, created_by, updated_at)
         VALUES ($1, $2, $3, $4, 'file', $5, $6, $7, $8, $9, $10, $11,
-                'pending_review', $12, $13, $14, $15, now())
+                'pending_review', $12, $13, $14, $15, $16, now())
         RETURNING *`, [
         projectId, cloudCenterId, code, name, categoryId, topic, evidencePeriod,
         description, confidentiality, effectiveFrom, effectiveTo, blob.sha256,
-        blob.storageKey, candidateEligible, actorId,
+        blob.storageKey, JSON.stringify(Array.isArray(sourcePaths) ? sourcePaths : []),
+        candidateEligible, actorId,
       ]);
       const evidence = evidenceResult.rows[0];
       const versionResult = await client.query(`
@@ -981,6 +982,7 @@ class EvidenceRepository {
         versionId: versionResult.rows[0].id,
         sha256: blob.sha256,
         originalFilename: file.originalFilename,
+        sourcePaths: Array.isArray(sourcePaths) ? sourcePaths : [],
       });
       await client.query('COMMIT');
       return { ...evidence, version: versionResult.rows[0], blob: blobResult.rows[0] };

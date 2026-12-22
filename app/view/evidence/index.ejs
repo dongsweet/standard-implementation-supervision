@@ -170,6 +170,9 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   [data-evidence-table-card] .pagination a { cursor:pointer; }
   .evidence-move-tree { max-height:22rem; overflow:auto; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); padding:.35rem; }
   .evidence-upload-tree { max-height:18rem; overflow:auto; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); padding:.35rem; }
+  .evidence-upload-category-trigger { min-height:calc(1.5em + .75rem + 2px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .evidence-upload-category-trigger:hover { border-color:var(--bs-primary); }
+  .modal.evidence-upload-category-modal { z-index:1065; }
   .evidence-move-node { display:flex; align-items:center; gap:.3rem; min-height:2rem; padding:.2rem .35rem; border-radius:.3rem; cursor:pointer; }
   .evidence-move-node:hover { background:var(--bs-tertiary-bg); }
   .evidence-move-node.is-selected { color:var(--bs-primary); background:rgba(var(--bs-primary-rgb),.08); }
@@ -727,23 +730,39 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       <div class="col-12"><label class="form-label" for="evidenceFile">文件</label><input class="form-control" id="evidenceFile" name="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx,.txt,.csv" required><div class="form-text">支持 PDF、PNG、JPEG、WebP、DOCX、XLSX、PPTX、TXT、CSV，最大 50 MB。</div></div>
       <div class="col-12"><label class="form-label" for="evidenceName">证据名称</label><input class="form-control" id="evidenceName" name="name" maxlength="500" required></div>
       <div class="col-12">
-        <label class="form-label" for="evidenceUploadSearch">目录</label>
+        <label class="form-label" for="evidenceUploadCategoryTrigger">目录</label>
         <input type="hidden" id="evidenceCategory" name="categoryId" value="" required>
-        <input class="form-control form-control-sm mb-2" id="evidenceUploadSearch" type="search" placeholder="查找目录" autocomplete="off">
-        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-          <span class="small text-secondary" id="evidenceUploadSelectedPath">尚未选择目录</span>
-          <button class="btn btn-link btn-sm p-0 ms-auto" type="button" id="evidenceUploadExpandAll">全部展开</button>
-        </div>
-        <div class="evidence-upload-tree" id="evidenceUploadTree" role="tree" aria-label="选择证据目录">
-          <div class="small text-secondary p-2">正在加载目录…</div>
-        </div>
-        <div class="form-text">上传的证据会归入所选的目录。</div>
+        <button class="form-control text-start evidence-upload-category-trigger" id="evidenceUploadCategoryTrigger" type="button" aria-haspopup="dialog">
+          <span id="evidenceUploadSelectedPath">尚未选择目录</span>
+        </button>
+        <div class="form-text">点击选择证据目录，上传的证据会归入所选目录。</div>
       </div>
+      <div class="col-12"><label class="form-label" for="evidenceSourcePaths">原始来源</label><textarea class="form-control" id="evidenceSourcePaths" name="sourcePaths" rows="4" maxlength="10000" placeholder="每行一条原始来源路径，可留空"></textarea><div class="form-text">每行一条原始来源路径，最多 50 处；空行会被忽略，也可以留空。</div></div>
       <div class="col-12"><label class="form-label" for="evidenceDescription">说明</label><textarea class="form-control" id="evidenceDescription" name="description" rows="3" maxlength="2000"></textarea></div>
     </div></div>
     <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">上传并提交审核</button></div>
   </form>
 </div></div></div>
+
+<div class="modal fade evidence-upload-category-modal" id="evidenceUploadCategoryModal" tabindex="-1" aria-labelledby="evidenceUploadCategoryTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header"><h2 class="modal-title fs-5" id="evidenceUploadCategoryTitle">选择证据目录</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+      <div class="modal-body">
+        <input class="form-control form-control-sm mb-2" id="evidenceUploadSearch" type="search" placeholder="查找目录" autocomplete="off">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+          <span class="small text-secondary" id="evidenceUploadPickerPath">尚未选择目录</span>
+          <button class="btn btn-link btn-sm p-0 ms-auto" type="button" id="evidenceUploadExpandAll">全部展开</button>
+        </div>
+        <div class="evidence-upload-tree" id="evidenceUploadTree" role="tree" aria-label="选择证据目录">
+          <div class="small text-secondary p-2">正在加载目录…</div>
+        </div>
+        <div class="form-text">选择后点击“确定”，再继续填写上传信息。</div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" id="evidenceUploadCategoryConfirm" type="button" disabled>确定</button></div>
+    </div>
+  </div>
+</div>
 <% } %>
 
 <% if (canReview) { rows.filter(row => row.evidence_kind === 'file').forEach(row => {
@@ -1159,7 +1178,11 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   const uploadExpandAll = document.getElementById('evidenceUploadExpandAll');
   const uploadCategoryInput = document.getElementById('evidenceCategory');
   const uploadSelectedPath = document.getElementById('evidenceUploadSelectedPath');
+  const uploadPickerPath = document.getElementById('evidenceUploadPickerPath');
   const uploadModalElement = document.getElementById('evidenceUploadModal');
+  const uploadCategoryModalElement = document.getElementById('evidenceUploadCategoryModal');
+  const uploadCategoryTrigger = document.getElementById('evidenceUploadCategoryTrigger');
+  const uploadCategoryConfirm = document.getElementById('evidenceUploadCategoryConfirm');
   const uploadBranchLabel = category => {
     const visibility = category.reference_visibility;
     if (visibility !== 'branch') return '公共';
@@ -1174,15 +1197,18 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     const branch = uploadBranchLabel(category);
     return branch === '公共' ? '<虚拟目录>' : `分支：${branch}`;
   };
-  let uploadCategories = [];
   let uploadById = new Map();
   let uploadNodes = [];
   let uploadChildren = new Map();
   let uploadQuery = '';
+  let uploadPendingCategoryId = '';
+  let uploadTreeLoading = false;
+  let uploadPickerBackdrop = null;
   const uploadPathLabel = category => (category?.path_ids || [ category.id ])
     .map(id => uploadById.get(id)).filter(Boolean)
     .map(item => item.is_virtual ? uploadNodeLabel(item) : item.name)
     .join(' / ');
+  const uploadFindNode = categoryId => uploadNodes.find(node => node.dataset.uploadId === categoryId);
   const uploadSetExpanded = (node, expanded) => {
     node.dataset.uploadExpanded = String(expanded);
     node.querySelector('[data-upload-toggle]')?.setAttribute('aria-expanded', String(expanded));
@@ -1199,16 +1225,24 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     walk('', true);
   };
   const uploadSelect = node => {
-    if (!uploadCategoryInput) return;
-    uploadCategoryInput.value = node?.dataset.uploadId || '';
-    if (uploadSelectedPath) {
-      uploadSelectedPath.textContent = node?.dataset.uploadPathLabel || '尚未选择目录';
+    uploadPendingCategoryId = node?.dataset.uploadId || '';
+    if (uploadPickerPath) {
+      uploadPickerPath.textContent = node?.dataset.uploadPathLabel || '尚未选择目录';
     }
+    if (uploadCategoryConfirm) uploadCategoryConfirm.disabled = !uploadPendingCategoryId;
     uploadNodes.forEach(item => {
       const selected = item === node;
       item.classList.toggle('is-selected', selected);
       item.setAttribute('aria-selected', String(selected));
     });
+  };
+  const uploadCommit = categoryId => {
+    if (uploadCategoryInput) uploadCategoryInput.value = categoryId || '';
+    const node = uploadFindNode(categoryId);
+    if (uploadSelectedPath) {
+      uploadSelectedPath.textContent = node?.dataset.uploadPathLabel
+        || (categoryId ? '正在加载目录…' : '尚未选择目录');
+    }
   };
   const uploadReset = () => {
     uploadQuery = '';
@@ -1232,7 +1266,6 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     uploadNodes = [];
     uploadChildren = new Map();
     uploadQuery = '';
-    uploadCategories = categories;
     uploadById = new Map(categories.map(category => [ category.id, category ]));
     const usable = categories.filter(category =>
       category.is_active
@@ -1303,17 +1336,22 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     empty.hidden = true;
     empty.textContent = '没有匹配的目录';
     uploadTree.append(empty);
-    const initial = uploadNodes.find(node => node.dataset.uploadId === uploadCategoryInput?.value)
-      || uploadNodes.find(node => node.dataset.uploadId === uploadInitialCategoryId);
-    if (initial) {
-      uploadParentsOf(initial);
-      uploadSelect(initial);
+    const committedId = uploadCategoryInput?.value || '';
+    uploadCommit(uploadFindNode(committedId) ? committedId : '');
+    const pending = uploadFindNode(uploadPendingCategoryId);
+    if (pending) {
+      uploadParentsOf(pending);
+      uploadSelect(pending);
+    } else {
+      if (uploadCategoryConfirm) uploadCategoryConfirm.disabled = true;
+      if (uploadPickerPath) uploadPickerPath.textContent = '尚未选择目录';
     }
     uploadApplyVisibility();
     if (uploadExpandAll) uploadExpandAll.textContent = '全部展开';
   };
   const uploadLoadTree = async () => {
-    if (!uploadTree) return;
+    if (!uploadTree || uploadTreeLoading) return;
+    uploadTreeLoading = true;
     const loading = document.createElement('div');
     loading.className = 'small text-secondary p-2';
     loading.textContent = '正在加载目录…';
@@ -1331,23 +1369,58 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       failure.className = 'small text-danger p-2';
       failure.textContent = error.message || '目录加载失败';
       uploadTree.append(failure);
+    } finally {
+      uploadTreeLoading = false;
     }
   };
   uploadModalElement?.addEventListener('show.bs.modal', () => {
+    uploadCommit(uploadInitialCategoryId);
     if (!uploadNodes.length) uploadLoadTree();
+  });
+  uploadCategoryTrigger?.addEventListener('click', () => {
+    if (!uploadCategoryModalElement) return;
+    bootstrap.Modal.getOrCreateInstance(uploadCategoryModalElement).show();
+  });
+  uploadCategoryModalElement?.addEventListener('show.bs.modal', () => {
     if (uploadSearch) uploadSearch.value = '';
     uploadReset();
-    uploadSelect(null);
-    const initial = uploadNodes.find(node => node.dataset.uploadId === uploadInitialCategoryId);
-    if (initial) {
-      uploadParentsOf(initial);
-      uploadSelect(initial);
+    const desired = uploadCategoryInput?.value || uploadInitialCategoryId || '';
+    const desiredNode = uploadFindNode(desired);
+    uploadSelect(desiredNode);
+    uploadPendingCategoryId = desired;
+    if (desiredNode) {
+      uploadParentsOf(desiredNode);
       uploadApplyVisibility();
     }
-    if (uploadSelectedPath && uploadCategoryInput?.value) {
-      const node = uploadNodes.find(item => item.dataset.uploadId === uploadCategoryInput.value);
-      uploadSelectedPath.textContent = node?.dataset.uploadPathLabel || '尚未选择目录';
+    if (uploadCategoryConfirm) {
+      uploadCategoryConfirm.disabled = uploadNodes.length ? !desiredNode : !desired;
     }
+    if (uploadPickerPath) {
+      uploadPickerPath.textContent = desiredNode?.dataset.uploadPathLabel
+        || (desired ? '正在加载目录…' : '尚未选择目录');
+    }
+    if (!uploadNodes.length) uploadLoadTree();
+    uploadModalElement?._focustrap?.deactivate();
+  });
+  uploadCategoryModalElement?.addEventListener('shown.bs.modal', () => {
+    const backdrops = [ ...document.querySelectorAll('.modal-backdrop') ];
+    uploadPickerBackdrop = backdrops[backdrops.length - 1] || null;
+    if (uploadPickerBackdrop) uploadPickerBackdrop.style.zIndex = '1060';
+  });
+  uploadCategoryModalElement?.addEventListener('hidden.bs.modal', () => {
+    if (uploadPickerBackdrop) {
+      uploadPickerBackdrop.style.zIndex = '';
+      uploadPickerBackdrop = null;
+    }
+    uploadModalElement?._focustrap?.activate();
+  });
+  uploadCategoryConfirm?.addEventListener('click', () => {
+    if (!uploadPendingCategoryId) {
+      window.showAppToast?.('请选择证据目录');
+      return;
+    }
+    uploadCommit(uploadPendingCategoryId);
+    bootstrap.Modal.getOrCreateInstance(uploadCategoryModalElement).hide();
   });
   uploadSearch?.addEventListener('input', () => {
     if (!uploadTree) return;
@@ -1356,6 +1429,12 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     uploadQuery = query;
     if (!query) {
       uploadReset();
+      const selected = uploadFindNode(uploadPendingCategoryId);
+      if (selected) {
+        uploadParentsOf(selected);
+        uploadSelect(selected);
+        uploadApplyVisibility();
+      }
       if (empty) empty.hidden = true;
       return;
     }

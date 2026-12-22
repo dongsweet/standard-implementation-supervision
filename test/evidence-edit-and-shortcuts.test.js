@@ -31,6 +31,7 @@ test('metadata edit merges name and source paths without clearing untouched fiel
   assert.equal(merged.effectiveTo, '');
   assert.equal(merged.description, '新说明');
   assert.deepEqual(normalizeSourcePathsInput('新来源\\甲.pdf\n新来源\\甲.pdf\n 新来源\\乙.pdf '), [ '新来源\\甲.pdf', '新来源\\乙.pdf' ]);
+  assert.deepEqual(normalizeSourcePathsInput(''), []);
   assert.equal(normalizeSourcePathsInput(undefined), undefined);
 });
 

@@ -427,6 +427,9 @@ class EvidenceService extends Service {
     }
     const metadata = this.normalizeMetadata(payload, fileInfo.originalFilename);
     if (!metadata.categoryId) this.ctx.throw(400, '请选择证据目录');
+    if (metadata.sourcePaths !== undefined) {
+      metadata.sourcePaths = this.normalizeSourcePaths(metadata.sourcePaths);
+    }
     if (!await this.repository.cloudCenterBelongsToProject(projectId, metadata.cloudCenterId)) {
       this.ctx.throw(400, '分支机构不属于当前项目');
     }

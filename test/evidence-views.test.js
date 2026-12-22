@@ -130,6 +130,9 @@ test('upload evidence keeps only file, name, directory and description fields', 
   assert.match(uploadModal, /id="evidenceFile" name="file"/);
   assert.match(uploadModal, /id="evidenceName" name="name" maxlength="500" required/);
   assert.match(uploadModal, /id="evidenceCategory" name="categoryId" value="" required/);
+  assert.match(uploadModal, /id="evidenceUploadCategoryTrigger"/);
+  assert.match(uploadModal, /id="evidenceSourcePaths" name="sourcePaths"/);
+  assert.match(uploadModal, /每行一条原始来源路径/);
   assert.match(uploadModal, /id="evidenceDescription" name="description"/);
   assert.doesNotMatch(uploadModal, /name="confidentiality"/);
   assert.doesNotMatch(uploadModal, /name="code"/);
@@ -137,21 +140,30 @@ test('upload evidence keeps only file, name, directory and description fields', 
   assert.doesNotMatch(uploadModal, /name="period"/);
   assert.doesNotMatch(uploadModal, /name="effectiveFrom"/);
   assert.doesNotMatch(uploadModal, /name="effectiveTo"/);
+  const service = fs.readFileSync(path.join(__dirname, '../app/service/evidence.js'), 'utf8');
+  assert.match(service, /metadata\.sourcePaths = this\.normalizeSourcePaths\(metadata\.sourcePaths\)/);
 });
 
 test('upload evidence selects a directory from a tree and defaults to the current directory', () => {
   const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
   const start = view.indexOf('id="evidenceUploadModal"');
   const uploadModal = view.slice(start, view.indexOf('</form>', start));
-  assert.match(uploadModal, /id="evidenceUploadTree"/);
-  assert.match(uploadModal, /id="evidenceUploadSearch"/);
+  assert.doesNotMatch(uploadModal, /id="evidenceUploadTree"/);
+  assert.doesNotMatch(uploadModal, /id="evidenceUploadSearch"/);
   assert.match(uploadModal, /<input type="hidden" id="evidenceCategory" name="categoryId"/);
   assert.doesNotMatch(uploadModal, /<select[^>]*name="categoryId"/);
+  const pickerStart = view.indexOf('id="evidenceUploadCategoryModal"');
+  const pickerModal = view.slice(pickerStart, view.indexOf('</div></div></div>', pickerStart));
+  assert.match(pickerModal, /id="evidenceUploadTree"/);
+  assert.match(pickerModal, /id="evidenceUploadSearch"/);
+  assert.match(pickerModal, /id="evidenceUploadCategoryConfirm"/);
   assert.match(view, /const uploadInitialCategoryId = <%- JSON\.stringify\(selectedCategory\?\.id \|\| ''\)/);
   assert.match(view, /uploadModalElement\?\.addEventListener\('show\.bs\.modal'/);
-  assert.match(view, /uploadNodes\.find\(node => node\.dataset\.uploadId === uploadInitialCategoryId\)/);
-  assert.match(view, /uploadCategoryInput\.value = node\?\.dataset\.uploadId \|\| ''/);
-  assert.match(view, /uploadSelect\(initial\)/);
+  assert.match(view, /uploadCommit\(uploadInitialCategoryId\)/);
+  assert.match(view, /uploadCategoryTrigger\?\.addEventListener\('click'/);
+  assert.match(view, /uploadCategoryModalElement\?\.addEventListener\('show\.bs\.modal'/);
+  assert.match(view, /uploadPendingCategoryId/);
+  assert.match(view, /uploadCategoryConfirm\?\.addEventListener\('click'/);
 });
 
 test('renders a collapsible directory sidebar and supports dragging evidence onto directories', () => {

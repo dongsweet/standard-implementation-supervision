@@ -60,6 +60,7 @@ test('creates a blob, evidence record, version, and audit in one transaction', a
   const result = await repository.createFileEvidence({
     projectId: 'project-1',
     name: '证据一',
+    sourcePaths: [ '原始目录/证据一.pdf' ],
     actorId: 'user-1',
     file: { originalFilename: 'proof.pdf', sizeBytes: 10 },
     blob: {
@@ -71,6 +72,9 @@ test('creates a blob, evidence record, version, and audit in one transaction', a
   assert.equal(result.id, 'evidence-1');
   assert.equal(result.version.id, 'version-1');
   assert.equal(statements[0].statement, 'BEGIN');
+  const insertMaterial = statements.find(call => call.statement.startsWith('INSERT INTO evidence_materials'));
+  assert.match(insertMaterial.statement, /import_source_paths/);
+  assert.equal(insertMaterial.values[13], JSON.stringify([ '原始目录/证据一.pdf' ]));
   assert.ok(statements.some(call => call.statement.startsWith('INSERT INTO audit_logs')));
   assert.equal(statements.at(-1).statement, 'COMMIT');
 });
