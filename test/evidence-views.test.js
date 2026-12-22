@@ -129,7 +129,7 @@ test('upload evidence keeps only file, name, directory and description fields', 
   const uploadModal = view.slice(start, view.indexOf('</form>', start));
   assert.match(uploadModal, /id="evidenceFile" name="file"/);
   assert.match(uploadModal, /id="evidenceName" name="name" maxlength="500" required/);
-  assert.match(uploadModal, /id="evidenceCategory" name="categoryId" required/);
+  assert.match(uploadModal, /id="evidenceCategory" name="categoryId" value="" required/);
   assert.match(uploadModal, /id="evidenceDescription" name="description"/);
   assert.doesNotMatch(uploadModal, /name="confidentiality"/);
   assert.doesNotMatch(uploadModal, /name="code"/);
@@ -137,6 +137,21 @@ test('upload evidence keeps only file, name, directory and description fields', 
   assert.doesNotMatch(uploadModal, /name="period"/);
   assert.doesNotMatch(uploadModal, /name="effectiveFrom"/);
   assert.doesNotMatch(uploadModal, /name="effectiveTo"/);
+});
+
+test('upload evidence selects a directory from a tree and defaults to the current directory', () => {
+  const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
+  const start = view.indexOf('id="evidenceUploadModal"');
+  const uploadModal = view.slice(start, view.indexOf('</form>', start));
+  assert.match(uploadModal, /id="evidenceUploadTree"/);
+  assert.match(uploadModal, /id="evidenceUploadSearch"/);
+  assert.match(uploadModal, /<input type="hidden" id="evidenceCategory" name="categoryId"/);
+  assert.doesNotMatch(uploadModal, /<select[^>]*name="categoryId"/);
+  assert.match(view, /const uploadInitialCategoryId = <%- JSON\.stringify\(selectedCategory\?\.id \|\| ''\)/);
+  assert.match(view, /uploadModalElement\?\.addEventListener\('show\.bs\.modal'/);
+  assert.match(view, /uploadNodes\.find\(node => node\.dataset\.uploadId === uploadInitialCategoryId\)/);
+  assert.match(view, /uploadCategoryInput\.value = node\?\.dataset\.uploadId \|\| ''/);
+  assert.match(view, /uploadSelect\(initial\)/);
 });
 
 test('renders a collapsible directory sidebar and supports dragging evidence onto directories', () => {

@@ -169,18 +169,30 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   .evidence-table-card.is-loading { opacity:.55; pointer-events:none; transition:opacity .12s ease; }
   [data-evidence-table-card] .pagination a { cursor:pointer; }
   .evidence-move-tree { max-height:22rem; overflow:auto; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); padding:.35rem; }
+  .evidence-upload-tree { max-height:18rem; overflow:auto; border:1px solid var(--bs-border-color); border-radius:.5rem; background:var(--bs-body-bg); padding:.35rem; }
   .evidence-move-node { display:flex; align-items:center; gap:.3rem; min-height:2rem; padding:.2rem .35rem; border-radius:.3rem; cursor:pointer; }
   .evidence-move-node:hover { background:var(--bs-tertiary-bg); }
   .evidence-move-node.is-selected { color:var(--bs-primary); background:rgba(var(--bs-primary-rgb),.08); }
   .evidence-move-node[hidden] { display:none; }
+  .evidence-upload-node { display:flex; align-items:center; gap:.3rem; min-height:2rem; padding:.2rem .35rem; border-radius:.3rem; cursor:pointer; }
+  .evidence-upload-node:hover { background:var(--bs-tertiary-bg); }
+  .evidence-upload-node.is-selected { color:var(--bs-primary); background:rgba(var(--bs-primary-rgb),.08); }
+  .evidence-upload-node[hidden] { display:none; }
   .evidence-move-toggle { width:1.4rem; height:1.4rem; padding:0; border:0; background:transparent; color:var(--bs-secondary-color); }
   .evidence-move-toggle.is-leaf { visibility:hidden; }
   .evidence-move-toggle-icon { display:inline-block; transition:transform .12s ease; }
   .evidence-move-toggle[aria-expanded="true"] .evidence-move-toggle-icon { transform:rotate(90deg); }
+  .evidence-upload-toggle { width:1.4rem; height:1.4rem; padding:0; border:0; background:transparent; color:var(--bs-secondary-color); }
+  .evidence-upload-toggle.is-leaf { visibility:hidden; }
+  .evidence-upload-toggle-icon { display:inline-block; transition:transform .12s ease; }
+  .evidence-upload-toggle[aria-expanded="true"] .evidence-upload-toggle-icon { transform:rotate(90deg); }
   .evidence-move-node-icon { width:1rem; text-align:center; color:#d69e12; }
   .evidence-move-node.is-virtual .evidence-move-node-icon { color:#6ea8fe; }
   .evidence-move-node-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .evidence-move-node-meta { margin-left:auto; font-size:.72rem; color:var(--bs-secondary-color); white-space:nowrap; }
+  .evidence-upload-node-icon { width:1rem; text-align:center; color:#d69e12; }
+  .evidence-upload-node.is-virtual .evidence-upload-node-icon { color:#6ea8fe; }
+  .evidence-upload-node-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .evidence-actions { flex-direction:row; flex-wrap:nowrap; gap:.35rem !important; align-items:center; }
   .evidence-actions .btn { flex:0 0 auto; white-space:nowrap; }
   @media (max-width:1899.98px) {
@@ -714,7 +726,19 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     <div class="modal-body"><div class="row g-3">
       <div class="col-12"><label class="form-label" for="evidenceFile">文件</label><input class="form-control" id="evidenceFile" name="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx,.txt,.csv" required><div class="form-text">支持 PDF、PNG、JPEG、WebP、DOCX、XLSX、PPTX、TXT、CSV，最大 50 MB。</div></div>
       <div class="col-12"><label class="form-label" for="evidenceName">证据名称</label><input class="form-control" id="evidenceName" name="name" maxlength="500" required></div>
-      <div class="col-12"><label class="form-label" for="evidenceCategory">目录</label><select class="form-select" id="evidenceCategory" name="categoryId" required><option value="">请选择目录</option><% usableCategoryOptions.forEach(category => { %><option value="<%= category.id %>" <%= filters.categoryId === category.id ? 'selected' : '' %>><%= categoryOptionLabel(category) %></option><% }) %></select></div>
+      <div class="col-12">
+        <label class="form-label" for="evidenceUploadSearch">目录</label>
+        <input type="hidden" id="evidenceCategory" name="categoryId" value="" required>
+        <input class="form-control form-control-sm mb-2" id="evidenceUploadSearch" type="search" placeholder="查找目录" autocomplete="off">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+          <span class="small text-secondary" id="evidenceUploadSelectedPath">尚未选择目录</span>
+          <button class="btn btn-link btn-sm p-0 ms-auto" type="button" id="evidenceUploadExpandAll">全部展开</button>
+        </div>
+        <div class="evidence-upload-tree" id="evidenceUploadTree" role="tree" aria-label="选择证据目录">
+          <div class="small text-secondary p-2">正在加载目录…</div>
+        </div>
+        <div class="form-text">上传的证据会归入所选的目录。</div>
+      </div>
       <div class="col-12"><label class="form-label" for="evidenceDescription">说明</label><textarea class="form-control" id="evidenceDescription" name="description" rows="3" maxlength="2000"></textarea></div>
     </div></div>
     <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">上传并提交审核</button></div>
@@ -1129,6 +1153,239 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   const copyNote = document.querySelector('[data-copy-note]');
   const moveSubmit = document.querySelector('[data-move-submit]');
   const moveEvidenceCenters = <%- JSON.stringify(evidenceCenters || []).replace(/</g, '\\u003c') %>;
+  const uploadInitialCategoryId = <%- JSON.stringify(selectedCategory?.id || '').replace(/</g, '\\u003c') %>;
+  const uploadTree = document.getElementById('evidenceUploadTree');
+  const uploadSearch = document.getElementById('evidenceUploadSearch');
+  const uploadExpandAll = document.getElementById('evidenceUploadExpandAll');
+  const uploadCategoryInput = document.getElementById('evidenceCategory');
+  const uploadSelectedPath = document.getElementById('evidenceUploadSelectedPath');
+  const uploadModalElement = document.getElementById('evidenceUploadModal');
+  const uploadBranchLabel = category => {
+    const visibility = category.reference_visibility;
+    if (visibility !== 'branch') return '公共';
+    const ids = Array.isArray(category.reference_cloud_center_ids)
+      ? category.reference_cloud_center_ids
+      : (category.reference_cloud_center_id ? [ category.reference_cloud_center_id ] : []);
+    const center = moveEvidenceCenters.find(item => ids.includes(item.id));
+    return center?.short_name || center?.name || '分支';
+  };
+  const uploadNodeLabel = category => {
+    if (!category?.is_virtual) return category?.name || '';
+    const branch = uploadBranchLabel(category);
+    return branch === '公共' ? '<虚拟目录>' : `分支：${branch}`;
+  };
+  let uploadCategories = [];
+  let uploadById = new Map();
+  let uploadNodes = [];
+  let uploadChildren = new Map();
+  let uploadQuery = '';
+  const uploadPathLabel = category => (category?.path_ids || [ category.id ])
+    .map(id => uploadById.get(id)).filter(Boolean)
+    .map(item => item.is_virtual ? uploadNodeLabel(item) : item.name)
+    .join(' / ');
+  const uploadSetExpanded = (node, expanded) => {
+    node.dataset.uploadExpanded = String(expanded);
+    node.querySelector('[data-upload-toggle]')?.setAttribute('aria-expanded', String(expanded));
+  };
+  const uploadApplyVisibility = () => {
+    const walk = (parentId, parentVisible) => {
+      for (const child of uploadChildren.get(parentId) || []) {
+        const matchesSearch = !uploadQuery || child.dataset.uploadFilterVisible === 'true';
+        const visible = parentVisible && matchesSearch;
+        child.hidden = !visible;
+        walk(child.dataset.uploadId, visible && child.dataset.uploadExpanded === 'true');
+      }
+    };
+    walk('', true);
+  };
+  const uploadSelect = node => {
+    if (!uploadCategoryInput) return;
+    uploadCategoryInput.value = node?.dataset.uploadId || '';
+    if (uploadSelectedPath) {
+      uploadSelectedPath.textContent = node?.dataset.uploadPathLabel || '尚未选择目录';
+    }
+    uploadNodes.forEach(item => {
+      const selected = item === node;
+      item.classList.toggle('is-selected', selected);
+      item.setAttribute('aria-selected', String(selected));
+    });
+  };
+  const uploadReset = () => {
+    uploadQuery = '';
+    uploadNodes.forEach(node => {
+      node.dataset.uploadFilterVisible = 'true';
+      uploadSetExpanded(node, false);
+    });
+    uploadApplyVisibility();
+    if (uploadExpandAll) uploadExpandAll.textContent = '全部展开';
+  };
+  const uploadParentsOf = node => {
+    const pathIds = String(node?.dataset.uploadPath || '').split(',').filter(Boolean);
+    pathIds.slice(0, -1).forEach(id => {
+      const parent = uploadNodes.find(item => item.dataset.uploadId === id);
+      if (parent) uploadSetExpanded(parent, true);
+    });
+  };
+  const renderUploadTree = categories => {
+    if (!uploadTree) return;
+    uploadTree.replaceChildren();
+    uploadNodes = [];
+    uploadChildren = new Map();
+    uploadQuery = '';
+    uploadCategories = categories;
+    uploadById = new Map(categories.map(category => [ category.id, category ]));
+    const usable = categories.filter(category =>
+      category.is_active
+      && (category.path_ids || [ category.id ]).slice(0, -1).every(id => uploadById.get(id)?.is_active));
+    const usableById = new Map(usable.map(category => [ category.id, category ]));
+    for (const category of usableById.values()) {
+      const pathIds = (category.path_ids || [ category.id ]).map(String);
+      const parentId = pathIds.length > 1 ? pathIds[pathIds.length - 2] : '';
+      const hasChildren = categories.some(item => item.parent_id === category.id && usableById.has(item.id));
+      const node = document.createElement('div');
+      node.className = `evidence-upload-node${category.is_virtual ? ' is-virtual' : ''}`;
+      node.setAttribute('role', 'treeitem');
+      node.tabIndex = 0;
+      node.setAttribute('aria-level', String(pathIds.length));
+      node.style.paddingLeft = `calc(.35rem + ${Math.max(0, pathIds.length - 1)} * 1.2rem)`;
+      node.dataset.uploadNode = '';
+      node.dataset.uploadId = category.id;
+      node.dataset.uploadParent = parentId;
+      node.dataset.uploadPath = pathIds.join(',');
+      node.dataset.uploadPathLabel = uploadPathLabel(category);
+      node.dataset.uploadLabel = uploadPathLabel(category).normalize('NFKC').toLowerCase();
+      node.dataset.uploadExpanded = 'false';
+      node.dataset.uploadFilterVisible = 'true';
+      node.setAttribute('aria-selected', 'false');
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = `evidence-upload-toggle${hasChildren ? '' : ' is-leaf'}`;
+      toggle.dataset.uploadToggle = '';
+      toggle.setAttribute('aria-label', '展开或收起');
+      toggle.setAttribute('aria-expanded', 'false');
+      const icon = document.createElement('span');
+      icon.className = 'evidence-upload-toggle-icon';
+      icon.textContent = '›';
+      toggle.append(icon);
+      const nodeIcon = document.createElement('span');
+      nodeIcon.className = 'evidence-upload-node-icon';
+      nodeIcon.setAttribute('aria-hidden', 'true');
+      nodeIcon.textContent = category.is_virtual ? '◇' : '▰';
+      const label = document.createElement('span');
+      label.className = 'evidence-upload-node-label';
+      label.textContent = uploadNodeLabel(category);
+      node.append(toggle, nodeIcon, label);
+      toggle.addEventListener('click', event => {
+        event.stopPropagation();
+        uploadSetExpanded(node, node.dataset.uploadExpanded !== 'true');
+        uploadApplyVisibility();
+      });
+      node.addEventListener('click', () => uploadSelect(node));
+      node.addEventListener('keydown', event => {
+        if (!['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        uploadSelect(node);
+      });
+      uploadNodes.push(node);
+      if (!uploadChildren.has(parentId)) uploadChildren.set(parentId, []);
+      uploadChildren.get(parentId).push(node);
+    }
+    const visit = parentId => {
+      for (const child of uploadChildren.get(parentId) || []) {
+        uploadTree.append(child);
+        visit(child.dataset.uploadId);
+      }
+    };
+    visit('');
+    const empty = document.createElement('div');
+    empty.className = 'small text-secondary p-2';
+    empty.dataset.uploadEmpty = '';
+    empty.hidden = true;
+    empty.textContent = '没有匹配的目录';
+    uploadTree.append(empty);
+    const initial = uploadNodes.find(node => node.dataset.uploadId === uploadCategoryInput?.value)
+      || uploadNodes.find(node => node.dataset.uploadId === uploadInitialCategoryId);
+    if (initial) {
+      uploadParentsOf(initial);
+      uploadSelect(initial);
+    }
+    uploadApplyVisibility();
+    if (uploadExpandAll) uploadExpandAll.textContent = '全部展开';
+  };
+  const uploadLoadTree = async () => {
+    if (!uploadTree) return;
+    const loading = document.createElement('div');
+    loading.className = 'small text-secondary p-2';
+    loading.textContent = '正在加载目录…';
+    uploadTree.replaceChildren(loading);
+    try {
+      const response = await fetch('/api/evidence/categories', {
+        headers: { Accept: 'application/json' }, credentials: 'same-origin',
+      });
+      const payload = await response.json();
+      if (!response.ok || !Array.isArray(payload.data)) throw new Error(payload.message || '目录加载失败');
+      renderUploadTree(payload.data);
+    } catch (error) {
+      uploadTree.replaceChildren();
+      const failure = document.createElement('div');
+      failure.className = 'small text-danger p-2';
+      failure.textContent = error.message || '目录加载失败';
+      uploadTree.append(failure);
+    }
+  };
+  uploadModalElement?.addEventListener('show.bs.modal', () => {
+    if (!uploadNodes.length) uploadLoadTree();
+    if (uploadSearch) uploadSearch.value = '';
+    uploadReset();
+    uploadSelect(null);
+    const initial = uploadNodes.find(node => node.dataset.uploadId === uploadInitialCategoryId);
+    if (initial) {
+      uploadParentsOf(initial);
+      uploadSelect(initial);
+      uploadApplyVisibility();
+    }
+    if (uploadSelectedPath && uploadCategoryInput?.value) {
+      const node = uploadNodes.find(item => item.dataset.uploadId === uploadCategoryInput.value);
+      uploadSelectedPath.textContent = node?.dataset.uploadPathLabel || '尚未选择目录';
+    }
+  });
+  uploadSearch?.addEventListener('input', () => {
+    if (!uploadTree) return;
+    const query = uploadSearch.value.normalize('NFKC').trim().toLowerCase();
+    const empty = document.querySelector('[data-upload-empty]');
+    uploadQuery = query;
+    if (!query) {
+      uploadReset();
+      if (empty) empty.hidden = true;
+      return;
+    }
+    const matched = uploadNodes.filter(node => node.dataset.uploadLabel.includes(query));
+    const matchedIds = new Set(matched.flatMap(node => node.dataset.uploadPath.split(',')));
+    uploadNodes.forEach(node => {
+      const visible = matchedIds.has(node.dataset.uploadId);
+      node.dataset.uploadFilterVisible = String(visible);
+      if (visible && uploadChildren.get(node.dataset.uploadId)?.some(child =>
+        matchedIds.has(child.dataset.uploadId))) {
+        uploadSetExpanded(node, true);
+      }
+    });
+    uploadApplyVisibility();
+    if (empty) empty.hidden = matched.length > 0;
+  });
+  uploadSearch?.addEventListener('keydown', event => {
+    if (event.key === 'Enter') event.preventDefault();
+  });
+  uploadExpandAll?.addEventListener('click', event => {
+    const expanded = event.currentTarget.textContent.trim() === '全部展开';
+    uploadNodes.forEach(node => uploadSetExpanded(node, expanded));
+    uploadApplyVisibility();
+    event.currentTarget.textContent = expanded ? '全部收起' : '全部展开';
+  });
+  uploadModalElement?.addEventListener('submit', event => {
+    if (uploadCategoryInput?.value) return;
+    event.preventDefault();
+    window.showAppToast?.('请选择证据目录');
+  });
   const currentFolderMove = <%- JSON.stringify(selectedCategory ? {
     id: selectedCategory.id,
     parentId: selectedCategory.parent_id,
