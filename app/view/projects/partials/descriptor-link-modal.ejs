@@ -248,7 +248,7 @@
           .replace(/^证据库\s*\/\s*/, '');
         meta.textContent = [
           categoryPath,
-          targetType === 'folder' ? '关联目录内全部证据' : '选择后可关联此证据',
+          targetType === 'folder' ? '关联目录内全部证据' : '',
         ].filter(Boolean).join(' · ');
         result.append(title, meta);
         if (copyLabel) {

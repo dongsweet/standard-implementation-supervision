@@ -26,6 +26,10 @@
   .evidence-quick-match-candidate-name { font-weight:600; overflow-wrap:anywhere; }
   .evidence-quick-match-candidate-meta { margin-top:.15rem; color:var(--bs-secondary-color); font-size:.75rem; overflow-wrap:anywhere; }
   .evidence-quick-match-candidate-source { margin-top:.18rem; color:var(--bs-secondary-color); font-size:.73rem; overflow-wrap:anywhere; }
+  .evidence-quick-match-candidate-source-list { margin:.2rem 0 0; padding-left:1.15rem; overflow-wrap:anywhere; }
+  .evidence-quick-match-candidate-source-list li { margin-top:.12rem; }
+  .evidence-quick-match-candidate-source-list li[hidden] { display:none; }
+  .evidence-quick-match-candidate-source-toggle { margin-top:.25rem; padding:0; border:0; background:transparent; color:var(--bs-primary); font-size:.73rem; }
   .evidence-quick-match-reason { margin-top:.2rem; color:var(--bs-secondary-color); font-size:.73rem; overflow-wrap:anywhere; }
   .evidence-quick-match-candidate-side { flex:0 0 auto; text-align:right; }
   .evidence-quick-match-candidate-side .badge { margin-bottom:.25rem; }
@@ -348,8 +352,35 @@
     if (sourcePaths.length) {
       const source = document.createElement('div');
       source.className = 'evidence-quick-match-candidate-source';
-      source.textContent = '原始来源：' + sourcePaths.slice(0, 2).join('；')
-        + (sourcePaths.length > 2 ? ` 等 ${sourcePaths.length} 处` : '');
+      const heading = document.createElement('div');
+      heading.textContent = `原始来源 · ${sourcePaths.length} 处`;
+      source.append(heading);
+      const list = document.createElement('ol');
+      list.className = 'evidence-quick-match-candidate-source-list';
+      sourcePaths.forEach((path, index) => {
+        const item = document.createElement('li');
+        item.textContent = path;
+        item.hidden = index >= 2;
+        list.append(item);
+      });
+      source.append(list);
+      if (sourcePaths.length > 2) {
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'evidence-quick-match-candidate-source-toggle';
+        toggle.textContent = `展开全部（${sourcePaths.length}）`;
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.addEventListener('click', event => {
+          event.stopPropagation();
+          const expand = toggle.getAttribute('aria-expanded') !== 'true';
+          list.querySelectorAll('li').forEach((item, index) => {
+            item.hidden = !expand && index >= 2;
+          });
+          toggle.setAttribute('aria-expanded', String(expand));
+          toggle.textContent = expand ? '收起来源' : `展开全部（${sourcePaths.length}）`;
+        });
+        source.append(toggle);
+      }
       main.append(source);
     }
     if (Array.isArray(candidate.reasons) && candidate.reasons.length) {

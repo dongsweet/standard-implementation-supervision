@@ -113,6 +113,7 @@ test('matching results show the current folder path and original source, not sta
     'utf8'
   );
   assert.match(modal, /evidence\.category_path \|\| evidence\.category_name/);
+  assert.doesNotMatch(modal, /选择后可关联此证据/);
   assert.match(modal, /evidence\.import_source_paths/);
   assert.match(modal, /descriptor-evidence-source/);
   assert.match(modal, /item\.hidden = index >= 2/);

@@ -220,7 +220,9 @@ test('shows original evidence sources in candidate review and keeps duplicate go
   const duplicateView = fs.readFileSync(path.join(root, 'evidence/duplicates.ejs'), 'utf8');
   const duplicateController = fs.readFileSync(path.join(__dirname, '../app/controller/evidenceDuplicate.js'), 'utf8');
   assert.match(quickMatchModal, /candidate\.import_source_paths/);
-  assert.match(quickMatchModal, /原始来源：/);
+  assert.match(quickMatchModal, /原始来源 · \$\{sourcePaths\.length\} 处/);
+  assert.match(quickMatchModal, /展开全部（\$\{sourcePaths\.length\}）/);
+  assert.match(quickMatchModal, /收起来源/);
   assert.match(duplicateView, /SHA-256/);
   assert.match(duplicateView, /原始来源/);
   assert.match(duplicateView, /不自动改动数据/);
