@@ -685,6 +685,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-copy data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>" data-evidence-code="<%= row.code || '' %>">创建快捷方式</button><% } %>
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-move-row data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>" data-evidence-code="<%= row.code || '' %>">移动</button><% } %>
           <% if (canReview && isFile) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceMetadata<%= row.id.replace(/-/g, '') %>">编辑</button><% } %>
+          <% if (canReview && isFile && row.status !== 'archived') { %><button class="btn btn-sm btn-outline-secondary" type="button" data-evidence-replace data-evidence-id="<%= row.id %>" data-evidence-name="<%= row.name %>" data-evidence-filename="<%= row.current_original_filename || '' %>">替换文件</button><% } %>
           <% if (canReview && row.status === 'pending_review') { %>
             <form method="post" action="/evidence/<%= row.id %>/review"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>"><input type="hidden" name="status" value="active"><button class="btn btn-sm btn-success" type="submit">通过</button></form>
             <form method="post" action="/evidence/<%= row.id %>/review" data-confirm="确认驳回这项证据？"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>"><input type="hidden" name="status" value="rejected"><button class="btn btn-sm btn-outline-danger" type="submit">驳回</button></form>
@@ -760,6 +761,36 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
         <div class="form-text">选择后点击“确定”，再继续填写上传信息。</div>
       </div>
       <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" id="evidenceUploadCategoryConfirm" type="button" disabled>确定</button></div>
+    </div>
+  </div>
+</div>
+<% } %>
+
+<% if (canReview) { %>
+<div class="modal fade" id="evidenceReplaceModal" tabindex="-1" aria-labelledby="evidenceReplaceTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" id="evidenceReplaceForm" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <input type="hidden" name="returnTo" value="<%= returnUrl %>">
+        <div class="modal-header">
+          <div><h2 class="modal-title fs-5" id="evidenceReplaceTitle">替换证据文件</h2><div class="small text-secondary" id="evidenceReplaceName"></div></div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body">
+          <div class="small text-secondary mb-2">当前文件：<span id="evidenceReplaceCurrent"></span></div>
+          <label class="form-label" for="evidenceReplaceFile">新文件</label>
+          <input class="form-control" id="evidenceReplaceFile" name="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx,.txt,.csv" required>
+          <div class="form-text">支持 PDF、PNG、JPEG、WebP、DOCX、XLSX、PPTX、TXT、CSV，最大 50 MB。</div>
+          <div class="alert alert-warning mt-3 mb-0">
+            替换后生成新的文件版本并进入待审核状态。证据名称、编号、目录、原始来源和说明保持不变；旧版本保留，已有应答和检查仍固定引用旧版本。
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button>
+          <button class="btn btn-primary" type="submit">替换并提交审核</button>
+        </div>
+      </form>
     </div>
   </div>
 </div>
@@ -1068,6 +1099,23 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
           sourceName: button.dataset.evidenceName || '',
           sourceCode: button.dataset.evidenceCode || '',
         });
+      });
+    });
+    document.querySelectorAll('[data-evidence-replace]').forEach(button => {
+      if (button.dataset.bound === 'true') return;
+      button.dataset.bound = 'true';
+      button.addEventListener('click', () => {
+        const modal = document.getElementById('evidenceReplaceModal');
+        const form = document.getElementById('evidenceReplaceForm');
+        if (!modal || !form) return;
+        form.action = '/evidence/' + encodeURIComponent(button.dataset.evidenceId || '') + '/replace';
+        const name = document.getElementById('evidenceReplaceName');
+        const current = document.getElementById('evidenceReplaceCurrent');
+        const file = document.getElementById('evidenceReplaceFile');
+        if (name) name.textContent = button.dataset.evidenceName || '';
+        if (current) current.textContent = button.dataset.evidenceFilename || '当前文件';
+        if (file) file.value = '';
+        bootstrap.Modal.getOrCreateInstance(modal).show();
       });
     });
   };

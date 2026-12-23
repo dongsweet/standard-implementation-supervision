@@ -90,6 +90,70 @@ test('migration adds a sequence-backed EV evidence code', () => {
   assert.match(migration, /alterColumn\('evidence_materials', 'code'/);
 });
 
+test('replaces an evidence file by creating a new current version and keeping the old version', async () => {
+  const statements = [];
+  const client = {
+    async query(sql, values = []) {
+      const statement = String(sql).replace(/\s+/g, ' ').trim();
+      statements.push({ statement, values });
+      if ([ 'BEGIN', 'COMMIT', 'ROLLBACK' ].includes(statement)) return { rows: [], rowCount: 0 };
+      if (statement.startsWith('SELECT e.id, e.name, e.status, e.content_hash')) {
+        return { rows: [ {
+          id: 'evidence-1', name: '原证据', status: 'active', content_hash: 'a'.repeat(64),
+          current_sha256: 'a'.repeat(64),
+          import_source_paths: [ '原始目录/原文件.pdf' ],
+          current_version_id: 'version-1', current_version_no: 1,
+          current_blob_id: 'blob-1', current_original_filename: '原文件.pdf',
+        } ], rowCount: 1 };
+      }
+      if (statement.startsWith('INSERT INTO evidence_blobs')) {
+        return { rows: [ { id: 'blob-2', sha256: values[0] } ], rowCount: 1 };
+      }
+      if (statement.startsWith('SELECT COALESCE(MAX(version_no)')) {
+        return { rows: [ { version_no: 2 } ], rowCount: 1 };
+      }
+      if (statement.startsWith('UPDATE evidence_versions')) return { rows: [], rowCount: 1 };
+      if (statement.startsWith('INSERT INTO evidence_versions')) {
+        return { rows: [ { id: 'version-2', evidence_id: values[0], version_no: values[2], is_current: true } ], rowCount: 1 };
+      }
+      if (statement.startsWith('UPDATE evidence_materials')) {
+        return { rows: [ { id: 'evidence-1', status: 'pending_review', content_hash: values[1] } ], rowCount: 1 };
+      }
+      if (statement.startsWith('INSERT INTO evidence_aliases')) return { rows: [], rowCount: 1 };
+      if (statement.startsWith('INSERT INTO audit_logs')) return { rows: [], rowCount: 1 };
+      throw new Error('Unexpected query: ' + statement);
+    },
+    release() {},
+  };
+  const repository = new EvidenceRepository({ async connect() { return client; } });
+  const result = await repository.replaceFile({
+    projectId: 'project-1',
+    evidenceId: 'evidence-1',
+    actorId: 'user-1',
+    file: { originalFilename: '新文件.pdf', sizeBytes: 20 },
+    blob: {
+      sha256: 'b'.repeat(64), sizeBytes: 20, mimeType: 'application/pdf',
+      storageDriver: 'local', storageBucket: null,
+      storageKey: `evidence-blobs/sha256/bb/${'b'.repeat(64)}`,
+    },
+  });
+  assert.equal(result.version.id, 'version-2');
+  assert.equal(result.version.version_no, 2);
+  assert.equal(result.previousVersionId, 'version-1');
+  assert.equal(statements[0].statement, 'BEGIN');
+  const oldVersion = statements.find(call => call.statement.startsWith('UPDATE evidence_versions'));
+  assert.match(oldVersion.statement, /SET is_current = false/);
+  assert.deepEqual(oldVersion.values, [ 'version-1' ]);
+  const update = statements.find(call => call.statement.startsWith('UPDATE evidence_materials'));
+  assert.match(update.statement, /status = 'pending_review'/);
+  assert.match(update.statement, /approved_by = NULL/);
+  assert.match(update.statement, /approved_at = NULL/);
+  assert.equal(update.values[1], 'b'.repeat(64));
+  assert.ok(statements.some(call => call.statement.startsWith('INSERT INTO audit_logs')
+    && call.values[1] === 'evidence_replace_file'));
+  assert.equal(statements.at(-1).statement, 'COMMIT');
+});
+
 test('copies evidence into a new directory record while reusing its current blob', async () => {
   const statements = [];
   const client = {

@@ -38,6 +38,7 @@ module.exports = app => {
   router.post('/evidence/:evidenceId/delete', controller.evidence.deleteEvidence);
   router.post('/evidence/:evidenceId/review', controller.evidence.review);
   router.post('/evidence/:evidenceId/metadata', controller.evidence.updateMetadata);
+  router.post('/evidence/:evidenceId/replace', controller.evidence.replaceFile);
   router.get('/api/evidence/categories', controller.evidence.categoryTree);
   router.get('/api/evidence/options', controller.evidence.options);
   router.post('/api/answers/:answerId/evidence/link', controller.evidence.linkAnswer);

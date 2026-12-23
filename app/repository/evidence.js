@@ -1,6 +1,7 @@
 'use strict';
 
 const { searchTermPatterns, splitSearchTerms } = require('../lib/evidenceSearch');
+const { evidenceAliases, sourceDirectoryAliases } = require('../lib/evidenceDescriptors');
 const VALID_STATUSES = new Set([ 'pending_review', 'active', 'expired', 'archived', 'rejected' ]);
 
 class EvidenceRepository {
@@ -151,7 +152,8 @@ class EvidenceRepository {
              src.name AS copied_from_name, src.code AS copied_from_code,
              e.effective_from, e.effective_to, e.status, e.created_by,
              e.approved_by, e.approved_at, e.created_at, e.updated_at,
-             v.id AS current_version_id, v.version_no, v.original_filename, v.uploaded_at,
+             v.id AS current_version_id, v.version_no, v.original_filename,
+             v.original_filename AS current_original_filename, v.uploaded_at,
              b.id AS blob_id, b.sha256, b.size_bytes, b.mime_type,
              b.storage_driver, b.storage_bucket, b.storage_key,
              cc.name AS cloud_center_name,
@@ -996,6 +998,119 @@ class EvidenceRepository {
     }
   }
 
+  async replaceFile({ projectId, evidenceId, file, blob, actorId }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const current = await client.query(`
+        SELECT e.id, e.name, e.status, e.content_hash, e.import_source_paths,
+               v.id AS current_version_id, v.version_no AS current_version_no,
+               v.blob_id AS current_blob_id, v.original_filename AS current_original_filename,
+               b.sha256 AS current_sha256
+        FROM evidence_materials e
+        JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
+        JOIN evidence_blobs b ON b.id = v.blob_id
+        WHERE e.id = $1 AND e.project_id = $2 AND e.evidence_kind = 'file'
+        FOR UPDATE OF e, v`, [ evidenceId, projectId ]);
+      if (!current.rowCount) {
+        const error = new Error('证据不存在或没有当前文件版本');
+        error.code = 'EVIDENCE_NO_VERSION';
+        throw error;
+      }
+      const original = current.rows[0];
+      if (original.status === 'archived') {
+        const error = new Error('已归档证据不能替换文件');
+        error.code = 'EVIDENCE_REPLACE_STATUS';
+        throw error;
+      }
+      if (original.current_sha256 === blob.sha256) {
+        const error = new Error('新文件与当前文件内容相同，无需替换');
+        error.code = 'EVIDENCE_SAME_CONTENT';
+        throw error;
+      }
+      const blobResult = await client.query(`
+        INSERT INTO evidence_blobs
+          (sha256, size_bytes, mime_type, storage_driver, storage_bucket, storage_key)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (sha256) DO UPDATE SET sha256 = EXCLUDED.sha256
+        RETURNING *`, [
+        blob.sha256, blob.sizeBytes, blob.mimeType, blob.storageDriver,
+        blob.storageBucket || null, blob.storageKey,
+      ]);
+      const nextVersion = await client.query(`
+        SELECT COALESCE(MAX(version_no), 0) + 1 AS version_no
+        FROM evidence_versions
+        WHERE evidence_id = $1`, [ evidenceId ]);
+      const versionNo = Number(nextVersion.rows[0].version_no);
+      await client.query(`
+        UPDATE evidence_versions
+        SET is_current = false
+        WHERE id = $1`, [ original.current_version_id ]);
+      const versionResult = await client.query(`
+        INSERT INTO evidence_versions
+          (evidence_id, blob_id, version_no, original_filename, uploaded_by, is_current)
+        VALUES ($1, $2, $3, $4, $5, true)
+        RETURNING *`, [
+        evidenceId, blobResult.rows[0].id, versionNo, file.originalFilename, actorId || null,
+      ]);
+      const evidenceResult = await client.query(`
+        UPDATE evidence_materials
+        SET content_hash = $2,
+            storage_key = $3,
+            status = 'pending_review',
+            approved_by = NULL,
+            approved_at = NULL,
+            updated_at = now()
+        WHERE id = $1 AND project_id = $4
+        RETURNING *`, [
+        evidenceId, blob.sha256, blob.storageKey, projectId,
+      ]);
+      const directoryAliases = new Set(sourceDirectoryAliases(original.import_source_paths || []));
+      const aliases = new Set([
+        ...evidenceAliases({
+          name: original.name,
+          originalFilename: file.originalFilename,
+          sourcePaths: original.import_source_paths || [],
+        }),
+        ...directoryAliases,
+      ]);
+      for (const alias of aliases) {
+        await client.query(`
+          INSERT INTO evidence_aliases (alias, evidence_id, alias_kind)
+          VALUES ($1, $2, $3)
+          ON CONFLICT (alias, evidence_id) DO NOTHING`, [
+          alias, evidenceId,
+          directoryAliases.has(alias) ? 'source_path_dir' : 'name',
+        ]);
+      }
+      await this.recordAudit(client, actorId, 'replace_file', evidenceId, {
+        previousVersionId: original.current_version_id,
+        previousVersionNo: original.current_version_no,
+        previousBlobId: original.current_blob_id,
+        previousOriginalFilename: original.current_original_filename,
+        versionId: versionResult.rows[0].id,
+        versionNo,
+        blobId: blobResult.rows[0].id,
+        sha256: blob.sha256,
+        originalFilename: file.originalFilename,
+        previousStatus: original.status,
+        status: 'pending_review',
+      });
+      await client.query('COMMIT');
+      return {
+        evidence: evidenceResult.rows[0],
+        version: versionResult.rows[0],
+        previousVersionId: original.current_version_id,
+        blob: blobResult.rows[0],
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async review({ projectId, evidenceId, status, actorId }) {
     const client = await this.pool.connect();
     try {
@@ -1639,6 +1754,20 @@ class EvidenceRepository {
              import_source_paths
       FROM evidence_materials
       WHERE id = $1 AND project_id = $2 AND evidence_kind = 'file'`, [ evidenceId, projectId ]);
+    return result.rows[0] || null;
+  }
+
+  async findEvidenceForReplacement(projectId, evidenceId) {
+    const result = await this.pool.query(`
+      SELECT e.id, e.project_id, e.name, e.status, e.content_hash, e.category_id,
+             e.import_source_paths, v.id AS current_version_id, v.version_no,
+             v.original_filename, b.sha256 AS current_sha256
+      FROM evidence_materials e
+      JOIN evidence_versions v ON v.evidence_id = e.id AND v.is_current = true
+      JOIN evidence_blobs b ON b.id = v.blob_id
+      WHERE e.id = $1 AND e.project_id = $2 AND e.evidence_kind = 'file'`, [
+      evidenceId, projectId,
+    ]);
     return result.rows[0] || null;
   }
 

@@ -206,6 +206,34 @@ class EvidenceController extends Controller {
     }
   }
 
+  async replaceFile() {
+    const project = this.ctx.state.currentProject;
+    if (!project) this.ctx.throw(400, '请先选择项目');
+    const body = this.ctx.request.body || {};
+    try {
+      const file = (this.ctx.request.files || []).find(item => item.fieldname === 'file');
+      await this.ctx.service.evidence.replaceFile(
+        project.id,
+        this.ctx.params.evidenceId,
+        file,
+        this.ctx.session.userId
+      );
+      this.ctx.redirect(appendNotice(safeReturnTo(body.returnTo), '证据文件已替换，等待审核'));
+    } catch (error) {
+      if (error.status === 400 || error.status === 404 || error.status === 409) {
+        this.ctx.redirect(appendNotice(
+          safeReturnTo(body.returnTo),
+          '证据文件替换失败：' + error.message,
+          { kind: 'modal' }
+        ));
+        return;
+      }
+      throw error;
+    } finally {
+      await this.ctx.cleanupRequestFiles();
+    }
+  }
+
   async review() {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');

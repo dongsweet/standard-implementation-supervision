@@ -177,6 +177,23 @@ test('upload evidence name follows the selected filename until manually edited',
   assert.match(view, /uploadNameInput\?\.addEventListener\('input'/);
 });
 
+test('evidence rows expose file replacement while preserving metadata and old versions', () => {
+  const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
+  const router = fs.readFileSync(path.join(__dirname, '../app/router.js'), 'utf8');
+  const controller = fs.readFileSync(path.join(__dirname, '../app/controller/evidence.js'), 'utf8');
+  const service = fs.readFileSync(path.join(__dirname, '../app/service/evidence.js'), 'utf8');
+  assert.match(view, /data-evidence-replace/);
+  assert.match(view, /id="evidenceReplaceModal"/);
+  assert.match(view, /id="evidenceReplaceForm"/);
+  assert.match(view, /替换后生成新的文件版本并进入待审核状态/);
+  assert.match(view, /已有应答和检查仍固定引用旧版本/);
+  assert.match(view, /form\.action = '\/evidence\/' \+ encodeURIComponent\(button\.dataset\.evidenceId \|\| ''\) \+ '\/replace'/);
+  assert.match(router, /router\.post\('\/evidence\/:evidenceId\/replace', controller\.evidence\.replaceFile\)/);
+  assert.match(controller, /async replaceFile\(\)/);
+  assert.match(service, /async replaceFile\(projectId, evidenceId, file, actorId\)/);
+  assert.match(service, /新文件与当前文件内容相同，无需替换/);
+});
+
 test('renders a collapsible directory sidebar and supports dragging evidence onto directories', () => {
   const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
   assert.match(view, /data-evidence-browser-layout/);

@@ -480,6 +480,76 @@ class EvidenceService extends Service {
     }
   }
 
+  async replaceFile(projectId, evidenceId, file, actorId) {
+    this.requireReview(projectId);
+    if (!file?.filepath) this.ctx.throw(400, '请选择要替换的证据文件');
+    const current = await this.repository.findEvidenceForReplacement(projectId, evidenceId);
+    if (!current) this.ctx.throw(404, '证据不存在或没有当前文件版本');
+    if (current.status === 'archived') this.ctx.throw(409, '已归档证据不能替换文件');
+    const buffer = await fs.readFile(file.filepath);
+    let fileInfo;
+    try {
+      fileInfo = validateEvidenceFile({
+        buffer,
+        filename: file.filename,
+        maxBytes: Number(this.config.evidence.maxMb || 50) * 1024 * 1024,
+      });
+    } catch (error) {
+      this.ctx.throw(400, error.message);
+    }
+    const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+    if ((current.current_sha256 || current.content_hash) === sha256) {
+      this.ctx.throw(409, '新文件与当前文件内容相同，无需替换');
+    }
+    if (current.category_id) {
+      const category = await this.requireCategory(projectId, current.category_id);
+      if (category.effective_content_periodicity !== 'none') {
+        try {
+          validatePeriodName(fileInfo.originalFilename, category.effective_content_periodicity, '文件');
+        } catch (error) {
+          this.ctx.throw(400, error.message);
+        }
+      }
+    }
+    const storageKey = `evidence-blobs/sha256/${sha256.slice(0, 2)}/${sha256}`;
+    let blob = await this.repository.findBlobBySha(sha256);
+    if (!blob) {
+      const storage = await this.getStorage();
+      await storage.put(storageKey, buffer);
+      blob = {
+        sha256,
+        size_bytes: fileInfo.sizeBytes,
+        mime_type: fileInfo.mimeType,
+        storage_driver: storage.driver,
+        storage_bucket: storage.driver === 's3' ? storage.bucket : null,
+        storage_key: storageKey,
+      };
+    }
+    try {
+      return await this.repository.replaceFile({
+        projectId,
+        evidenceId,
+        actorId,
+        file: fileInfo,
+        blob: {
+          sha256: blob.sha256,
+          sizeBytes: Number(blob.size_bytes),
+          mimeType: blob.mime_type,
+          storageDriver: blob.storage_driver,
+          storageBucket: blob.storage_bucket,
+          storageKey: blob.storage_key,
+        },
+      });
+    } catch (error) {
+      if (error.code === 'EVIDENCE_NO_VERSION') this.ctx.throw(404, error.message);
+      if (error.code === 'EVIDENCE_REPLACE_STATUS' || error.code === 'EVIDENCE_SAME_CONTENT') {
+        this.ctx.throw(409, error.message);
+      }
+      if (error.code === '23505') this.ctx.throw(409, '证据版本号冲突，请重新提交');
+      throw error;
+    }
+  }
+
   normalizeMetadata(payload, fallbackName) {
     const value = input => String(input || '').trim();
     const name = value(payload.name) || fallbackName;
