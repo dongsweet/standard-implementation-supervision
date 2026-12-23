@@ -974,7 +974,8 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     if (previewLoading) previewLoading.classList.add('d-none');
     if (previewMessage) previewMessage.classList.add('d-none');
     if (previewFrame) {
-      previewFrame.src = `/evidence/${encodeURIComponent(id)}/preview-content`;
+      const versionKey = info.evidence?.sha256 || Date.now();
+      previewFrame.src = `/evidence/${encodeURIComponent(id)}/preview-content?v=${encodeURIComponent(versionKey)}`;
       previewFrame.classList.remove('d-none');
     }
     if (previewMeta) {
