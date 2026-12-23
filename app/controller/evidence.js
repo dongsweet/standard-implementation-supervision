@@ -186,6 +186,7 @@ class EvidenceController extends Controller {
   async upload() {
     const project = this.ctx.state.currentProject;
     if (!project) this.ctx.throw(400, '请先选择项目');
+    const returnTo = safeReturnTo(this.ctx.request.body?.returnTo);
     try {
       const file = (this.ctx.request.files || []).find(item => item.fieldname === 'file');
       await this.ctx.service.evidence.upload(
@@ -194,10 +195,10 @@ class EvidenceController extends Controller {
         this.ctx.request.body || {},
         this.ctx.session.userId
       );
-      this.ctx.redirect(appendNotice('/evidence', '证据已上传，等待审核'));
+      this.ctx.redirect(appendNotice(returnTo, '证据已上传，等待审核'));
     } catch (error) {
       if (error.status === 400 || error.status === 409) {
-        this.ctx.redirect(appendNotice('/evidence', '证据上传失败：' + error.message, { kind: 'modal' }));
+        this.ctx.redirect(appendNotice(returnTo, '证据上传失败：' + error.message, { kind: 'modal' }));
         return;
       }
       throw error;

@@ -128,6 +128,7 @@ test('upload evidence keeps only file, name, directory and description fields', 
   assert.ok(start > 0);
   const uploadModal = view.slice(start, view.indexOf('</form>', start));
   assert.match(uploadModal, /id="evidenceFile" name="file"/);
+  assert.match(uploadModal, /name="returnTo" value="<%= returnUrl %>"/);
   assert.match(uploadModal, /id="evidenceName" name="name" maxlength="500" required/);
   assert.match(uploadModal, /保存后自动生成证据编号/);
   assert.match(uploadModal, /id="evidenceCategory" name="categoryId" value="" required/);
@@ -142,7 +143,10 @@ test('upload evidence keeps only file, name, directory and description fields', 
   assert.doesNotMatch(uploadModal, /name="effectiveFrom"/);
   assert.doesNotMatch(uploadModal, /name="effectiveTo"/);
   const service = fs.readFileSync(path.join(__dirname, '../app/service/evidence.js'), 'utf8');
+  const controller = fs.readFileSync(path.join(__dirname, '../app/controller/evidence.js'), 'utf8');
   assert.match(service, /metadata\.sourcePaths = this\.normalizeSourcePaths\(metadata\.sourcePaths\)/);
+  assert.match(controller, /const returnTo = safeReturnTo\(this\.ctx\.request\.body\?\.returnTo\)/);
+  assert.match(controller, /appendNotice\(returnTo, '证据已上传，等待审核'\)/);
 });
 
 test('upload evidence selects a directory from a tree and defaults to the current directory', () => {
