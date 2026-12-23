@@ -208,6 +208,7 @@ test('renders a collapsible directory sidebar and supports dragging evidence ont
   assert.match(view, /\.evidence-browser-layout \{ position:relative; display:flex; gap:1rem; height:calc\(100dvh - 10rem\); min-height:22rem; align-items:stretch; overflow:hidden; font-size:\.875rem; \}/);
   assert.match(view, /\.evidence-browser-main \{ flex:1 1 auto; min-width:0; height:100%; display:flex; flex-direction:column; gap:\.75rem; overflow:hidden; padding-right:\.2rem; \}/);
   assert.match(view, /\.evidence-browser-main > \.evidence-table-card \{ flex:1 1 auto; min-height:12rem; margin-bottom:0; \}/);
+  assert.match(view, /\.evidence-browser-main > \.evidence-folder-section \{ flex:0 1 auto; min-height:0; max-height:35%; overflow:auto; padding-right:\.2rem; \}/);
   assert.match(view, /\.evidence-table-card > \.table-responsive \{ flex:1 1 auto; min-height:0; overflow:auto; \}/);
   assert.match(view, /\.evidence-table thead th \{ position:sticky; top:0;/);
   assert.match(view, /<div class="card evidence-nav-card mb-0">/);
