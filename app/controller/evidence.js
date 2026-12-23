@@ -189,15 +189,30 @@ class EvidenceController extends Controller {
     const returnTo = safeReturnTo(this.ctx.request.body?.returnTo);
     try {
       const file = (this.ctx.request.files || []).find(item => item.fieldname === 'file');
-      await this.ctx.service.evidence.upload(
+      const evidence = await this.ctx.service.evidence.upload(
         project.id,
         file,
         this.ctx.request.body || {},
         this.ctx.session.userId
       );
+      if (wantsJson(this.ctx)) {
+        this.ctx.body = {
+          data: {
+            id: evidence.id,
+            name: evidence.name,
+            code: evidence.code || null,
+          },
+        };
+        return;
+      }
       this.ctx.redirect(appendNotice(returnTo, '证据已上传，等待审核'));
     } catch (error) {
       if (error.status === 400 || error.status === 409) {
+        if (wantsJson(this.ctx)) {
+          this.ctx.status = error.status;
+          this.ctx.body = { message: '证据上传失败：' + error.message };
+          return;
+        }
         this.ctx.redirect(appendNotice(returnTo, '证据上传失败：' + error.message, { kind: 'modal' }));
         return;
       }

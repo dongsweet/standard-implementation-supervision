@@ -730,7 +730,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
 
 <% if (canContribute) { %>
 <div class="modal fade" id="evidenceUploadModal" tabindex="-1" aria-labelledby="evidenceUploadTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
-  <form method="post" action="/evidence" enctype="multipart/form-data"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>">
+  <form method="post" action="/evidence" enctype="multipart/form-data" id="evidenceUploadForm"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>">
     <div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceUploadTitle">上传证据</h2><div class="small text-secondary">上传后进入待审核状态。相同文件内容只保存一份。</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
     <div class="modal-body"><div class="row g-3">
       <div class="col-12"><label class="form-label" for="evidenceFile">文件</label><input class="form-control" id="evidenceFile" name="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx,.txt,.csv" required><div class="form-text">支持 PDF、PNG、JPEG、WebP、DOCX、XLSX、PPTX、TXT、CSV，最大 50 MB。</div></div>
@@ -746,7 +746,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       <div class="col-12"><label class="form-label" for="evidenceSourcePaths">原始来源</label><textarea class="form-control" id="evidenceSourcePaths" name="sourcePaths" rows="4" maxlength="10000" placeholder="每行一条原始来源路径，可留空"></textarea><div class="form-text">每行一条原始来源路径，最多 50 处；空行会被忽略，也可以留空。</div></div>
       <div class="col-12"><label class="form-label" for="evidenceDescription">说明</label><textarea class="form-control" id="evidenceDescription" name="description" rows="3" maxlength="2000"></textarea></div>
     </div></div>
-    <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">上传并提交审核</button></div>
+    <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" id="evidenceUploadSubmit" type="submit">上传并提交审核</button></div>
   </form>
 </div></div></div>
 
@@ -1236,6 +1236,8 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   const uploadCategoryModalElement = document.getElementById('evidenceUploadCategoryModal');
   const uploadCategoryTrigger = document.getElementById('evidenceUploadCategoryTrigger');
   const uploadCategoryConfirm = document.getElementById('evidenceUploadCategoryConfirm');
+  const uploadForm = document.getElementById('evidenceUploadForm');
+  const uploadSubmit = document.getElementById('evidenceUploadSubmit');
   const uploadFileInput = document.getElementById('evidenceFile');
   const uploadNameInput = document.getElementById('evidenceName');
   // 选择文件后自动用文件名（去掉扩展名）填充证据名称；
@@ -1542,6 +1544,41 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     if (uploadCategoryInput?.value) return;
     event.preventDefault();
     window.showAppToast?.('请选择证据目录');
+  });
+  let uploadSubmitting = false;
+  uploadForm?.addEventListener('submit', async event => {
+    if (event.defaultPrevented || !uploadCategoryInput?.value || uploadSubmitting) return;
+    event.preventDefault();
+    uploadSubmitting = true;
+    if (uploadSubmit) {
+      uploadSubmit.disabled = true;
+      uploadSubmit.textContent = '上传中…';
+    }
+    try {
+      const response = await fetch(uploadForm.action, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+        body: new FormData(uploadForm),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.message || '证据上传失败');
+      bootstrap.Modal.getOrCreateInstance(uploadModalElement).hide();
+      uploadForm.reset();
+      uploadNameTouched = false;
+      uploadCommit(uploadInitialCategoryId);
+      uploadSelect(null);
+      window.showAppToast?.('证据已上传，等待审核');
+      await reloadEvidenceTable(window.location.href);
+    } catch (error) {
+      window.showAppToast?.(error.message || '证据上传失败');
+    } finally {
+      uploadSubmitting = false;
+      if (uploadSubmit) {
+        uploadSubmit.disabled = false;
+        uploadSubmit.textContent = '上传并提交审核';
+      }
+    }
   });
   const currentFolderMove = <%- JSON.stringify(selectedCategory ? {
     id: selectedCategory.id,

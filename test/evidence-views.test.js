@@ -128,6 +128,8 @@ test('upload evidence keeps only file, name, directory and description fields', 
   assert.ok(start > 0);
   const uploadModal = view.slice(start, view.indexOf('</form>', start));
   assert.match(uploadModal, /id="evidenceFile" name="file"/);
+  assert.match(uploadModal, /id="evidenceUploadForm"/);
+  assert.match(uploadModal, /id="evidenceUploadSubmit"/);
   assert.match(uploadModal, /name="returnTo" value="<%= returnUrl %>"/);
   assert.match(uploadModal, /id="evidenceName" name="name" maxlength="500" required/);
   assert.match(uploadModal, /保存后自动生成证据编号/);
@@ -147,6 +149,11 @@ test('upload evidence keeps only file, name, directory and description fields', 
   assert.match(service, /metadata\.sourcePaths = this\.normalizeSourcePaths\(metadata\.sourcePaths\)/);
   assert.match(controller, /const returnTo = safeReturnTo\(this\.ctx\.request\.body\?\.returnTo\)/);
   assert.match(controller, /appendNotice\(returnTo, '证据已上传，等待审核'\)/);
+  assert.match(controller, /if \(wantsJson\(this\.ctx\)\)/);
+  assert.match(controller, /id: evidence\.id/);
+  assert.match(view, /body: new FormData\(uploadForm\)/);
+  assert.match(view, /await reloadEvidenceTable\(window\.location\.href\)/);
+  assert.match(view, /uploadForm\.reset\(\)/);
 });
 
 test('upload evidence selects a directory from a tree and defaults to the current directory', () => {
