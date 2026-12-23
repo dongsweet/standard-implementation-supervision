@@ -216,8 +216,12 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   .evidence-folder-choice-grid .form-check { display:flex; align-items:center; gap:.5rem; padding:.5rem .6rem; margin:0; border:1px solid var(--bs-border-color); border-radius:.375rem; }
   .evidence-folder-choice-grid .form-check-input { margin:0; flex:0 0 auto; }
   .evidence-folder-editor-actions { display:flex; justify-content:flex-end; gap:.5rem; padding-top:.25rem; }
-  .app-main { overflow:hidden !important; }
-  .evidence-browser-layout { position:relative; display:flex; gap:1rem; height:calc(100dvh - 10rem); min-height:22rem; align-items:stretch; overflow:hidden; font-size:.875rem; }
+  .app-wrapper { height:100vh; height:100dvh; min-height:0; }
+  .app-main { display:flex; flex-direction:column; min-height:0; overflow:hidden !important; }
+  .app-content { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+  .app-content > .container-fluid { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+  .app-content-header { flex:0 0 auto; }
+  .evidence-browser-layout { position:relative; display:flex; flex:1 1 auto; gap:1rem; height:auto; min-height:22rem; align-items:stretch; overflow:hidden; font-size:.875rem; }
   .evidence-browser-main { flex:1 1 auto; min-width:0; height:100%; display:flex; flex-direction:column; gap:.75rem; overflow:hidden; padding-right:.2rem; }
   .evidence-browser-main > .evidence-nav-card,
   .evidence-browser-main > .evidence-folder-section,

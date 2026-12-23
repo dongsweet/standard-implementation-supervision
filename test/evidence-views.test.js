@@ -204,8 +204,10 @@ test('renders a collapsible directory sidebar and supports dragging evidence ont
   assert.match(view, /const sidebarExpandSubtree = categoryId =>/);
   assert.match(view, /sidebarExpandAll\?\.addEventListener\('click'/);
   assert.match(view, /event\.currentTarget\.textContent = expand \? '全部收起' : '全部展开'/);
-  assert.match(view, /\.app-main \{ overflow:hidden !important; \}/);
-  assert.match(view, /\.evidence-browser-layout \{ position:relative; display:flex; gap:1rem; height:calc\(100dvh - 10rem\); min-height:22rem; align-items:stretch; overflow:hidden; font-size:\.875rem; \}/);
+  assert.match(view, /\.app-wrapper \{ height:100vh; height:100dvh; min-height:0; \}/);
+  assert.match(view, /\.app-main \{ display:flex; flex-direction:column; min-height:0; overflow:hidden !important; \}/);
+  assert.match(view, /\.app-content \{ flex:1 1 auto; min-height:0; display:flex; flex-direction:column; \}/);
+  assert.match(view, /\.evidence-browser-layout \{ position:relative; display:flex; flex:1 1 auto; gap:1rem; height:auto; min-height:22rem; align-items:stretch; overflow:hidden; font-size:\.875rem; \}/);
   assert.match(view, /\.evidence-browser-main \{ flex:1 1 auto; min-width:0; height:100%; display:flex; flex-direction:column; gap:\.75rem; overflow:hidden; padding-right:\.2rem; \}/);
   assert.match(view, /\.evidence-browser-main > \.evidence-table-card \{ flex:1 1 auto; min-height:12rem; margin-bottom:0; \}/);
   assert.match(view, /\.evidence-browser-main > \.evidence-folder-section \{ flex:0 1 auto; min-height:0; max-height:35%; overflow:auto; padding-right:\.2rem; \}/);
