@@ -46,6 +46,7 @@ test('preview controller sends inline content with safe response headers', () =>
   assert.doesNotMatch(controller, /const filename = String\(preview\.file\.original_filename/);
   assert.match(controller, /X-Content-Type-Options/);
   assert.match(controller, /Cache-Control', 'private, no-store'/);
+  assert.match(controller, /Cache-Control', 'private, max-age=300'/);
   const view = fs.readFileSync(path.join(root, 'app/view/evidence/index.ejs'), 'utf8');
   assert.match(view, /const versionKey = info\.evidence\?\.sha256 \|\| Date\.now\(\)/);
   assert.match(view, /previewFrame\.src = `\/evidence\/\$\{encodeURIComponent\(id\)\}\/preview-content\?v=\$\{encodeURIComponent\(versionKey\)\}`/);

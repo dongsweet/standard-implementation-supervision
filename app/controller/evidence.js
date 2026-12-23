@@ -732,7 +732,7 @@ class EvidenceController extends Controller {
     if (range) this.ctx.set('Content-Range', `bytes ${range.start}-${range.end}/${range.size}`);
     this.ctx.set('X-Content-Type-Options', 'nosniff');
     this.ctx.set('Content-Disposition', `inline; filename="${asciiFilename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
-    this.ctx.set('Cache-Control', 'private, no-store');
+    this.ctx.set('Cache-Control', 'private, max-age=300');
     this.ctx.body = preview.stream;
   }
 
