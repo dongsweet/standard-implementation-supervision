@@ -116,7 +116,7 @@ test('renders the supervision design workbench with reuse-first linking, policy,
     checkLayerOptions: [ '管理层面' ],
     frequencyOptions: [ '每年一次' ],
     csrf: 'test-token',
-  });
+  }, { async: true });
   assert.match(html, /监督设计/);
   assert.match(html, /适用待设计/);
   assert.match(html, /收敛比：2 条应答\/方案/);
@@ -156,7 +156,7 @@ test('hides design and answer editing for items marked not required in the catal
     canEditAnswer: true, canEditPlan: true, objectOptions: [], checkMethodOptions: [],
     centerOptions: [], checkLayerOptions: [], frequencyOptions: [], csrf: 'test-token',
     answerEditorProjectId: 'project-1', answerEditorReturnTo: '/standard-joint-check/version-1', answerEditorCsrf: 'test-token',
-  });
+  }, { async: true });
   assert.match(html, /无需应答/);
   assert.doesNotMatch(html, />编辑应答<\/button>/);
   assert.doesNotMatch(html, />关联方案<\/button>/);
@@ -180,7 +180,7 @@ test('does not show edit controls to a read-only reviewer', { skip: !ejs }, asyn
     canEditAnswer: false, canEditPlan: false, objectOptions: [], checkMethodOptions: [],
     centerOptions: [], checkLayerOptions: [], frequencyOptions: [], csrf: 'test-token',
     answerEditorProjectId: 'project-1', answerEditorReturnTo: '/standard-joint-check/version-1', answerEditorCsrf: 'test-token',
-  });
+  }, { async: true });
   assert.match(html, /监督设计/);
   assert.match(html, /data-answer-id="answer-readonly"/);
   assert.match(html, />查看证据（1）<\/button>/);
