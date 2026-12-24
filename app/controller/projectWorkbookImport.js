@@ -85,6 +85,14 @@ class ProjectWorkbookImportController extends Controller {
         ));
         return;
       }
+      if ([ '23502', '23503', '23514' ].includes(error.code)) {
+        this.ctx.redirect(appendNotice(
+          `/projects/${projectId}/data-imports/${this.ctx.params.jobId}`,
+          '暂不能导入：工作簿中存在空值或无效值，请检查“适用性标记”“符合性标记”等列后重新上传',
+          { kind: 'modal' },
+        ));
+        return;
+      }
       throw error;
     }
   }

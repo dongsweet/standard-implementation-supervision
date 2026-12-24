@@ -134,6 +134,18 @@ test('export routes and modal checkbox selection are wired', () => {
   assert.match(branchView, /defaultChapterCodes: data\.chapters\.map\(chapter => chapter\.code\)/);
 });
 
+test('chapter answer header exposes import and template download without chapter check', () => {
+  const root = path.join(__dirname, '..');
+  const chapterView = fs.readFileSync(path.join(root, 'app/view/projects/answer-standard.ejs'), 'utf8');
+  const importController = fs.readFileSync(path.join(root, 'app/controller/projectWorkbookImport.js'), 'utf8');
+  assert.doesNotMatch(chapterView, /href="\/standard-joint-check\//);
+  assert.doesNotMatch(chapterView, />章节核对<\/a>/);
+  assert.match(chapterView, /data-bs-target="#answerImportModal">导入<\/button>/);
+  assert.match(chapterView, /id="answerImportModal"/);
+  assert.match(chapterView, /href="\/projects\/<%= currentProject\.id %>\/answer-template">下载导入模板<\/a>/);
+  assert.match(importController, /工作簿中存在空值或无效值/);
+});
+
 test('export 与页面筛选互不影响', () => {
   const controller = fs.readFileSync(path.join(__dirname, '../app/controller/answerExport.js'), 'utf8');
   const service = fs.readFileSync(path.join(__dirname, '../app/service/answerExport.js'), 'utf8');

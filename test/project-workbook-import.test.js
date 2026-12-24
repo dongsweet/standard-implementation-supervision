@@ -235,6 +235,19 @@ test('parses the branch answer template description column', () => {
   assert.equal(result.rows[0].answerStatus, 'satisfied');
 });
 
+test('blank applicability and compliance markers remain optional for answer import', () => {
+  const result = parseAnswerWorkbookRows([ {
+    name: '规范满足情况',
+    rows: [
+      [ '标准化编号', '条款号', '是否重点项', '应答赋值', '制度符合性描述', '实际证据', '适用性标记', '符合性标记', '备注' ],
+      [ '31168-2023-10018', '10.3.1 f)', '', '每年一次', '制度要求', '', '', '', '' ],
+    ],
+  } ]);
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.rows[0].applicability, null);
+  assert.equal(result.rows[0].answerStatus, null);
+});
+
 test('parses the standard answer workbook and keeps assignment details per placeholder', () => {
   const result = parseAnswerWorkbookRows([
     {
@@ -717,8 +730,8 @@ test('writes assignment details, implementation requirements, and real evidence 
   assert.equal(JSON.parse(answerWrite.values[4])[0].selected, true);
   assert.equal(answerWrite.values[5], '制定统一要求。');
   assert.equal(answerWrite.values[6], '《采购管理规范》');
-  assert.equal(answerWrite.values[7], null);
-  assert.equal(answerWrite.values[8], null);
+  assert.equal(answerWrite.values[7], 'unspecified');
+  assert.equal(answerWrite.values[8], 'unassessed');
   assert.equal(answerWrite.values[12], false);
   assert.doesNotMatch(answerWrite.statement, /expected_evidence/);
   assert.match(answerWrite.statement, /is_key = CASE WHEN \$13 THEN EXCLUDED\.is_key ELSE project_standard_answers\.is_key END/);

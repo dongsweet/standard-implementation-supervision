@@ -779,7 +779,7 @@ class ProjectWorkbookImportRepository {
             RETURNING id`, [
             projectId, row.standardItemId, Boolean(row.isKey), row.providerAssignment || row.assignmentText || null,
             JSON.stringify(row.assignmentDetails || []), row.complianceDescription || null,
-            row.actualEvidence || null, row.applicability ?? null, row.answerStatus ?? null,
+            row.actualEvidence || null, row.applicability ?? 'unspecified', row.answerStatus ?? 'unassessed',
             row.answerNotes || null, row.pendingEvidence || null, row.responsible || null,
             row.isKey !== null && row.isKey !== undefined,
           ]);
@@ -812,7 +812,7 @@ class ProjectWorkbookImportRepository {
               RETURNING id`, [
               projectId, row.standardItemId, branchId,
               row.complianceDescription || null, row.actualEvidence || null,
-              row.applicability ?? null, row.answerStatus ?? null, row.answerNotes || null,
+              row.applicability ?? 'unspecified', row.answerStatus ?? 'unassessed', row.answerNotes || null,
             ]);
             cloudAnswerCount += 1;
             await addEvidence(cloudAnswer.rows[0].id, row.actualEvidence, {
