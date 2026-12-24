@@ -139,13 +139,29 @@ class ProjectController extends Controller {
   async standardMatrixOverview() {
     const currentProject = this.ctx.state.currentProject;
     if (!currentProject) {
-      await this.ctx.render('projects/overview-empty', { title: '章节核对', csrf: this.ctx.csrf });
+      await this.ctx.render('projects/overview-empty', { title: '监督设计', csrf: this.ctx.csrf });
       return;
     }
     requireProject(this.ctx, currentProject.id);
-    const overview = await this.ctx.service.project.getProjectAnswerOverview(currentProject.id);
+    const [ overview, designSummaries ] = await Promise.all([
+      this.ctx.service.project.getProjectAnswerOverview(currentProject.id),
+      this.ctx.service.jointReview.listProjectStandardDesignSummaries(currentProject.id),
+    ]);
+    overview.standards = (overview.standards || []).map(standard => {
+      const stats = designSummaries.get(String(standard.standard_version_id)) || {};
+      const covered = Number(stats.covered_count || 0);
+      const activePlans = Number(stats.active_plan_count || 0);
+      return {
+        ...standard,
+        supervision_covered_count: covered,
+        supervision_exempt_count: Number(stats.exempt_count || 0),
+        supervision_uncovered_count: Number(stats.uncovered_count || 0),
+        supervision_active_plan_count: activePlans,
+        supervision_convergence_ratio: activePlans > 0 ? Number((covered / activePlans).toFixed(1)) : 0,
+      };
+    });
     await this.ctx.render('projects/standard-matrix-overview', {
-      title: '章节核对',
+      title: '监督设计',
       ...overview,
       csrf: this.ctx.csrf,
     });
@@ -154,7 +170,7 @@ class ProjectController extends Controller {
   async standardMatrix() {
     const currentProject = this.ctx.state.currentProject;
     if (!currentProject) {
-      await this.ctx.render('projects/overview-empty', { title: '章节核对', csrf: this.ctx.csrf });
+      await this.ctx.render('projects/overview-empty', { title: '监督设计', csrf: this.ctx.csrf });
       return;
     }
     requireProject(this.ctx, currentProject.id);
@@ -167,31 +183,48 @@ class ProjectController extends Controller {
       currentProject.id,
       this.ctx.session.userId,
     );
-    const canEditPlan = canManageProject(this.ctx.state.roles || [], currentProject.id)
-      || editableChapterIds.length > 0;
+    const roles = this.ctx.state.roles || [];
+    const canManageAllPlans = canManageProject(roles, currentProject.id)
+      || roles.some(role => !role.projectId && [ 'system_admin', 'security_admin' ].includes(role.code));
+    const canCreateNewObject = roles.some(role => !role.projectId && [ 'system_admin', 'security_admin' ].includes(role.code));
+    const canEditPlan = canManageAllPlans || editableChapterIds.length > 0;
     let planEditor = {
-      objectOptions: [], checkMethodOptions: [], centerOptions: [],
+      objectOptions: [], objectCategories: [], checkMethodOptions: [], centerOptions: [],
       checkLayerOptions: [], frequencyOptions: [],
     };
     if (canEditPlan) {
       planEditor = await this.ctx.service.supervisionDefinition.list();
     }
-    const canEditAllAnswers = canWriteProject(this.ctx.state.roles || [], currentProject.id);
+    const canEditAllAnswers = canWriteProject(roles, currentProject.id);
     const editableChapterIdsSet = new Set(editableChapterIds.map(String));
     detail.items = (detail.items || []).map(item => {
       const source = [ item.explanation_snapshot, item.content_snapshot ].filter(Boolean).join('\n');
+      const answerEditable = canEditAllAnswers || editableChapterIdsSet.has(String(item.chapter_id || ''));
+      const plans = (Array.isArray(item.supervision_plans) ? item.supervision_plans : []).map(plan => {
+        const linkedChapterIds = Array.isArray(plan.linkedChapterIds) ? plan.linkedChapterIds.map(String).filter(Boolean) : [];
+        const canEditBody = canManageAllPlans
+          || (answerEditable && linkedChapterIds.length > 0 && linkedChapterIds.every(chId => editableChapterIdsSet.has(chId)));
+        return {
+          ...plan,
+          canEditBody,
+          isCrossChapterShared: linkedChapterIds.length > 1,
+        };
+      });
       return {
         ...item,
+        supervision_plans: plans,
         assignment_form: buildAssignmentForm(source, item.assignment_details || []),
-        answer_editable: canEditAllAnswers || editableChapterIdsSet.has(String(item.chapter_id || '')),
+        answer_editable: answerEditable,
       };
     });
     await this.ctx.render('projects/standard-matrix', {
-      title: `章节核对 · ${detail.project.standard_code} · ${detail.project.version}`,
+      title: `监督设计 · ${detail.project.standard_code} · ${detail.project.version}`,
       ...detail,
       ...planEditor,
       currentProject,
       canEditAllAnswers,
+      canManageAllPlans,
+      canCreateNewObject,
       editableChapterIds,
       canEditPlan,
       csrf: this.ctx.csrf,
@@ -199,6 +232,146 @@ class ProjectController extends Controller {
       answerEditorReturnTo: this.ctx.url,
       answerEditorCsrf: this.ctx.csrf,
     });
+  }
+
+  async apiDesignPlanCandidates() {
+    const currentProject = this.ctx.state.currentProject;
+    if (!currentProject) this.ctx.throw(400, '请先选择项目');
+    requireProject(this.ctx, currentProject.id);
+    const data = await this.ctx.service.jointReview.suggestPlansForDesign({
+      projectId: currentProject.id,
+      standardItemId: String(this.ctx.query.standardItemId || '').trim(),
+      search: String(this.ctx.query.q || '').trim().slice(0, 100),
+      objectId: String(this.ctx.query.objectId || '').trim(),
+      category: String(this.ctx.query.category || '').trim(),
+      checkMethod: String(this.ctx.query.checkMethod || '').trim(),
+      center: String(this.ctx.query.center || '').trim(),
+      limit: Number.parseInt(this.ctx.query.limit, 10) || 40,
+    });
+    this.ctx.type = 'application/json';
+    this.ctx.body = { data };
+  }
+
+  async apiDesignSimilarCheck() {
+    const currentProject = this.ctx.state.currentProject;
+    if (!currentProject) this.ctx.throw(400, '请先选择项目');
+    requireProject(this.ctx, currentProject.id);
+    const data = await this.ctx.service.jointReview.checkSimilarPlansForDraft(this.ctx.request.body || {});
+    this.ctx.type = 'application/json';
+    this.ctx.body = { data };
+  }
+
+  async updateItemSupervisionLinks() {
+    const currentProject = this.ctx.state.currentProject;
+    if (!currentProject) this.ctx.throw(400, '请先选择项目');
+    const standardItemId = this.ctx.params.standardItemId;
+    await this.requireStandardItemWrite(currentProject.id, standardItemId);
+    const body = this.ctx.request.body || {};
+    const result = await this.ctx.service.jointReview.updateItemSupervisionLinks({
+      projectId: currentProject.id,
+      standardItemIds: [ standardItemId ],
+      action: body.action,
+      definitionId: body.definitionId,
+      targetDefinitionId: body.targetDefinitionId,
+      userId: this.ctx.session.userId,
+    });
+    const planLabel = def => def?.plan_number ? `#${String(def.plan_number).padStart(3, '0')}` : '检查方案';
+    let message = '监督关联已更新';
+    if (result.action === 'link') message = `已关联检查方案 ${planLabel(result.definition)}`;
+    else if (result.action === 'unlink') {
+      message = result.remainingLinkCount === 0
+        ? `已解除关联（方案 ${planLabel(result.definition)} 当前不再关联任何标准项）`
+        : `已解除与方案 ${planLabel(result.definition)} 的关联`;
+    } else if (result.action === 'replace') {
+      message = `已替换为检查方案 ${planLabel(result.targetDefinition)}`;
+    }
+    if (this.ctx.accepts('json', 'html') === 'json' || this.ctx.get('x-requested-with') === 'XMLHttpRequest') {
+      this.ctx.type = 'application/json';
+      this.ctx.body = { data: result, message };
+      return;
+    }
+    const returnTo = this.standardMatrixReturnTo(body.returnTo, this.ctx.params.standardVersionId);
+    this.ctx.redirect(appendNotice(returnTo, message, { kind: 'toast' }));
+  }
+
+  async saveItemSupervisionPolicy() {
+    const currentProject = this.ctx.state.currentProject;
+    if (!currentProject) this.ctx.throw(400, '请先选择项目');
+    const standardItemId = this.ctx.params.standardItemId;
+    await this.requireStandardItemWrite(currentProject.id, standardItemId);
+    const body = this.ctx.request.body || {};
+    const confirmOnly = body.confirmOnly === true || body.confirmOnly === 'true' || body.confirmOnly === '1';
+    const result = await this.ctx.service.jointReview.saveItemSupervisionPolicies({
+      projectId: currentProject.id,
+      standardItemIds: [ standardItemId ],
+      supervisionMode: body.supervisionMode,
+      exemptionReason: body.exemptionReason,
+      confirmOnly,
+      userId: this.ctx.session.userId,
+    });
+    const message = confirmOnly
+      ? '已确认当前监督策略有效'
+      : ({
+        required: '已设为需持续监督',
+        exempt: '已标记为无需持续监督',
+        deferred: '已标记为暂缓设计',
+      }[result.supervisionMode] || '监督策略已保存');
+    if (this.ctx.accepts('json', 'html') === 'json' || this.ctx.get('x-requested-with') === 'XMLHttpRequest') {
+      this.ctx.type = 'application/json';
+      this.ctx.body = { data: result, message };
+      return;
+    }
+    const returnTo = this.standardMatrixReturnTo(body.returnTo, this.ctx.params.standardVersionId);
+    this.ctx.redirect(appendNotice(returnTo, message, { kind: 'toast' }));
+  }
+
+  async batchUpdateSupervisionLinks() {
+    const currentProject = this.ctx.state.currentProject;
+    if (!currentProject) this.ctx.throw(400, '请先选择项目');
+    const body = this.ctx.request.body || {};
+    const rawIds = Array.isArray(body.standardItemIds)
+      ? body.standardItemIds
+      : String(body.standardItemIds || '').split(',');
+    const standardItemIds = [ ...new Set(rawIds.map(id => String(id || '').trim()).filter(Boolean)) ];
+    if (!standardItemIds.length) this.ctx.throw(400, '请至少勾选一条标准项');
+    for (const standardItemId of standardItemIds) {
+      await this.requireStandardItemWrite(currentProject.id, standardItemId);
+    }
+    const action = String(body.action || '').trim();
+    let result;
+    let message = '批量操作已完成';
+    if (action === 'set_policy') {
+      const confirmOnly = body.confirmOnly === true || body.confirmOnly === 'true' || body.confirmOnly === '1';
+      result = await this.ctx.service.jointReview.saveItemSupervisionPolicies({
+        projectId: currentProject.id,
+        standardItemIds,
+        supervisionMode: body.supervisionMode,
+        exemptionReason: body.exemptionReason,
+        confirmOnly,
+        userId: this.ctx.session.userId,
+      });
+      message = confirmOnly
+        ? `已批量确认 ${standardItemIds.length} 条应答的监督策略有效`
+        : `已批量更新 ${standardItemIds.length} 条应答的监督策略`;
+    } else {
+      result = await this.ctx.service.jointReview.updateItemSupervisionLinks({
+        projectId: currentProject.id,
+        standardItemIds,
+        action,
+        definitionId: body.definitionId,
+        targetDefinitionId: body.targetDefinitionId,
+        userId: this.ctx.session.userId,
+      });
+      const actionLabel = { link: '批量关联', unlink: '批量解除关联', replace: '批量替换' }[action] || '批量更新';
+      message = `${actionLabel}完成：共处理 ${standardItemIds.length} 条标准项`;
+    }
+    if (this.ctx.accepts('json', 'html') === 'json' || this.ctx.get('x-requested-with') === 'XMLHttpRequest') {
+      this.ctx.type = 'application/json';
+      this.ctx.body = { data: result, message };
+      return;
+    }
+    const returnTo = this.standardMatrixReturnTo(body.returnTo, this.ctx.params.standardVersionId);
+    this.ctx.redirect(appendNotice(returnTo, message, { kind: 'toast' }));
   }
 
   async create() {
@@ -351,7 +524,7 @@ class ProjectController extends Controller {
 
   standardMatrixReturnTo(requestedReturnTo, standardVersionId = '') {
     const value = String(requestedReturnTo || '');
-    if (value.startsWith('/standard-joint-check/') && !value.startsWith('//')) return value;
+    if ((value.startsWith('/standard-joint-check/') || value.startsWith('/supervision-design/')) && !value.startsWith('//')) return value;
     if (standardVersionId) return `/standard-joint-check/${standardVersionId}`;
     return '/standard-joint-check';
   }

@@ -5,7 +5,15 @@ const crypto = require('node:crypto');
 const { friendlyAiError } = require('../lib/aiProvider');
 const { coverageIssue, definitionIssues, issueContextHash, objectCategoryIssue } = require('../lib/jointReviewRules');
 const { buildSemanticPairs } = require('../lib/semanticDuplicates');
+const {
+  evaluateItemDesignSignals,
+  findSimilarPlansForDraft,
+  normalizeSupervisionMode,
+  rankPlanCandidatesForItem,
+} = require('../lib/supervisionDesign');
 const Repository = require('../repository/jointReview');
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const REVIEW_TYPES = new Set([
   'object_content', 'plan_standard', 'frequency_answer', 'coverage', 'category_consistency',
@@ -67,11 +75,136 @@ class JointReviewService extends Service {
       search: String(query.search || '').trim().slice(0, 100),
       chapterCode: String(query.chapterCode || '').trim().slice(0, 100),
       status: String(query.status || '').trim(),
+      designFilter: String(query.designFilter || '').trim(),
+      planId: String(query.planId || '').trim(),
       chapterPage: Number.parseInt(query.chapterPage, 10) || 1,
       chapterPageSize: String(query.chapterPageSize || '1'),
     });
     if (!result) this.ctx.throw(404, '项目规范不存在');
+    result.items = (result.items || []).map(item => ({
+      ...item,
+      design_signals: evaluateItemDesignSignals(item),
+    }));
     return result;
+  }
+
+  async listProjectStandardDesignSummaries(projectId) {
+    const rows = await this.repository.listProjectStandardDesignSummaries(projectId);
+    return new Map(rows.map(row => [ String(row.standard_version_id), row ]));
+  }
+
+  async suggestPlansForDesign({
+    projectId,
+    standardItemId = '',
+    search = '',
+    objectId = '',
+    category = '',
+    checkMethod = '',
+    center = '',
+    limit = 40,
+  }) {
+    const itemContext = standardItemId && UUID_RE.test(standardItemId)
+      ? await this.repository.getProjectStandardItemDesignContext({ projectId, standardItemId })
+      : null;
+    const allPlans = await this.repository.listActivePlansForDesign();
+    const candidates = rankPlanCandidatesForItem(itemContext || {}, allPlans, {
+      search,
+      objectId: UUID_RE.test(String(objectId || '')) ? String(objectId) : '',
+      category: String(category || '').trim(),
+      checkMethod: String(checkMethod || '').trim(),
+      center: String(center || '').trim(),
+      limit,
+    });
+    return {
+      totalActivePlans: allPlans.length,
+      candidates: candidates.map(plan => ({
+        id: plan.id,
+        planNumber: plan.plan_number,
+        objectName: plan.object_name,
+        masterObjectName: plan.master_object_name || plan.object_name,
+        canonicalObjectId: plan.canonical_object_id,
+        objectCategory: plan.master_category || plan.object_category || '',
+        checkMethod: plan.check_method || '',
+        frequency: plan.frequency || '',
+        accessMode: plan.access_mode || '',
+        priority: plan.priority || '',
+        description: plan.description || '',
+        steps: plan.steps || '',
+        centers: plan.centers || [],
+        linkedItemCount: Number(plan.linked_item_count || 0),
+        linkedStandardNumbers: (plan.linked_standard_numbers || []).slice(0, 6),
+        alreadyLinked: Boolean(plan.already_linked),
+        sameChapter: Boolean(plan.same_chapter),
+        matchReasons: plan.match_reasons || [],
+        score: plan.score,
+      })),
+    };
+  }
+
+  async checkSimilarPlansForDraft(payload = {}) {
+    const allPlans = await this.repository.listActivePlansForDesign();
+    const excludeId = UUID_RE.test(String(payload.excludeDefinitionId || ''))
+      ? String(payload.excludeDefinitionId)
+      : '';
+    return findSimilarPlansForDraft(payload, allPlans, { excludeId, threshold: 0.35, limit: 8 });
+  }
+
+  async updateItemSupervisionLinks({ projectId, standardItemIds, action, definitionId = '', targetDefinitionId = '', userId = null }) {
+    const allowedActions = new Set([ 'link', 'unlink', 'replace' ]);
+    const normalizedAction = String(action || '').trim();
+    if (!allowedActions.has(normalizedAction)) this.ctx.throw(400, '无效的关联操作类型');
+    const ids = [ ...new Set((Array.isArray(standardItemIds) ? standardItemIds : [ standardItemIds ])
+      .map(id => String(id || '').trim()).filter(Boolean)) ];
+    if (!ids.length || ids.some(id => !UUID_RE.test(id))) this.ctx.throw(400, '请选择有效的标准项');
+    const cleanDefinitionId = String(definitionId || '').trim();
+    const cleanTargetId = String(targetDefinitionId || '').trim();
+    if ([ 'link', 'unlink' ].includes(normalizedAction) && !UUID_RE.test(cleanDefinitionId)) {
+      this.ctx.throw(400, '请选择有效的检查方案');
+    }
+    if (normalizedAction === 'replace') {
+      if (!UUID_RE.test(cleanTargetId)) this.ctx.throw(400, '请选择要替换的目标检查方案');
+      if (cleanDefinitionId && !UUID_RE.test(cleanDefinitionId)) this.ctx.throw(400, '原检查方案编号无效');
+      if (cleanDefinitionId && cleanDefinitionId === cleanTargetId) this.ctx.throw(400, '替换的目标方案与原方案相同');
+    }
+    try {
+      return await this.repository.updateItemSupervisionLinks({
+        projectId,
+        standardItemIds: ids,
+        action: normalizedAction,
+        definitionId: cleanDefinitionId,
+        targetDefinitionId: cleanTargetId,
+        userId,
+      });
+    } catch (error) {
+      if ([ 'INVALID_STANDARD_ITEMS', 'INVALID_SUPERVISION_PLAN' ].includes(error.code)) {
+        this.ctx.throw(400, error.message);
+      }
+      throw error;
+    }
+  }
+
+  async saveItemSupervisionPolicies({ projectId, standardItemIds, supervisionMode = 'required', exemptionReason = '', confirmOnly = false, userId = null }) {
+    const ids = [ ...new Set((Array.isArray(standardItemIds) ? standardItemIds : [ standardItemIds ])
+      .map(id => String(id || '').trim()).filter(Boolean)) ];
+    if (!ids.length || ids.some(id => !UUID_RE.test(id))) this.ctx.throw(400, '请选择有效的标准项');
+    const mode = normalizeSupervisionMode(supervisionMode);
+    const reason = String(exemptionReason || '').trim().slice(0, 1000);
+    if (!confirmOnly && mode === 'exempt' && !reason) {
+      this.ctx.throw(400, '标记“无需持续监督”时请填写豁免原因（如一次性建设、静态制度或已由综合项兜底）');
+    }
+    try {
+      return await this.repository.saveItemSupervisionPolicies({
+        projectId,
+        standardItemIds: ids,
+        supervisionMode: mode,
+        exemptionReason: reason,
+        confirmOnly: Boolean(confirmOnly),
+        userId,
+      });
+    } catch (error) {
+      if (error.code === 'INVALID_STANDARD_ITEMS') this.ctx.throw(400, error.message);
+      throw error;
+    }
   }
 
   async scan(query = {}) {

@@ -383,10 +383,10 @@ test('uses maintained branch types in branch management', () => {
   assert.match(view, /branchTypeLabel\(center\.center_type\)/);
 });
 
-test('uses chapter review terminology on the standard selection page', () => {
+test('uses supervision design terminology on the standard selection page', () => {
   const html = fs.readFileSync(path.join(viewRoot, 'projects/standard-matrix-overview.ejs'), 'utf8');
-  assert.match(html, />进入核对<\/a>/);
-  assert.match(html, /编辑均在核对页完成/);
+  assert.match(html, />进入监督设计<\/a>/);
+  assert.match(html, /监督覆盖与收敛/);
   assert.doesNotMatch(html, /进入会审|会审页/);
 });
 

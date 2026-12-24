@@ -96,6 +96,13 @@ module.exports = app => {
   router.post('/projects/:projectId/branch-answers/:branchId/standard-items/:standardItemId', controller.projectBranchAnswer.saveAnswer);
   router.get('/standard-joint-check', controller.project.standardMatrixOverview);
   router.get('/standard-joint-check/:standardVersionId', controller.project.standardMatrix);
+  router.get('/supervision-design', controller.project.standardMatrixOverview);
+  router.get('/supervision-design/:standardVersionId', controller.project.standardMatrix);
+  router.get('/api/standard-joint-check/:standardVersionId/plan-candidates', controller.project.apiDesignPlanCandidates);
+  router.post('/api/standard-joint-check/:standardVersionId/similar-check', controller.project.apiDesignSimilarCheck);
+  router.post('/standard-joint-check/:standardVersionId/items/:standardItemId/links', controller.project.updateItemSupervisionLinks);
+  router.post('/standard-joint-check/:standardVersionId/items/:standardItemId/policy', controller.project.saveItemSupervisionPolicy);
+  router.post('/standard-joint-check/:standardVersionId/batch-links', controller.project.batchUpdateSupervisionLinks);
   router.get('/standards', controller.standardCatalog.index);
   router.post('/standards', controller.standardCatalog.createStandard);
   router.post('/standards/import', controller.standardCatalog.importStandard);

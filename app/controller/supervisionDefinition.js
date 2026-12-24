@@ -317,10 +317,50 @@ class SupervisionDefinitionController extends Controller {
   }
 
   async createFromJointCheck() {
-    const payload = this.ctx.request.body || {};
+    const payload = { ...(this.ctx.request.body || {}) };
     const definitionId = String(payload.definitionId || '').trim();
+    const requestedReturnTo = String(payload.returnTo || '');
+    const returnTo = requestedReturnTo.startsWith('/standard-joint-check/') && !requestedReturnTo.startsWith('//')
+      ? requestedReturnTo
+      : `/standard-joint-check/${this.ctx.params.standardVersionId}`;
     const scope = await this.requirePlanWrite(definitionId);
     await this.requirePlanStandardItems(payload, scope);
+
+    // Enforce canonical supervision object convergence from Supervision Design.
+    const matchedObject = await this.ctx.service.supervisionDefinition.findActiveCanonicalObjectByNameOrAlias(payload.objectName);
+    if (matchedObject) {
+      payload.objectName = matchedObject.canonical_name;
+      if (!String(payload.objectCategory || '').trim() && matchedObject.object_category) {
+        payload.objectCategory = matchedObject.object_category;
+      }
+    } else if (!this.globalWriteAllowed()) {
+      this.ctx.redirect(appendNotice(
+        returnTo,
+        '检查对象必须从“检查对象”规范主数据中选择，不允许直接新建未归口对象；如需新增规范对象请联系系统/安全管理员。',
+        { kind: 'modal' },
+      ));
+      return;
+    }
+
+    if (!definitionId) {
+      const similar = await this.ctx.service.jointReview.checkSimilarPlansForDraft(payload);
+      const confirmNewReason = String(payload.confirmNewReason || '').trim().slice(0, 500);
+      if (similar.requiresConfirmation && !confirmNewReason) {
+        const top = similar.matches[0];
+        const planNo = top?.planNumber ? `#${String(top.planNumber).padStart(3, '0')}` : '已有方案';
+        this.ctx.redirect(appendNotice(
+          returnTo,
+          `检测到高度相似的现有检查方案（${planNo} · ${top?.objectName || ''}），请优先直接“关联方案”复用；如确认无法复用，请填写新建理由后再提交。`,
+          { kind: 'modal' },
+        ));
+        return;
+      }
+      if (confirmNewReason) {
+        const baseNotes = String(payload.notes || '').trim();
+        payload.notes = [ baseNotes, `【新建理由】${confirmNewReason}` ].filter(Boolean).join('\n').slice(0, 2000);
+      }
+    }
+
     if (definitionId) {
       await this.ctx.service.supervisionDefinition.update(
         definitionId,
@@ -331,11 +371,23 @@ class SupervisionDefinitionController extends Controller {
     } else {
       await this.ctx.service.supervisionDefinition.create(payload, this.ctx.session.userId);
     }
-    const requestedReturnTo = String(payload.returnTo || '');
-    const returnTo = requestedReturnTo.startsWith('/standard-joint-check/') && !requestedReturnTo.startsWith('//')
-      ? requestedReturnTo
-      : `/standard-joint-check/${this.ctx.params.standardVersionId}`;
-    this.ctx.redirect(appendNotice(returnTo, definitionId ? '检查方案已更新' : '检查方案已新增'));
+
+    const projectId = this.ctx.state.currentProject?.id || scope.projectId;
+    const rawItemIds = Array.isArray(payload.standardItemIds)
+      ? payload.standardItemIds
+      : [ payload.standardItemIds ];
+    const linkedItemIds = [ ...new Set(rawItemIds.map(id => String(id || '').trim()).filter(Boolean)) ];
+    if (projectId && linkedItemIds.length) {
+      await this.ctx.service.jointReview.saveItemSupervisionPolicies({
+        projectId,
+        standardItemIds: linkedItemIds,
+        supervisionMode: 'required',
+        confirmOnly: Boolean(definitionId),
+        userId: this.ctx.session.userId,
+      });
+    }
+
+    this.ctx.redirect(appendNotice(returnTo, definitionId ? '检查方案已更新' : '检查方案已新增并关联'));
   }
 
   async update() {

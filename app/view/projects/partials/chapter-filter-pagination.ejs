@@ -24,6 +24,15 @@ if (chapterControlPagination.pageCount > 0) {
 }
 const chapterPageSizes = [ ['1', '1章'], ['2', '2章'], ['5', '5章'], ['10', '10章'], ['20', '20章'], ['all', '全部'] ];
 const answerStatuses = [ ['', '全部标准项'], ['unassessed', '待应答'], ['satisfied', '符合'], ['partially_satisfied', '部分符合'], ['not_satisfied', '不符合'] ];
+const designFilterOptions = [
+  ['', '全部监督状态'],
+  ['uncovered', '适用待设计'],
+  ['covered', '已关联方案'],
+  ['multi_plan', '多方案待收敛(≥2)'],
+  ['exempt', '无需持续监督/暂缓'],
+  ['not_applicable_with_plans', '不适用仍挂方案'],
+  ['stale', '应答变更待重核'],
+];
 %>
 <div class="card mb-3 chapter-control-card">
 <div class="card-body">
@@ -33,6 +42,7 @@ const answerStatuses = [ ['', '全部标准项'], ['unassessed', '待应答'], [
     <div class="filter-field filter-search"><label class="form-label" for="<%= chapterControlIdPrefix %>Search">搜索条款</label><input class="form-control form-control-sm" id="<%= chapterControlIdPrefix %>Search" name="search" value="<%= chapterControlFilters.search || '' %>" placeholder="编号、标题、正文或说明"></div>
     <div class="filter-field"><label class="form-label" for="<%= chapterControlIdPrefix %>Chapter">按章筛选</label><select class="form-select form-select-sm" id="<%= chapterControlIdPrefix %>Chapter" name="chapterCode"><option value="">全部章节</option><% chapterControlOptions.forEach(chapter => { %><option value="<%= chapter.code %>" <%= chapterControlFilters.chapterCode === String(chapter.code) ? 'selected' : '' %>><%= chapter.code %> · <%= chapter.name %></option><% }) %></select></div>
     <div class="filter-field"><label class="form-label" for="<%= chapterControlIdPrefix %>Status">应答状态</label><select class="form-select form-select-sm" id="<%= chapterControlIdPrefix %>Status" name="status"><% answerStatuses.forEach(option => { %><option value="<%= option[0] %>" <%= chapterControlFilters.status === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %></select></div>
+    <% if (chapterControlMode === 'review') { %><div class="filter-field"><label class="form-label" for="<%= chapterControlIdPrefix %>DesignFilter">监督状态</label><select class="form-select form-select-sm" id="<%= chapterControlIdPrefix %>DesignFilter" name="designFilter"><% designFilterOptions.forEach(option => { %><option value="<%= option[0] %>" <%= (chapterControlFilters.designFilter || '') === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %></select></div><% } %>
     <% if (chapterControlMode === 'answer' || chapterControlMode === 'branch') { %><div class="filter-field"><label class="form-label" for="<%= chapterControlIdPrefix %>Applicability">适用性</label><select class="form-select form-select-sm" id="<%= chapterControlMode === 'answer' ? 'answerApplicability' : chapterControlIdPrefix + 'Applicability' %>" name="applicability"><option value="">全部</option><option value="applicable" <%= chapterControlFilters.applicability === 'applicable' ? 'selected' : '' %>>适用</option><option value="not_applicable" <%= chapterControlFilters.applicability === 'not_applicable' ? 'selected' : '' %>>不适用</option><option value="unspecified" <%= chapterControlFilters.applicability === 'unspecified' ? 'selected' : '' %>>未标记</option></select></div><% } %>
     <div class="filter-field"><label class="form-label" for="<%= chapterControlIdPrefix %>PageSize">每页章节</label><select class="form-select form-select-sm" id="<%= chapterControlIdPrefix %>PageSize" name="chapterPageSize"><% chapterPageSizes.forEach(option => { %><option value="<%= option[0] %>" <%= chapterControlPagination.pageSize === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %></select></div>
     <div class="filter-field"><label class="form-label" for="<%= chapterControlIdPrefix %>HeadingDepth">标题分组</label><select class="form-select form-select-sm" id="<%= chapterControlIdPrefix %>HeadingDepth"><option value="0">不分组</option><option value="3">到第2级标题</option><option value="4" selected>到第3级标题</option><option value="5">到第4级标题</option><option value="6">到第5级标题</option></select></div>
@@ -50,7 +60,7 @@ const answerStatuses = [ ['', '全部标准项'], ['unassessed', '待应答'], [
 </div>
 <style>
   .chapter-filter-panel .filter-form { display:grid; grid-template-columns:minmax(11rem,1.35fr) minmax(9rem,.95fr) minmax(7.5rem,.78fr) minmax(6.5rem,.7fr) minmax(6.5rem,.7fr) minmax(6.5rem,.78fr) auto; gap:.35rem; align-items:end; }
-  .chapter-filter-panel .review-filter-form { grid-template-columns:minmax(11rem,1.35fr) minmax(9rem,.95fr) minmax(7.5rem,.78fr) minmax(6.5rem,.7fr) minmax(6.5rem,.78fr) auto; }
+  .chapter-filter-panel .review-filter-form { grid-template-columns:minmax(10rem,1.25fr) minmax(8.5rem,.95fr) minmax(7rem,.75fr) minmax(8.5rem,.95fr) minmax(6rem,.65fr) minmax(6.5rem,.75fr) auto; }
   .chapter-filter-panel .filter-field { min-width:0; }
   .chapter-filter-panel .form-label { white-space:nowrap; font-size:.72rem; margin-bottom:.15rem; }
   .chapter-filter-panel .form-control-sm, .chapter-filter-panel .form-select-sm { padding-left:.45rem; padding-right:1.7rem; font-size:.78rem; }

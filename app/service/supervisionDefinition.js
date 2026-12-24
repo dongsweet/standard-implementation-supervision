@@ -709,6 +709,10 @@ class SupervisionDefinitionService extends Service {
     };
   }
 
+  async findActiveCanonicalObjectByNameOrAlias(name) {
+    return this.repository.findActiveCanonicalObjectByNameOrAlias(name);
+  }
+
   async create(payload, actorId) {
     const normalized = this.normalize(payload);
     try {

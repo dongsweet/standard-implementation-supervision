@@ -742,6 +742,30 @@ class SupervisionDefinitionRepository {
     return result.rows[0] || null;
   }
 
+  async findActiveCanonicalObjectByNameOrAlias(name) {
+    const trimmed = String(name || '').trim();
+    if (!trimmed) return null;
+    const normalized = normalizeText(trimmed).replace(/\s+/g, '');
+    const result = await this.pool.query(`
+      SELECT o.id, o.canonical_name, c.name AS object_category
+      FROM supervision_objects o
+      LEFT JOIN supervision_object_categories c ON c.id = o.category_id
+      WHERE o.status = 'active'
+        AND (o.canonical_name = $1 OR o.normalized_name = $2)
+      ORDER BY CASE WHEN o.canonical_name = $1 THEN 0 ELSE 1 END, o.created_at
+      LIMIT 1`, [ trimmed, normalized ]);
+    if (result.rowCount) return result.rows[0];
+    const aliasResult = await this.pool.query(`
+      SELECT o.id, o.canonical_name, c.name AS object_category
+      FROM supervision_object_aliases a
+      JOIN supervision_objects o ON o.id = a.object_id AND o.status = 'active'
+      LEFT JOIN supervision_object_categories c ON c.id = o.category_id
+      WHERE a.alias_name = $1 OR a.normalized_name = $2
+      ORDER BY CASE WHEN a.alias_name = $1 THEN 0 ELSE 1 END, o.created_at
+      LIMIT 1`, [ trimmed, normalized ]);
+    return aliasResult.rows[0] || null;
+  }
+
   async getObjectById(id) {
     const result = await this.pool.query(`
       SELECT o.id, o.canonical_name, o.status, c.name AS object_category

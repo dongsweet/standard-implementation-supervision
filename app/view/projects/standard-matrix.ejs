@@ -1,74 +1,1102 @@
 <%
+const currentFilters = filters || {};
 const buildUrl = overrides => {
-  const values = { search: filters.search, chapterCode: filters.chapterCode, status: filters.status, chapterPage: pagination.page, chapterPageSize: pagination.pageSize, ...overrides };
-  const params = Object.entries(values).filter(([, value]) => value !== '' && value !== null && value !== undefined).map(([key, value]) => encodeURIComponent(key) + '=' + encodeURIComponent(value)).join('&');
+  const values = {
+    search: currentFilters.search,
+    chapterCode: currentFilters.chapterCode,
+    status: currentFilters.status,
+    designFilter: currentFilters.designFilter,
+    planId: currentFilters.planId,
+    chapterPage: pagination.page,
+    chapterPageSize: pagination.pageSize,
+    ...overrides,
+  };
+  const params = Object.entries(values)
+    .filter(([, value]) => value !== '' && value !== null && value !== undefined)
+    .map(([key, value]) => encodeURIComponent(key) + '=' + encodeURIComponent(value))
+    .join('&');
   return '/standard-joint-check/' + project.standard_version_id + (params ? '?' + params : '');
 };
 const chapterPageUrl = page => buildUrl({ chapterPage: page });
 const answerStatus = status => ({ satisfied: '符合', partially_satisfied: '部分符合', not_satisfied: '不符合', unassessed: '未标记' }[status] || '未标记');
 const applicability = value => ({ applicable: '适用', not_applicable: '不适用', unspecified: '未标记' }[value] || '未标记');
-const detailValue = detail => detail.type === 'selection' ? (Array.isArray(detail.selectedValues) && detail.selectedValues.length ? detail.selectedValues.join('；') : (detail.value || '未选择')) : (detail.value || '待填写');
+const detailValue = detail => detail.type === 'selection'
+  ? (Array.isArray(detail.selectedValues) && detail.selectedValues.length ? detail.selectedValues.join('；') : (detail.value || '未选择'))
+  : (detail.value || '待填写');
 const returnTo = buildUrl({});
 const csrfValue = typeof csrf === 'undefined' ? '' : csrf;
 const allowPlanEdit = typeof canEditPlan === 'undefined' ? false : canEditPlan;
+const allowCreateNewObject = typeof canCreateNewObject === 'undefined' ? false : canCreateNewObject;
 const planObjectOptions = typeof objectOptions === 'undefined' ? [] : objectOptions;
 const planMethodOptions = typeof checkMethodOptions === 'undefined' ? [] : checkMethodOptions;
 const planCenterOptions = typeof centerOptions === 'undefined' ? [] : centerOptions;
 const planLayerOptions = typeof checkLayerOptions === 'undefined' ? [] : checkLayerOptions;
 const planFrequencyOptions = typeof frequencyOptions === 'undefined' ? [] : frequencyOptions;
+const summary = typeof designSummary === 'undefined' || !designSummary ? {} : designSummary;
+const filterPlan = typeof activeFilterPlan === 'undefined' ? null : activeFilterPlan;
+const activeDesignFilter = currentFilters.designFilter || '';
+const hasAnyEditableItem = (items || []).some(item => item.answer_editable && item.response_requirement === 'required');
+const formatPlanNo = value => value ? String(value).padStart(3, '0') : '未编号';
 %>
 <style>
-.object-category-combobox { position:relative; }.object-category-combobox-input { padding-right:2.5rem; background:#fff; }.object-category-combobox-toggle { position:absolute; top:1px; right:1px; bottom:1px; width:2.25rem; border:0; background:transparent; color:#6c757d; }.object-category-combobox-menu { position:absolute; z-index:1090; top:calc(100% + 4px); left:0; right:0; max-height:15rem; overflow-y:auto; background:#fff; border:1px solid #d8dee6; border-radius:.25rem; box-shadow:0 .5rem 1rem rgba(0,0,0,.12); padding:.25rem 0; }
-.matrix-table { min-width: 64rem; table-layout: fixed; } .matrix-table th,.matrix-table td { vertical-align:top; padding:.7rem .55rem; } .matrix-col-item{width:13%}.matrix-col-answer{width:28%}.matrix-col-plan{width:37%}.matrix-col-review{width:12%}.matrix-col-action{width:10%}.matrix-copy{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.matrix-plan{border-left:3px solid var(--bs-primary);padding-left:.65rem;margin-bottom:.75rem}.matrix-plan:last-child{margin-bottom:0}.matrix-empty{color:var(--bs-secondary-color);font-size:.9rem}.matrix-review-note{min-height:5.5rem}.matrix-toolbar-button{white-space:nowrap}.matrix-object-chip{max-width:100%;white-space:normal;text-align:left}.matrix-standard-picker{position:relative}.matrix-standard-results{position:absolute;z-index:1090;left:0;right:0;max-height:14rem;overflow-y:auto}.matrix-plan-form .tab-pane{padding-top:1rem}.matrix-action-stack{display:flex;flex-direction:column;gap:.3rem;align-items:stretch}.matrix-action-stack .btn{padding:.25rem .35rem;font-size:.8rem;white-space:nowrap}
+.object-category-combobox { position:relative; }
+.object-category-combobox-input { padding-right:2.5rem; background:#fff; }
+.object-category-combobox-toggle { position:absolute; top:1px; right:1px; bottom:1px; width:2.25rem; border:0; background:transparent; color:#6c757d; }
+.object-category-combobox-menu { position:absolute; z-index:1090; top:calc(100% + 4px); left:0; right:0; max-height:15rem; overflow-y:auto; background:#fff; border:1px solid #d8dee6; border-radius:.25rem; box-shadow:0 .5rem 1rem rgba(0,0,0,.12); padding:.25rem 0; }
+.design-kpi-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.55rem; margin-bottom:.85rem; }
+.design-kpi-card { display:block; text-decoration:none; color:inherit; background:#fff; border:1px solid var(--bs-border-color); border-radius:.45rem; padding:.55rem .7rem; transition:border-color .15s, box-shadow .15s; }
+.design-kpi-card:hover { border-color:var(--bs-primary); box-shadow:0 .2rem .6rem rgba(13,110,253,.1); color:inherit; }
+.design-kpi-card.is-active { border-color:var(--bs-primary); box-shadow:0 0 0 2px rgba(13,110,253,.18); background:#f8fbff; }
+.design-kpi-label { font-size:.75rem; color:var(--bs-secondary-color); }
+.design-kpi-value { font-size:1.25rem; font-weight:700; line-height:1.25; margin-top:.15rem; }
+.design-kpi-sub { font-size:.72rem; color:var(--bs-secondary-color); margin-top:.1rem; }
+.design-batch-bar { position:sticky; top:.5rem; z-index:1030; display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; padding:.55rem .85rem; margin-bottom:.75rem; background:#edf5ff; border:1px solid #9ec5fe; border-radius:.45rem; box-shadow:0 .3rem .9rem rgba(13,110,253,.12); }
+.matrix-table { min-width: 66rem; table-layout: fixed; }
+.matrix-table th,.matrix-table td { vertical-align:top; padding:.68rem .55rem; }
+.matrix-col-select{width:2.3rem}
+.matrix-col-item{width:13%}
+.matrix-col-answer{width:26%}
+.matrix-col-plan{width:38%}
+.matrix-col-review{width:11%}
+.matrix-col-action{width:10%}
+.matrix-copy{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.matrix-plan{border-left:3px solid var(--bs-primary);background:#fbfcfe;border-radius:0 .3rem .3rem 0;padding:.45rem .6rem;margin-bottom:.55rem}
+.matrix-plan.is-isolated{border-left-color:#fd7e14}
+.matrix-plan:last-child{margin-bottom:0}
+.matrix-plan-actions{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.35rem}
+.matrix-plan-actions .btn{padding:.12rem .4rem;font-size:.74rem}
+.matrix-empty{color:var(--bs-secondary-color);font-size:.88rem}
+.matrix-review-note{min-height:5.5rem}
+.matrix-action-stack{display:flex;flex-direction:column;gap:.3rem;align-items:stretch}
+.matrix-action-stack .btn{padding:.25rem .35rem;font-size:.8rem;white-space:nowrap}
+.design-signal-list{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.4rem}
+.design-signal-badge{font-size:.72rem;font-weight:500;white-space:normal;text-align:left;line-height:1.3}
+.plan-candidate-list{max-height:24rem;overflow-y:auto}
+.plan-candidate-item{border:1px solid var(--bs-border-color);border-radius:.4rem;padding:.6rem .75rem;margin-bottom:.5rem;background:#fff}
+.plan-candidate-item.is-linked{background:#f8f9fa;opacity:.78}
+.similar-guard-box{border:1px solid #f5c2c7;background:#fff5f5;border-radius:.4rem;padding:.65rem .8rem}
+.similar-guard-box.is-advisory{border-color:#ffe69c;background:#fffcf0}
+@media (max-width: 1199.98px) {
+  .design-kpi-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 575.98px) {
+  .design-kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
 </style>
-<div class="d-flex flex-wrap align-items-start gap-2 mb-3"><div><h2 class="h4 mb-1">章节核对</h2><div class="text-secondary">当前项目：<strong><%= project.project_name %></strong>　标准：<strong><%= project.standard_code %> · <%= project.standard_name %></strong>　版本：<strong><%= project.version %></strong></div><div class="small text-secondary mt-1">按标准项并列核对项目应答、检查方案与专家意见；编辑在当前页完成。</div></div><div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="/standard-joint-check">返回标准列表</a></div></div>
+
+<div class="d-flex flex-wrap align-items-start gap-2 mb-3">
+  <div>
+    <h2 class="h4 mb-1">监督设计</h2>
+    <div class="text-secondary">当前项目：<strong><%= project.project_name %></strong>　标准：<strong><%= project.standard_code %> · <%= project.standard_name %></strong>　版本：<strong><%= project.version %></strong></div>
+    <div class="small text-secondary mt-1">对照章节应答快速关联、替换或收敛持续监督方案；<strong>优先复用现有方案</strong>，避免监督项无序膨胀。</div>
+  </div>
+  <div class="ms-auto d-flex flex-wrap gap-2">
+    <a class="btn btn-sm btn-outline-secondary" href="/supervision-definitions">查看全部检查方案</a>
+    <a class="btn btn-sm btn-outline-secondary" href="/standard-joint-check">返回标准列表</a>
+  </div>
+</div>
+
+<div class="design-kpi-grid" aria-label="监督收敛看板">
+  <a class="design-kpi-card <%= activeDesignFilter === 'uncovered' ? 'is-active' : '' %>" href="<%= buildUrl({ designFilter: activeDesignFilter === 'uncovered' ? '' : 'uncovered', planId: '', chapterPage: 1 }) %>">
+    <div class="design-kpi-label">适用待设计</div>
+    <div class="design-kpi-value <%= Number(summary.uncoveredCount || 0) > 0 ? 'text-danger' : 'text-success' %>"><%= Number(summary.uncoveredCount || 0) %></div>
+    <div class="design-kpi-sub">未挂方案且未标豁免</div>
+  </a>
+  <a class="design-kpi-card <%= activeDesignFilter === 'covered' ? 'is-active' : '' %>" href="<%= buildUrl({ designFilter: activeDesignFilter === 'covered' ? '' : 'covered', planId: '', chapterPage: 1 }) %>">
+    <div class="design-kpi-label">已覆盖 / 活跃方案</div>
+    <div class="design-kpi-value text-primary"><%= Number(summary.coveredCount || 0) %> <span class="fs-6 fw-normal text-secondary">/ <%= Number(summary.activePlanCount || 0) %> 方案</span></div>
+    <div class="design-kpi-sub">收敛比：<%= Number(summary.convergenceRatio || 0) %> 条应答/方案</div>
+  </a>
+  <a class="design-kpi-card <%= activeDesignFilter === 'multi_plan' ? 'is-active' : '' %>" href="<%= buildUrl({ designFilter: activeDesignFilter === 'multi_plan' ? '' : 'multi_plan', planId: '', chapterPage: 1 }) %>">
+    <div class="design-kpi-label">多方案待收敛（≥2）</div>
+    <div class="design-kpi-value <%= Number(summary.multiPlanCount || 0) > 0 ? 'text-warning' : '' %>"><%= Number(summary.multiPlanCount || 0) %></div>
+    <div class="design-kpi-sub">单条款挂多条方案</div>
+  </a>
+  <div class="design-kpi-card">
+    <div class="design-kpi-label">单条款孤立方案</div>
+    <div class="design-kpi-value <%= Number(summary.isolatedPlanCount || 0) > 0 ? 'text-warning' : 'text-success' %>"><%= Number(summary.isolatedPlanCount || 0) %></div>
+    <div class="design-kpi-sub">本规范仅覆 1 条应答的方案</div>
+  </div>
+  <a class="design-kpi-card <%= activeDesignFilter === 'exempt' ? 'is-active' : '' %>" href="<%= buildUrl({ designFilter: activeDesignFilter === 'exempt' ? '' : 'exempt', planId: '', chapterPage: 1 }) %>">
+    <div class="design-kpi-label">无需持续监督 / 暂缓</div>
+    <div class="design-kpi-value"><%= Number(summary.exemptCount || 0) + Number(summary.deferredCount || 0) %></div>
+    <div class="design-kpi-sub">豁免 <%= Number(summary.exemptCount || 0) %> · 暂缓 <%= Number(summary.deferredCount || 0) %></div>
+  </a>
+  <a class="design-kpi-card <%= activeDesignFilter === 'not_applicable_with_plans' || activeDesignFilter === 'stale' ? 'is-active' : '' %>" href="<%= buildUrl({ designFilter: Number(summary.notApplicableWithPlansCount || 0) > 0 ? (activeDesignFilter === 'not_applicable_with_plans' ? '' : 'not_applicable_with_plans') : (activeDesignFilter === 'stale' ? '' : 'stale'), planId: '', chapterPage: 1 }) %>">
+    <div class="design-kpi-label">异常挂载 / 应答变更</div>
+    <div class="design-kpi-value <%= (Number(summary.notApplicableWithPlansCount || 0) + Number(summary.staleAnswerCount || 0)) > 0 ? 'text-danger' : 'text-success' %>"><%= Number(summary.notApplicableWithPlansCount || 0) + Number(summary.staleAnswerCount || 0) %></div>
+    <div class="design-kpi-sub">不适用挂方案 <%= Number(summary.notApplicableWithPlansCount || 0) %> · 待重核 <%= Number(summary.staleAnswerCount || 0) %></div>
+  </a>
+</div>
+
+<% if (filterPlan) { %>
+  <div class="alert alert-primary d-flex flex-wrap align-items-center gap-2 py-2 mb-3">
+    <span>当前正在反查检查方案 <strong>#<%= formatPlanNo(filterPlan.plan_number) %> · <%= filterPlan.master_object_name || filterPlan.object_name %></strong><% if (filterPlan.check_method) { %>（<%= filterPlan.check_method %><% if (filterPlan.frequency) { %> · <%= filterPlan.frequency %><% } %>）<% } %> 在本规范下覆盖的全部条款。</span>
+    <a class="btn btn-sm btn-outline-primary ms-auto" href="<%= buildUrl({ planId: '', chapterPage: 1 }) %>">退出单方案反查</a>
+  </div>
+<% } %>
+
 <%- await include('./partials/chapter-filter-pagination', {
   controlMode: 'review',
   controlAction: '/standard-joint-check/' + project.standard_version_id,
+  resetUrl: '/standard-joint-check/' + project.standard_version_id,
+  controlHiddenFields: currentFilters.planId ? { planId: currentFilters.planId } : {},
   pageUrl: chapterPageUrl,
 }) %>
-<% (chapters || []).forEach(chapter => { const chapterItems = items.filter(item => item.chapter_code_snapshot === chapter.code); %><div class="card mb-3"><div class="card-header d-flex align-items-center"><h2 class="card-title h6 mb-0"><%= chapter.code %> · <%= chapter.name %></h2><span class="badge text-bg-light ms-2"><%= chapter.item_count %> 项</span></div><div class="table-responsive"><table class="table table-hover matrix-table mb-0"><colgroup><col class="matrix-col-item"><col class="matrix-col-answer"><col class="matrix-col-plan"><col class="matrix-col-review"><col class="matrix-col-action"></colgroup><thead><tr><th>标准项</th><th>项目应答</th><th>检查方案与检查对象</th><th>专家核对</th><th>操作</th></tr></thead><tbody>
-<% chapterItems.forEach(item => { %><tr class="matrix-item-row" data-heading-path="<%= JSON.stringify(Array.isArray(item.heading_path_snapshot) ? item.heading_path_snapshot : []) %>" data-matrix-standard-item="<%= item.standard_item_id %>" data-standard-number="<%= item.standard_number_snapshot %>" data-item-code="<%= item.item_code_snapshot %>"><td><strong><%= item.standard_number_snapshot %></strong><div class="small text-secondary"><%= item.item_code_snapshot %></div><% if (item.title) { %><div class="mt-1"><%= item.title %></div><% } %><details class="mt-2" open><summary class="small text-secondary">规范内容</summary><div class="matrix-copy small mt-2"><%= [item.explanation_snapshot,item.content_snapshot].filter(Boolean).join('\n') || '-' %></div></details></td><td><div><% if (item.response_requirement === 'not_required') { %><span class="badge text-bg-secondary">无需应答</span><% } %><span class="badge <%= item.answer_status === 'satisfied' ? 'text-bg-success' : item.answer_status === 'partially_satisfied' ? 'text-bg-warning' : item.answer_status === 'not_satisfied' ? 'text-bg-danger' : 'text-bg-secondary' %>"><%= answerStatus(item.answer_status) %></span> <span class="badge text-bg-light"><%= applicability(item.applicability) %></span></div><% if (Array.isArray(item.assignment_details) && item.assignment_details.filter(detail => detail.selected !== false).length) { %><div class="small mt-2"><strong>赋值/选择</strong><% item.assignment_details.filter(detail => detail.selected !== false).forEach(detail => { %><div><span class="text-secondary"><%= detail.label || detail.type %>：</span><%= detailValue(detail) %></div><% }) %></div><% } else if (item.clause_assignment) { %><div class="small mt-2"><span class="text-secondary">赋值：</span><%= item.clause_assignment %></div><% } %><details class="mt-2" open><summary class="small text-secondary">应答详情</summary><div class="matrix-copy small mt-2"><% if (item.compliance_description) { %><div><strong>符合性：</strong><%= item.compliance_description %></div><% } %><% if (item.actual_evidence) { %><div><strong>实际证据：</strong><%= item.actual_evidence %></div><% } %><% if (item.answer_notes) { %><div><strong>应答备注：</strong><%= item.answer_notes %></div><% } %><% if (!item.compliance_description && !item.actual_evidence && !item.answer_notes) { %><span class="matrix-empty">暂无应答详情</span><% } %></div></details></td><td><% if (Array.isArray(item.supervision_plans) && item.supervision_plans.length) { item.supervision_plans.forEach(plan => { %><div class="matrix-plan"><div class="d-flex align-items-start gap-2"><div class="flex-grow-1"><strong><%= String(plan.planNumber || '').padStart(3, '0') || '未编号' %></strong>　<%= plan.objectName || '未填写对象' %></div><% if (item.answer_editable) { %><button class="btn btn-sm btn-outline-primary matrix-toolbar-button" type="button" data-plan="<%= encodeURIComponent(JSON.stringify(plan)) %>" data-standard-number="<%= item.standard_number_snapshot %>" data-item-code="<%= item.item_code_snapshot %>" onclick="openMatrixPlanEditor(event, this)">编辑检查</button><% } %></div><div class="small text-secondary"><% if (plan.masterObjectName) { %>归一对象：<%= plan.masterObjectName %>；<% } %><% if (plan.masterCategory) { %>分类：<%= plan.masterCategory %>；<% } %><% if (plan.centers && plan.centers.length) { %>适用机构：<%= plan.centers.join('、') %><% } %></div><div class="small mt-1"><%= plan.checkMethod || '未填写检查方法' %><% if (plan.frequency) { %> · <%= plan.frequency %><% } %></div><% if (plan.description) { %><details class="mt-1"><summary class="small text-secondary">查看检查说明</summary><div class="matrix-copy small mt-1"><%= plan.description %></div></details><% } %></div><% }) } else { %><span class="matrix-empty">尚未建立检查方案，可在当前页新增。</span><% } %></td><td><% if (item.review_note) { %><div class="matrix-copy small"><%= item.review_note %></div><div class="small text-secondary mt-1"><%= item.review_note_updated_by || '已保存' %><% if (item.review_note_updated_at) { %> · <%= new Date(item.review_note_updated_at).toLocaleString('zh-CN') %><% } %></div><% } else { %><span class="matrix-empty">尚无专家核对备注</span><% } %></td><td><div class="matrix-action-stack"><% if (item.answer_id && Number(item.evidence_browser_count || 0) > 0) { %><button class="btn btn-sm btn-outline-primary" type="button" data-answer-evidence-open data-answer-id="<%= item.answer_id %>" data-standard-version-id="<%= project.standard_version_id %>">查看证据（<%= item.evidence_browser_count %>）</button><% } %><% if (item.answer_editable && item.response_requirement === 'required') { %><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerEditorModal-<%= item.standard_item_id %>">编辑应答</button><% } %><% if (item.answer_editable && item.response_requirement === 'required') { %><button class="btn btn-sm btn-outline-primary" type="button" data-item-id="<%= item.standard_item_id %>" data-standard-number="<%= item.standard_number_snapshot %>" data-item-code="<%= item.item_code_snapshot %>" onclick="openMatrixNewPlan(this)">新增检查</button><% } %><% if (item.answer_editable) { %><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#matrixReviewNoteModal-<%= item.standard_item_id %>">核对备注</button><% } %></div></td></tr><% }) %><% if (!chapterItems.length) { %><tr><td colspan="5" class="text-center text-secondary py-4">本章节暂无符合筛选的标准项。</td></tr><% } %></tbody></table></div></div><% }) %>
+
+<% if (hasAnyEditableItem) { %>
+<div class="design-batch-bar d-none" id="designBatchBar" role="region" aria-label="批量监督设计操作">
+  <span class="fw-semibold text-primary">已勾选 <span id="designBatchCount">0</span> 条标准项</span>
+  <button class="btn btn-sm btn-primary" type="button" id="batchLinkPlanBtn">批量关联已有方案</button>
+  <button class="btn btn-sm btn-outline-primary" type="button" id="batchReplacePlanBtn">批量替换为同一方案</button>
+  <button class="btn btn-sm btn-outline-secondary" type="button" id="batchPolicyBtn">批量设监督策略</button>
+  <button class="btn btn-sm btn-outline-success" type="button" id="batchConfirmBtn">批量确认有效</button>
+  <button class="btn btn-sm btn-link text-secondary ms-auto" type="button" id="batchClearSelectionBtn">取消选择</button>
+</div>
+<% } %>
+
+<% (chapters || []).forEach(chapter => {
+  const chapterItems = items.filter(item => item.chapter_code_snapshot === chapter.code);
+  const chapterEditableCount = chapterItems.filter(item => item.answer_editable && item.response_requirement === 'required').length;
+%>
+<div class="card mb-3">
+  <div class="card-header d-flex align-items-center gap-2">
+    <% if (hasAnyEditableItem && chapterEditableCount > 0) { %>
+      <input class="form-check-input m-0 chapter-select-all" type="checkbox" data-chapter-code="<%= chapter.code %>" aria-label="全选本章可编辑标准项">
+    <% } %>
+    <h2 class="card-title h6 mb-0"><%= chapter.code %> · <%= chapter.name %></h2>
+    <span class="badge text-bg-light ms-2"><%= chapter.item_count %> 项</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover matrix-table mb-0">
+      <colgroup>
+        <% if (hasAnyEditableItem) { %><col class="matrix-col-select"><% } %>
+        <col class="matrix-col-item">
+        <col class="matrix-col-answer">
+        <col class="matrix-col-plan">
+        <col class="matrix-col-review">
+        <col class="matrix-col-action">
+      </colgroup>
+      <thead>
+        <tr>
+          <% if (hasAnyEditableItem) { %><th aria-label="选择"></th><% } %>
+          <th>标准项</th>
+          <th>项目应答</th>
+          <th>监督策略与检查方案</th>
+          <th>专家核对</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+      <% chapterItems.forEach(item => {
+        const signals = item.design_signals || { coverageState: 'covered', supervisionMode: item.supervision_mode || 'required', warnings: [], answerChangedAfterConfirm: false };
+        const plans = Array.isArray(item.supervision_plans) ? item.supervision_plans : [];
+        const canDesignItem = Boolean(item.answer_editable && item.response_requirement === 'required');
+      %>
+        <tr class="matrix-item-row" data-heading-path="<%= JSON.stringify(Array.isArray(item.heading_path_snapshot) ? item.heading_path_snapshot : []) %>" data-matrix-standard-item="<%= item.standard_item_id %>" data-chapter-code="<%= chapter.code %>" data-standard-number="<%= item.standard_number_snapshot %>" data-item-code="<%= item.item_code_snapshot %>">
+          <% if (hasAnyEditableItem) { %>
+            <td class="text-center">
+              <% if (canDesignItem) { %>
+                <input class="form-check-input design-item-checkbox" type="checkbox"
+                       value="<%= item.standard_item_id %>"
+                       data-chapter-code="<%= chapter.code %>"
+                       data-standard-number="<%= item.standard_number_snapshot %>"
+                       aria-label="选择 <%= item.standard_number_snapshot %>">
+              <% } %>
+            </td>
+          <% } %>
+          <td>
+            <strong><%= item.standard_number_snapshot %></strong>
+            <div class="small text-secondary"><%= item.item_code_snapshot %></div>
+            <% if (item.title) { %><div class="mt-1"><%= item.title %></div><% } %>
+            <details class="mt-2" open>
+              <summary class="small text-secondary">规范内容</summary>
+              <div class="matrix-copy small mt-2"><%= [item.explanation_snapshot, item.content_snapshot].filter(Boolean).join('\n') || '-' %></div>
+            </details>
+          </td>
+          <td>
+            <div>
+              <% if (item.response_requirement === 'not_required') { %><span class="badge text-bg-secondary">无需应答</span><% } %>
+              <span class="badge <%= item.answer_status === 'satisfied' ? 'text-bg-success' : item.answer_status === 'partially_satisfied' ? 'text-bg-warning' : item.answer_status === 'not_satisfied' ? 'text-bg-danger' : 'text-bg-secondary' %>"><%= answerStatus(item.answer_status) %></span>
+              <span class="badge text-bg-light border"><%= applicability(item.applicability) %></span>
+            </div>
+            <% if (Array.isArray(item.assignment_details) && item.assignment_details.filter(detail => detail.selected !== false).length) { %>
+              <div class="small mt-2">
+                <strong>赋值/选择</strong>
+                <% item.assignment_details.filter(detail => detail.selected !== false).forEach(detail => { %>
+                  <div><span class="text-secondary"><%= detail.label || detail.type %>：</span><%= detailValue(detail) %></div>
+                <% }) %>
+              </div>
+            <% } else if (item.clause_assignment) { %>
+              <div class="small mt-2"><span class="text-secondary">赋值：</span><%= item.clause_assignment %></div>
+            <% } %>
+            <details class="mt-2" open>
+              <summary class="small text-secondary">应答详情</summary>
+              <div class="matrix-copy small mt-2">
+                <% if (item.compliance_description) { %><div><strong>符合性：</strong><%= item.compliance_description %></div><% } %>
+                <% if (item.actual_evidence) { %><div><strong>实际证据：</strong><%= item.actual_evidence %></div><% } %>
+                <% if (item.answer_notes) { %><div><strong>应答备注：</strong><%= item.answer_notes %></div><% } %>
+                <% if (!item.compliance_description && !item.actual_evidence && !item.answer_notes) { %><span class="matrix-empty">暂无应答详情</span><% } %>
+              </div>
+            </details>
+          </td>
+          <td>
+            <% if (signals.supervisionMode === 'exempt') { %>
+              <div class="alert alert-light border py-2 px-2 mb-2 small">
+                <span class="badge text-bg-secondary me-1">无需持续监督</span>
+                <span><%= item.exemption_reason || '已标记豁免' %></span>
+              </div>
+            <% } else if (signals.supervisionMode === 'deferred') { %>
+              <div class="alert alert-light border py-2 px-2 mb-2 small">
+                <span class="badge text-bg-info me-1">暂缓设计</span>
+                <span><%= item.exemption_reason || '待后续明确监督策略' %></span>
+              </div>
+            <% } %>
+
+            <% if (plans.length) { plans.forEach(plan => {
+              const linkedCount = Number(plan.linkedItemCount || (plan.standardItemIds || []).length || 1);
+              const sharedTip = Array.isArray(plan.linkedStandardNumbers) && plan.linkedStandardNumbers.length
+                ? '关联条款：' + plan.linkedStandardNumbers.join('、') + (linkedCount > plan.linkedStandardNumbers.length ? ' 等 ' + linkedCount + ' 项' : '')
+                : `共关联 ${linkedCount} 条标准项`;
+              const allowEditBody = plan.canEditBody !== undefined ? Boolean(plan.canEditBody) : Boolean(item.answer_editable);
+            %>
+              <div class="matrix-plan <%= linkedCount <= 1 ? 'is-isolated' : '' %>">
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                  <a class="badge text-bg-primary text-decoration-none"
+                     href="<%= buildUrl({ planId: plan.id, designFilter: '', chapterPage: 1 }) %>"
+                     title="点击反查该方案覆盖的全部条款">#<%= formatPlanNo(plan.planNumber) %></a>
+                  <strong class="me-1"><%= plan.objectName || '未填写对象' %></strong>
+                  <% if (linkedCount > 1) { %>
+                    <span class="badge text-bg-light border text-primary" title="<%= sharedTip %>">共享 · <%= linkedCount %> 条款</span>
+                  <% } else { %>
+                    <span class="badge text-bg-light border text-warning-emphasis" title="当前仅覆盖本条款，建议核查是否可合并到已有通用方案">仅本条款</span>
+                  <% } %>
+                </div>
+                <div class="small text-secondary mt-1">
+                  <% if (plan.masterObjectName && plan.masterObjectName !== plan.objectName) { %>归一对象：<%= plan.masterObjectName %>；<% } %>
+                  <% if (plan.masterCategory || plan.objectCategory) { %>分类：<%= plan.masterCategory || plan.objectCategory %>；<% } %>
+                  <% if (plan.centers && plan.centers.length) { %>机构：<%= plan.centers.join('、') %><% } %>
+                </div>
+                <div class="small mt-1">
+                  <%= plan.checkMethod || '未填写检查方法' %>
+                  <% if (plan.frequency) { %> · <%= plan.frequency %><% } %>
+                  <% if (plan.accessMode) { %> · <%= plan.accessMode %><% } %>
+                </div>
+                <% if (plan.description) { %>
+                  <details class="mt-1">
+                    <summary class="small text-secondary">查看检查说明</summary>
+                    <div class="matrix-copy small mt-1"><%= plan.description %></div>
+                    <% if (plan.steps) { %><div class="matrix-copy small text-secondary mt-1"><strong>检查步骤：</strong><%= plan.steps %></div><% } %>
+                  </details>
+                <% } %>
+                <% if (item.answer_editable) { %>
+                  <div class="matrix-plan-actions">
+                    <% if (canDesignItem) { %>
+                      <button class="btn btn-outline-primary" type="button"
+                              data-item-id="<%= item.standard_item_id %>"
+                              data-standard-number="<%= item.standard_number_snapshot %>"
+                              data-item-code="<%= item.item_code_snapshot %>"
+                              data-replace-plan-id="<%= plan.id %>"
+                              data-replace-plan-label="#<%= formatPlanNo(plan.planNumber) %> <%= plan.objectName || '' %>"
+                              onclick="openPlanPickerForItem(this)">替换</button>
+                    <% } %>
+                    <form method="post" class="d-inline"
+                          action="/standard-joint-check/<%= project.standard_version_id %>/items/<%= item.standard_item_id %>/links"
+                          data-confirm="确定将方案 #<%= formatPlanNo(plan.planNumber) %>（<%= plan.objectName || '' %>）与条款 <%= item.standard_number_snapshot %> 解除关联吗？不会影响该方案与其他条款的关联。"
+                          data-confirm-title="确认解除关联">
+                      <input type="hidden" name="_csrf" value="<%= csrfValue %>">
+                      <input type="hidden" name="returnTo" value="<%= returnTo %>">
+                      <input type="hidden" name="action" value="unlink">
+                      <input type="hidden" name="definitionId" value="<%= plan.id %>">
+                      <button class="btn btn-outline-danger" type="submit">解除</button>
+                    </form>
+                    <% if (allowEditBody) { %>
+                      <button class="btn btn-outline-secondary" type="button"
+                              data-plan="<%= encodeURIComponent(JSON.stringify(plan)) %>"
+                              data-standard-number="<%= item.standard_number_snapshot %>"
+                              data-item-code="<%= item.item_code_snapshot %>"
+                              onclick="openMatrixPlanEditor(event, this)">编辑检查</button>
+                    <% } else { %>
+                      <span class="small text-secondary align-self-center ms-1" title="该方案跨章节共享，本体仅管理员可修订；您可直接替换或解除本条款关联">跨章共享方案</span>
+                    <% } %>
+                  </div>
+                <% } %>
+              </div>
+            <% }) } else if (signals.supervisionMode === 'required' && item.response_requirement === 'required' && item.applicability !== 'not_applicable') { %>
+              <span class="matrix-empty">尚未关联检查方案，建议先点击右侧「关联方案」复用现有方案。</span>
+            <% } else if (item.applicability === 'not_applicable') { %>
+              <span class="matrix-empty">不适用条款，无需监督方案。</span>
+            <% } %>
+
+            <% if (signals.warnings && signals.warnings.length) { %>
+              <div class="design-signal-list">
+                <% signals.warnings.forEach(warning => { %>
+                  <span class="badge design-signal-badge <%= warning.severity === 'warning' ? 'text-bg-warning' : 'text-bg-light border text-secondary' %>"><%= warning.message %></span>
+                <% }) %>
+                <% if (signals.answerChangedAfterConfirm && canDesignItem) { %>
+                  <form method="post" class="d-inline" action="/standard-joint-check/<%= project.standard_version_id %>/items/<%= item.standard_item_id %>/policy">
+                    <input type="hidden" name="_csrf" value="<%= csrfValue %>">
+                    <input type="hidden" name="returnTo" value="<%= returnTo %>">
+                    <input type="hidden" name="confirmOnly" value="true">
+                    <button class="btn btn-sm btn-outline-success py-0 px-2" style="font-size:.72rem" type="submit">确认当前监督有效</button>
+                  </form>
+                <% } %>
+              </div>
+            <% } %>
+          </td>
+          <td>
+            <% if (item.review_note) { %>
+              <div class="matrix-copy small"><%= item.review_note %></div>
+              <div class="small text-secondary mt-1"><%= item.review_note_updated_by || '已保存' %><% if (item.review_note_updated_at) { %> · <%= new Date(item.review_note_updated_at).toLocaleString('zh-CN') %><% } %></div>
+            <% } else { %>
+              <span class="matrix-empty">尚无专家核对备注</span>
+            <% } %>
+          </td>
+          <td>
+            <div class="matrix-action-stack">
+              <% if (canDesignItem) { %>
+                <button class="btn btn-sm btn-primary" type="button"
+                        data-item-id="<%= item.standard_item_id %>"
+                        data-standard-number="<%= item.standard_number_snapshot %>"
+                        data-item-code="<%= item.item_code_snapshot %>"
+                        onclick="openPlanPickerForItem(this)">关联方案</button>
+                <button class="btn btn-sm btn-outline-secondary" type="button"
+                        data-item-id="<%= item.standard_item_id %>"
+                        data-standard-number="<%= item.standard_number_snapshot %>"
+                        data-supervision-mode="<%= signals.supervisionMode %>"
+                        data-exemption-reason="<%= item.exemption_reason || '' %>"
+                        onclick="openPolicyModalForItem(this)">监督策略</button>
+              <% } %>
+              <% if (item.answer_id && Number(item.evidence_browser_count || 0) > 0) { %>
+                <button class="btn btn-sm btn-outline-primary" type="button" data-answer-evidence-open data-answer-id="<%= item.answer_id %>" data-standard-version-id="<%= project.standard_version_id %>">查看证据（<%= item.evidence_browser_count %>）</button>
+              <% } %>
+              <% if (canDesignItem) { %>
+                <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#answerEditorModal-<%= item.standard_item_id %>">编辑应答</button>
+              <% } %>
+              <% if (item.answer_editable) { %>
+                <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#matrixReviewNoteModal-<%= item.standard_item_id %>">核对备注</button>
+              <% } %>
+            </div>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!chapterItems.length) { %>
+        <tr><td colspan="<%= hasAnyEditableItem ? 6 : 5 %>" class="text-center text-secondary py-4">本章节暂无符合筛选的标准项。</td></tr>
+      <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<% }) %>
+
 <%- await include('./partials/chapter-heading-groups', { controlMode: 'review' }) %>
 <%- await include('./partials/answer-editor') %>
 <% if (items.some(item => item.answer_id && Number(item.evidence_browser_count || 0) > 0)) { %>
-<%- await include('./partials/answer-evidence-browser-modal') %>
+  <%- await include('./partials/answer-evidence-browser-modal') %>
 <% } %>
+
 <% items.filter(item => item.answer_editable).forEach(item => { %>
-<div class="modal fade" id="matrixReviewNoteModal-<%= item.standard_item_id %>" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form method="post" action="/standard-joint-check/<%= project.standard_version_id %>/projects/<%= project.project_id %>/standard-items/<%= item.standard_item_id %>/review-note"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnTo %>"><div class="modal-header"><div><h2 class="modal-title fs-5">专家核对备注</h2><div class="small text-secondary"><%= item.standard_number_snapshot %> · <%= item.item_code_snapshot %></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div><div class="modal-body"><label class="form-label" for="reviewNote-<%= item.standard_item_id %>">核对记录</label><textarea class="form-control matrix-review-note" id="reviewNote-<%= item.standard_item_id %>" name="note" maxlength="2000" required placeholder="记录与专家核对时的疑问、解释或待确认事项"><%= item.review_note || '' %></textarea><div class="form-text">仅用于记录与专家沟通，不改变标准、项目应答或检查方案。</div></div><div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存核对备注</button></div></form></div></div></div>
-<% }) %>
-<% if (allowPlanEdit) { %><div class="modal fade" id="matrixPlanModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content"><form id="matrixPlanForm" class="matrix-plan-form" method="post" action=""><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value=""><input type="hidden" name="scope" value=""><input type="hidden" id="matrixPlanMethod" name="checkMethod"><input type="hidden" id="matrixPlanStandardItems" name="standardItemIds">
-  <div class="modal-header"><div><h2 class="modal-title fs-5" id="matrixPlanModalLabel">编辑检查方案</h2><div class="small text-secondary" id="matrixPlanContext"></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
-  <div class="modal-body p-0"><ul class="nav nav-tabs px-4 pt-3" role="tablist"><li class="nav-item"><button class="nav-link active" type="button" data-bs-toggle="tab" data-bs-target="#matrixPlanBasic">基本信息</button></li><li class="nav-item"><button class="nav-link" type="button" data-bs-toggle="tab" data-bs-target="#matrixPlanRequirement">检查要求</button></li></ul><div class="tab-content px-4 pb-3">
-    <section class="tab-pane fade show active" id="matrixPlanBasic"><div class="row g-3">
-      <div class="col-md-8"><label class="form-label" for="matrixObjectName">检查对象</label><input class="form-control" id="matrixObjectName" name="objectName" list="matrixObjectOptions" required maxlength="500" autocomplete="off"><div class="form-text">选择“检查对象”中的规范对象。</div></div>
-      <div class="col-md-4"><label class="form-label" for="matrixObjectCategory">对象分类</label><div class="object-category-combobox" id="matrixObjectCategoryCombobox"><input class="form-control object-category-combobox-input" id="matrixObjectCategory" name="objectCategory" type="search" autocomplete="off" placeholder="输入分类名称筛选对象" role="combobox" aria-expanded="false" aria-controls="matrixObjectCategoryMenu"><button class="object-category-combobox-toggle" id="matrixObjectCategoryToggle" type="button" aria-label="展开对象分类候选">&#9662;</button><div class="object-category-combobox-menu d-none" id="matrixObjectCategoryMenu" role="listbox"></div></div></div>
-      <div class="col-md-4"><label class="form-label" for="matrixCheckLayer">检查层面</label><input class="form-control" id="matrixCheckLayer" name="checkLayer" list="matrixCheckLayerOptions" autocomplete="off"></div>
-      <div class="col-md-4"><label class="form-label" for="matrixRecognizedObject">是否公认对象</label><select class="form-select" id="matrixRecognizedObject" name="recognizedObject"><option value="">未指定</option><option value="true">是</option><option value="false">否</option></select></div>
-      <div class="col-md-4"><label class="form-label" for="matrixPriority">重点项</label><select class="form-select" id="matrixPriority" name="priority"><option value="">未指定</option><option>重点项</option><option>非重点项</option></select></div>
-      <div class="col-12"><label class="form-label d-block">适用机构</label><div class="d-flex flex-wrap gap-2" id="matrixCenters"><% planCenterOptions.forEach((centerOption, index) => { %><input class="btn-check" type="checkbox" name="centers" id="matrixCenter<%= index %>" value="<%= centerOption %>" autocomplete="off"><label class="btn btn-outline-secondary" for="matrixCenter<%= index %>"><%= centerOption %></label><% }) %></div></div>
-    </div></section>
-    <section class="tab-pane fade" id="matrixPlanRequirement"><div class="row g-3">
-      <div class="col-12"><label class="form-label d-block">检查方法</label><div class="d-flex flex-wrap gap-2" id="matrixCheckMethods"><% planMethodOptions.forEach((method, index) => { %><input class="btn-check" type="checkbox" id="matrixMethod<%= index %>" value="<%= method %>" autocomplete="off"><label class="btn btn-outline-secondary" for="matrixMethod<%= index %>"><%= method %></label><% }) %></div><div class="form-text">可多选；保存时合并为检查方法。</div></div>
-      <div class="col-md-6"><label class="form-label" for="matrixFrequency">执行频率</label><input class="form-control" id="matrixFrequency" name="frequency" list="matrixFrequencyOptions" autocomplete="off"></div>
-      <div class="col-md-6"><label class="form-label" for="matrixAccessMode">远程/现场</label><select class="form-select" id="matrixAccessMode" name="accessMode"><option value="">未指定</option><option value="远程">远程</option><option value="现场">现场</option><option value="远程+现场">远程+现场</option></select></div>
-      <div class="col-12"><label class="form-label" for="matrixDescription">检查描述</label><textarea class="form-control" id="matrixDescription" name="description" rows="4" required maxlength="5000"></textarea></div>
-      <div class="col-12"><label class="form-label" for="matrixSteps">检查步骤</label><textarea class="form-control" id="matrixSteps" name="steps" rows="3"></textarea></div>
-      <div class="col-12"><label class="form-label" for="matrixNotes">方案备注</label><textarea class="form-control" id="matrixNotes" name="notes" rows="3" maxlength="2000"></textarea></div>
-      <div class="col-12"><details class="border-top pt-3"><summary class="text-secondary">其他参考信息（可选）</summary><div class="row g-3 mt-1"><div class="col-md-6"><label class="form-label" for="matrixReferenceResult">检查结果参考描述</label><textarea class="form-control" id="matrixReferenceResult" name="referenceResult" rows="2"></textarea></div><div class="col-md-6"><label class="form-label" for="matrixReferenceMaterials">参考材料</label><textarea class="form-control" id="matrixReferenceMaterials" name="referenceMaterials" rows="2"></textarea></div></div></details></div>
-    </div></section>
+<div class="modal fade" id="matrixReviewNoteModal-<%= item.standard_item_id %>" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <form method="post" action="/standard-joint-check/<%= project.standard_version_id %>/projects/<%= project.project_id %>/standard-items/<%= item.standard_item_id %>/review-note">
+      <input type="hidden" name="_csrf" value="<%= csrfValue %>">
+      <input type="hidden" name="returnTo" value="<%= returnTo %>">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title fs-5">专家核对备注</h2>
+          <div class="small text-secondary"><%= item.standard_number_snapshot %> · <%= item.item_code_snapshot %></div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label" for="reviewNote-<%= item.standard_item_id %>">核对记录</label>
+        <textarea class="form-control matrix-review-note" id="reviewNote-<%= item.standard_item_id %>" name="note" maxlength="2000" required placeholder="记录与专家核对时的疑问、解释或待确认事项"><%= item.review_note || '' %></textarea>
+        <div class="form-text">仅用于记录与专家沟通，不改变标准、项目应答或检查方案。</div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button>
+        <button class="btn btn-primary" type="submit">保存核对备注</button>
+      </div>
+    </form>
   </div></div>
-  <div class="modal-footer"><span class="small text-secondary me-auto" id="matrixPlanStandardLabel"></span><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存检查方案</button></div>
-</form></div></div></div>
-<datalist id="matrixObjectOptions"><% planObjectOptions.forEach(option => { %><option value="<%= option.canonical_name %>" data-object-id="<%= option.id %>" data-category="<%= option.object_category || '' %>" data-aliases="<%= (option.aliases || []).join('、') %>"></option><% }) %></datalist><datalist id="matrixCheckLayerOptions"><% planLayerOptions.forEach(value => { %><option value="<%= value %>"></option><% }) %></datalist><datalist id="matrixFrequencyOptions"><% planFrequencyOptions.forEach(value => { %><option value="<%= value %>"></option><% }) %></datalist><% } %>
+</div>
+<% }) %>
+
+<% if (allowPlanEdit) { %>
+<div class="modal fade" id="linkExistingPlanModal" tabindex="-1" aria-labelledby="linkExistingPlanModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title fs-5" id="linkExistingPlanModalLabel">关联已有检查方案</h2>
+          <div class="small text-secondary" id="linkExistingPlanContext"></div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-info py-2 px-3 small mb-3">
+          <strong>收敛优先：</strong>系统已优先按“同章节已复用 + 内容相关 + 既有收敛度”排序推荐现有检查方案。尽量复用已有方案，确无法覆盖时再点击左下角新建。
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-md-4"><input class="form-control form-control-sm" id="planPickerSearch" type="search" placeholder="搜索方案编号、检查对象、描述或条款编号"></div>
+          <div class="col-md-3">
+            <select class="form-select form-select-sm" id="planPickerObjectFilter">
+              <option value="">全部检查对象</option>
+              <% planObjectOptions.forEach(option => { %>
+                <option value="<%= option.id %>"><%= option.canonical_name %><% if (option.object_category) { %>（<%= option.object_category %>）<% } %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <select class="form-select form-select-sm" id="planPickerMethodFilter">
+              <option value="">全部检查方法</option>
+              <% planMethodOptions.forEach(method => { %>
+                <option value="<%= method %>"><%= method %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <select class="form-select form-select-sm" id="planPickerCenterFilter">
+              <option value="">全部机构</option>
+              <% planCenterOptions.forEach(centerOption => { %>
+                <option value="<%= centerOption %>"><%= centerOption %></option>
+              <% }) %>
+            </select>
+          </div>
+        </div>
+        <div class="small text-secondary mb-2" id="planPickerStatus">正在加载候选检查方案…</div>
+        <div class="plan-candidate-list" id="planPickerResults"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-warning me-auto" type="button" id="planPickerCreateNewBtn">现有方案均无法覆盖？新建检查方案</button>
+        <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">关闭</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="supervisionPolicyModal" tabindex="-1" aria-labelledby="supervisionPolicyModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form id="supervisionPolicyForm" method="post" action="">
+        <input type="hidden" name="_csrf" value="<%= csrfValue %>">
+        <input type="hidden" name="returnTo" value="<%= returnTo %>">
+        <input type="hidden" name="action" id="policyBatchAction" value="">
+        <input type="hidden" name="standardItemIds" id="policyBatchItemIds" value="">
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title fs-5" id="supervisionPolicyModalLabel">设置条款监督策略</h2>
+            <div class="small text-secondary" id="supervisionPolicyContext"></div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label" for="policyModeSelect">监督策略</label>
+            <select class="form-select" id="policyModeSelect" name="supervisionMode">
+              <option value="required">需持续监督（通过检查方案持续落实）</option>
+              <option value="exempt">无需持续监督（一次性建设 / 静态制度 / 上级综合项已兜底）</option>
+              <option value="deferred">暂缓设计（待明确落实方式后再定）</option>
+            </select>
+          </div>
+          <div class="mb-2" id="policyReasonGroup">
+            <label class="form-label" for="policyExemptionReason">策略说明 / 豁免理由</label>
+            <textarea class="form-control" id="policyExemptionReason" name="exemptionReason" rows="3" maxlength="1000" placeholder="例如：属于机房建设一次性验收项，不适合周期性检查；或已由方案 #018 综合覆盖"></textarea>
+            <div class="form-text">选择“无需持续监督”时必须说明原因，便于后续审计追溯，避免为了凑覆盖率硬造方案。</div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button>
+          <button class="btn btn-primary" type="submit">保存监督策略</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="matrixPlanModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <form id="matrixPlanForm" class="matrix-plan-form" method="post" action="">
+        <input type="hidden" name="_csrf" value="<%= csrfValue %>">
+        <input type="hidden" name="returnTo" value="">
+        <input type="hidden" name="scope" value="">
+        <input type="hidden" id="matrixPlanMethod" name="checkMethod">
+        <input type="hidden" id="matrixPlanStandardItems" name="standardItemIds">
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title fs-5" id="matrixPlanModalLabel">编辑检查方案</h2>
+            <div class="small text-secondary" id="matrixPlanContext"></div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body p-0">
+          <div class="px-4 pt-3 d-none" id="matrixSharedPlanBanner">
+            <div class="alert alert-warning py-2 px-3 small mb-0" id="matrixSharedPlanBannerText"></div>
+          </div>
+          <ul class="nav nav-tabs px-4 pt-3" role="tablist">
+            <li class="nav-item"><button class="nav-link active" type="button" data-bs-toggle="tab" data-bs-target="#matrixPlanBasic">基本信息</button></li>
+            <li class="nav-item"><button class="nav-link" type="button" data-bs-toggle="tab" data-bs-target="#matrixPlanRequirement">检查要求</button></li>
+          </ul>
+          <div class="tab-content px-4 pb-3">
+            <section class="tab-pane fade show active" id="matrixPlanBasic">
+              <div class="row g-3 mt-1">
+                <div class="col-md-8">
+                  <label class="form-label" for="matrixObjectName">检查对象</label>
+                  <input class="form-control" id="matrixObjectName" name="objectName" list="matrixObjectOptions" required maxlength="500" autocomplete="off" placeholder="输入规范对象名称或别名选择">
+                  <div class="form-text" id="matrixObjectHelp"><%= allowCreateNewObject ? '优先选择“检查对象”规范主数据（管理员可录入新规范对象）。' : '必须选择“检查对象”主数据中的已有规范对象，禁止随手新建近似对象。' %></div>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label" for="matrixObjectCategory">对象分类</label>
+                  <div class="object-category-combobox" id="matrixObjectCategoryCombobox">
+                    <input class="form-control object-category-combobox-input" id="matrixObjectCategory" name="objectCategory" type="search" autocomplete="off" placeholder="输入分类名称筛选对象" role="combobox" aria-expanded="false" aria-controls="matrixObjectCategoryMenu">
+                    <button class="object-category-combobox-toggle" id="matrixObjectCategoryToggle" type="button" aria-label="展开对象分类候选">&#9662;</button>
+                    <div class="object-category-combobox-menu d-none" id="matrixObjectCategoryMenu" role="listbox"></div>
+                  </div>
+                </div>
+                <div class="col-md-4"><label class="form-label" for="matrixCheckLayer">检查层面</label><input class="form-control" id="matrixCheckLayer" name="checkLayer" list="matrixCheckLayerOptions" autocomplete="off"></div>
+                <div class="col-md-4"><label class="form-label" for="matrixRecognizedObject">是否公认对象</label><select class="form-select" id="matrixRecognizedObject" name="recognizedObject"><option value="">未指定</option><option value="true">是</option><option value="false">否</option></select></div>
+                <div class="col-md-4"><label class="form-label" for="matrixPriority">重点项</label><select class="form-select" id="matrixPriority" name="priority"><option value="">未指定</option><option>重点项</option><option>非重点项</option></select></div>
+                <div class="col-12">
+                  <label class="form-label d-block">适用机构</label>
+                  <div class="d-flex flex-wrap gap-2" id="matrixCenters">
+                    <% planCenterOptions.forEach((centerOption, index) => { %>
+                      <input class="btn-check" type="checkbox" name="centers" id="matrixCenter<%= index %>" value="<%= centerOption %>" autocomplete="off">
+                      <label class="btn btn-outline-secondary" for="matrixCenter<%= index %>"><%= centerOption %></label>
+                    <% }) %>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="tab-pane fade" id="matrixPlanRequirement">
+              <div class="row g-3 mt-1">
+                <div class="col-12">
+                  <label class="form-label d-block">检查方法</label>
+                  <div class="d-flex flex-wrap gap-2" id="matrixCheckMethods">
+                    <% planMethodOptions.forEach((method, index) => { %>
+                      <input class="btn-check" type="checkbox" id="matrixMethod<%= index %>" value="<%= method %>" autocomplete="off">
+                      <label class="btn btn-outline-secondary" for="matrixMethod<%= index %>"><%= method %></label>
+                    <% }) %>
+                  </div>
+                  <div class="form-text">可多选；保存时合并为检查方法。</div>
+                </div>
+                <div class="col-md-6"><label class="form-label" for="matrixFrequency">执行频率</label><input class="form-control" id="matrixFrequency" name="frequency" list="matrixFrequencyOptions" autocomplete="off" placeholder="建议填写落地周期，如每季度/每年"></div>
+                <div class="col-md-6"><label class="form-label" for="matrixAccessMode">远程/现场</label><select class="form-select" id="matrixAccessMode" name="accessMode"><option value="">未指定</option><option value="远程">远程</option><option value="现场">现场</option><option value="远程+现场">远程+现场</option></select></div>
+                <div class="col-12"><label class="form-label" for="matrixDescription">检查描述</label><textarea class="form-control" id="matrixDescription" name="description" rows="4" required maxlength="5000"></textarea></div>
+                <div class="col-12"><label class="form-label" for="matrixSteps">检查步骤</label><textarea class="form-control" id="matrixSteps" name="steps" rows="3" placeholder="写出可落地的核查动作或抽样方式"></textarea></div>
+                <div class="col-12"><label class="form-label" for="matrixNotes">方案备注</label><textarea class="form-control" id="matrixNotes" name="notes" rows="2" maxlength="2000"></textarea></div>
+                <div class="col-12">
+                  <details class="border-top pt-3">
+                    <summary class="text-secondary">其他参考信息（可选）</summary>
+                    <div class="row g-3 mt-1">
+                      <div class="col-md-6"><label class="form-label" for="matrixReferenceResult">检查结果参考描述</label><textarea class="form-control" id="matrixReferenceResult" name="referenceResult" rows="2"></textarea></div>
+                      <div class="col-md-6"><label class="form-label" for="matrixReferenceMaterials">参考材料</label><textarea class="form-control" id="matrixReferenceMaterials" name="referenceMaterials" rows="2"></textarea></div>
+                    </div>
+                  </details>
+                </div>
+              </div>
+            </section>
+          </div>
+          <div class="px-4 pb-3 d-none" id="matrixSimilarGuardPanel">
+            <div class="similar-guard-box" id="matrixSimilarGuardBox">
+              <div class="d-flex align-items-center gap-2 mb-2">
+                <strong class="small" id="matrixSimilarGuardTitle">发现同对象或相似的现有检查方案（建议直接复用）</strong>
+              </div>
+              <div id="matrixSimilarMatchList" class="small"></div>
+              <div class="mt-2 d-none" id="matrixConfirmNewReasonWrap">
+                <label class="form-label small fw-semibold text-danger mb-1" for="matrixConfirmNewReason">仍需新建的理由（必填，防止重复膨胀）</label>
+                <input class="form-control form-control-sm" id="matrixConfirmNewReason" name="confirmNewReason" maxlength="500" placeholder="说明与上述现有方案的本质差异及为何无法合并复用">
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <span class="small text-secondary me-auto" id="matrixPlanStandardLabel"></span>
+          <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">取消</button>
+          <button class="btn btn-primary" type="submit" id="matrixPlanSubmitBtn">保存检查方案</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<datalist id="matrixObjectOptions">
+  <% planObjectOptions.forEach(option => { %>
+    <option value="<%= option.canonical_name %>" data-object-id="<%= option.id %>" data-category="<%= option.object_category || '' %>" data-aliases="<%= (option.aliases || []).join('、') %>"></option>
+    <% (option.aliases || []).forEach(alias => { if (alias && alias !== option.canonical_name) { %>
+      <option value="<%= alias %>" label="别名 · <%= option.canonical_name %>"></option>
+    <% } }) %>
+  <% }) %>
+</datalist>
+<datalist id="matrixCheckLayerOptions"><% planLayerOptions.forEach(value => { %><option value="<%= value %>"></option><% }) %></datalist>
+<datalist id="matrixFrequencyOptions"><% planFrequencyOptions.forEach(value => { %><option value="<%= value %>"></option><% }) %></datalist>
+<% } %>
+
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const returnTo = <%- JSON.stringify(returnTo).replace(/</g, '\\u003c') %>;
   const standardVersionId = <%- JSON.stringify(project.standard_version_id).replace(/</g, '\\u003c') %>;
+  const csrfToken = <%- JSON.stringify(csrfValue).replace(/</g, '\\u003c') %>;
+  const allowCreateNewObject = <%- JSON.stringify(Boolean(allowCreateNewObject)) %>;
   const planObjectOptions = <%- JSON.stringify(planObjectOptions || []).replace(/</g, '\\u003c') %>;
+
   const planModal = document.getElementById('matrixPlanModal');
   const planForm = document.getElementById('matrixPlanForm');
   const planModalInstance = planModal ? bootstrap.Modal.getOrCreateInstance(planModal) : null;
+
+  const pickerModal = document.getElementById('linkExistingPlanModal');
+  const pickerModalInstance = pickerModal ? bootstrap.Modal.getOrCreateInstance(pickerModal) : null;
+
+  const policyModal = document.getElementById('supervisionPolicyModal');
+  const policyModalInstance = policyModal ? bootstrap.Modal.getOrCreateInstance(policyModal) : null;
+
+  const normalizeKey = value => String(value || '').normalize('NFKC').trim().toLowerCase();
+  const findCanonicalObject = value => {
+    const key = normalizeKey(value);
+    if (!key) return null;
+    return planObjectOptions.find(item =>
+      normalizeKey(item.canonical_name) === key
+      || (item.aliases || []).some(alias => normalizeKey(alias) === key)
+    ) || null;
+  };
+
+  // --- Batch selection bar ---
+  const batchBar = document.getElementById('designBatchBar');
+  const batchCount = document.getElementById('designBatchCount');
+  const getSelectedItemIds = () => Array.from(document.querySelectorAll('.design-item-checkbox:checked')).map(cb => cb.value);
+
+  function refreshBatchBar() {
+    if (!batchBar || !batchCount) return;
+    const ids = getSelectedItemIds();
+    batchCount.textContent = String(ids.length);
+    batchBar.classList.toggle('d-none', ids.length === 0);
+  }
+
+  document.querySelectorAll('.design-item-checkbox').forEach(cb => {
+    cb.addEventListener('change', refreshBatchBar);
+  });
+  document.querySelectorAll('.chapter-select-all').forEach(master => {
+    master.addEventListener('change', () => {
+      const code = master.dataset.chapterCode;
+      document.querySelectorAll(`.design-item-checkbox[data-chapter-code="${CSS.escape(code)}"]`).forEach(cb => {
+        const row = cb.closest('tr');
+        if (row && row.hidden) return;
+        cb.checked = master.checked;
+      });
+      refreshBatchBar();
+    });
+  });
+  document.getElementById('batchClearSelectionBtn')?.addEventListener('click', () => {
+    document.querySelectorAll('.design-item-checkbox, .chapter-select-all').forEach(cb => { cb.checked = false; });
+    refreshBatchBar();
+  });
+
+  // --- Existing plan picker (single link, single replace, batch link, batch replace) ---
+  let pickerState = { mode: 'link', itemIds: [], standardNumber: '', itemCode: '', replacePlanId: '', replacePlanLabel: '' };
+  let pickerFetchTimer = null;
+
+  async function submitLinkAction(targetDefinitionId) {
+    const isBatch = pickerState.itemIds.length > 1 || pickerState.mode.startsWith('batch_');
+    const url = isBatch
+      ? `/standard-joint-check/${encodeURIComponent(standardVersionId)}/batch-links`
+      : `/standard-joint-check/${encodeURIComponent(standardVersionId)}/items/${encodeURIComponent(pickerState.itemIds[0])}/links`;
+    const isReplace = pickerState.mode === 'replace' || pickerState.mode === 'batch_replace';
+    const payload = {
+      action: isReplace ? 'replace' : 'link',
+      definitionId: isReplace ? (pickerState.replacePlanId || '') : targetDefinitionId,
+      targetDefinitionId: isReplace ? targetDefinitionId : '',
+      standardItemIds: pickerState.itemIds,
+      returnTo,
+    };
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'x-csrf-token': csrfToken,
+        'x-requested-with': 'XMLHttpRequest',
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      window.showAppNotice(data.message || '关联操作失败，请重试', '提示');
+      return;
+    }
+    const next = new URL(returnTo, window.location.origin);
+    next.searchParams.set('notice', data.message || '监督关联已更新');
+    next.searchParams.set('noticeKind', 'toast');
+    window.location.href = next.pathname + next.search;
+  }
+
+  function renderPlanCandidates(candidates, totalActivePlans) {
+    const container = document.getElementById('planPickerResults');
+    const status = document.getElementById('planPickerStatus');
+    if (!container || !status) return;
+    status.textContent = `全库共 ${totalActivePlans || 0} 条有效检查方案，当前展示 ${candidates.length} 条最相关候选：`;
+    container.replaceChildren();
+    if (!candidates.length) {
+      const empty = document.createElement('div');
+      empty.className = 'text-center text-secondary py-4';
+      empty.textContent = '未找到匹配的现有检查方案，可调整筛选条件或点击左下角新建。';
+      container.appendChild(empty);
+      return;
+    }
+    const isReplace = pickerState.mode === 'replace' || pickerState.mode === 'batch_replace';
+    for (const candidate of candidates) {
+      const card = document.createElement('div');
+      card.className = 'plan-candidate-item' + (candidate.alreadyLinked && !isReplace ? ' is-linked' : '');
+
+      const topRow = document.createElement('div');
+      topRow.className = 'd-flex flex-wrap align-items-start gap-2';
+
+      const info = document.createElement('div');
+      info.className = 'flex-grow-1';
+
+      const titleLine = document.createElement('div');
+      titleLine.className = 'd-flex flex-wrap align-items-center gap-1';
+      const noBadge = document.createElement('span');
+      noBadge.className = 'badge text-bg-primary';
+      noBadge.textContent = '#' + String(candidate.planNumber || '').padStart(3, '0');
+      const objStrong = document.createElement('strong');
+      objStrong.textContent = candidate.masterObjectName || candidate.objectName || '未命名对象';
+      titleLine.append(noBadge, objStrong);
+
+      if (candidate.objectCategory) {
+        const catBadge = document.createElement('span');
+        catBadge.className = 'badge text-bg-light border';
+        catBadge.textContent = candidate.objectCategory;
+        titleLine.appendChild(catBadge);
+      }
+      for (const reason of candidate.matchReasons || []) {
+        const reasonBadge = document.createElement('span');
+        reasonBadge.className = 'badge text-bg-success bg-opacity-75';
+        reasonBadge.textContent = reason;
+        titleLine.appendChild(reasonBadge);
+      }
+      info.appendChild(titleLine);
+
+      const metaLine = document.createElement('div');
+      metaLine.className = 'small text-secondary mt-1';
+      const metaParts = [
+        candidate.checkMethod || '未填方法',
+        candidate.frequency || '未填频率',
+        candidate.accessMode || '',
+        (candidate.centers || []).length ? '机构：' + candidate.centers.join('、') : '',
+        `已覆盖 ${candidate.linkedItemCount || 0} 条款`,
+      ].filter(Boolean);
+      metaLine.textContent = metaParts.join(' · ');
+      info.appendChild(metaLine);
+
+      if (candidate.description) {
+        const desc = document.createElement('div');
+        desc.className = 'small mt-1';
+        desc.textContent = candidate.description.length > 220 ? candidate.description.slice(0, 220) + '…' : candidate.description;
+        info.appendChild(desc);
+      }
+
+      const actionWrap = document.createElement('div');
+      actionWrap.className = 'text-nowrap';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      if (candidate.alreadyLinked && !isReplace) {
+        btn.className = 'btn btn-sm btn-outline-secondary';
+        btn.disabled = true;
+        btn.textContent = '已关联';
+      } else if (isReplace && candidate.id === pickerState.replacePlanId) {
+        btn.className = 'btn btn-sm btn-outline-secondary';
+        btn.disabled = true;
+        btn.textContent = '当前方案';
+      } else {
+        btn.className = 'btn btn-sm btn-primary';
+        btn.textContent = isReplace ? '替换为该方案' : '关联此方案';
+        btn.addEventListener('click', () => {
+          btn.disabled = true;
+          btn.textContent = '处理中…';
+          submitLinkAction(candidate.id).catch(() => {
+            btn.disabled = false;
+            btn.textContent = isReplace ? '替换为该方案' : '关联此方案';
+          });
+        });
+      }
+      actionWrap.appendChild(btn);
+
+      topRow.append(info, actionWrap);
+      card.appendChild(topRow);
+      container.appendChild(card);
+    }
+  }
+
+  async function loadPlanCandidates() {
+    const status = document.getElementById('planPickerStatus');
+    if (status) status.textContent = '正在检索候选检查方案…';
+    const params = new URLSearchParams();
+    if (pickerState.itemIds.length === 1) params.set('standardItemId', pickerState.itemIds[0]);
+    const q = document.getElementById('planPickerSearch')?.value.trim() || '';
+    const objectId = document.getElementById('planPickerObjectFilter')?.value || '';
+    const checkMethod = document.getElementById('planPickerMethodFilter')?.value || '';
+    const center = document.getElementById('planPickerCenterFilter')?.value || '';
+    if (q) params.set('q', q);
+    if (objectId) params.set('objectId', objectId);
+    if (checkMethod) params.set('checkMethod', checkMethod);
+    if (center) params.set('center', center);
+    const response = await fetch(`/api/standard-joint-check/${encodeURIComponent(standardVersionId)}/plan-candidates?${params.toString()}`, {
+      headers: { Accept: 'application/json' },
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (status) status.textContent = body.message || '加载候选方案失败';
+      return;
+    }
+    renderPlanCandidates(body.data?.candidates || [], body.data?.totalActivePlans || 0);
+  }
+
+  function scheduleLoadPlanCandidates() {
+    clearTimeout(pickerFetchTimer);
+    pickerFetchTimer = setTimeout(() => { loadPlanCandidates().catch(() => {}); }, 220);
+  }
+
+  ['planPickerSearch', 'planPickerObjectFilter', 'planPickerMethodFilter', 'planPickerCenterFilter'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener(id === 'planPickerSearch' ? 'input' : 'change', scheduleLoadPlanCandidates);
+  });
+
+  function openPlanPicker(state) {
+    pickerState = state;
+    const isReplace = state.mode === 'replace' || state.mode === 'batch_replace';
+    const isBatch = state.itemIds.length > 1 || state.mode.startsWith('batch_');
+    document.getElementById('linkExistingPlanModalLabel').textContent = isBatch
+      ? (isReplace ? `批量替换检查方案（${state.itemIds.length} 条）` : `批量关联已有检查方案（${state.itemIds.length} 条）`)
+      : (isReplace ? '替换检查方案' : '关联已有检查方案');
+    document.getElementById('linkExistingPlanContext').textContent = isBatch
+      ? `将把选中的 ${state.itemIds.length} 条标准项统一收敛到同一个检查方案`
+      : (isReplace
+        ? `条款 ${state.standardNumber}：将 ${state.replacePlanLabel} 替换为下列已有方案`
+        : `条款 ${state.standardNumber} ${state.itemCode || ''}：选择已有检查方案直接复用`);
+    const createBtn = document.getElementById('planPickerCreateNewBtn');
+    if (createBtn) createBtn.classList.toggle('d-none', isReplace);
+    document.getElementById('planPickerSearch').value = '';
+    document.getElementById('planPickerObjectFilter').value = '';
+    document.getElementById('planPickerMethodFilter').value = '';
+    document.getElementById('planPickerCenterFilter').value = '';
+    pickerModalInstance?.show();
+    loadPlanCandidates().catch(() => {});
+  }
+
+  window.openPlanPickerForItem = button => {
+    const replacePlanId = button.dataset.replacePlanId || '';
+    openPlanPicker({
+      mode: replacePlanId ? 'replace' : 'link',
+      itemIds: [ button.dataset.itemId ],
+      standardNumber: button.dataset.standardNumber || '',
+      itemCode: button.dataset.itemCode || '',
+      replacePlanId,
+      replacePlanLabel: button.dataset.replacePlanLabel || '',
+    });
+  };
+
+  document.getElementById('batchLinkPlanBtn')?.addEventListener('click', () => {
+    const ids = getSelectedItemIds();
+    if (!ids.length) return;
+    openPlanPicker({ mode: 'batch_link', itemIds: ids, standardNumber: '', itemCode: '', replacePlanId: '', replacePlanLabel: '' });
+  });
+  document.getElementById('batchReplacePlanBtn')?.addEventListener('click', () => {
+    const ids = getSelectedItemIds();
+    if (!ids.length) return;
+    openPlanPicker({ mode: 'batch_replace', itemIds: ids, standardNumber: '', itemCode: '', replacePlanId: '', replacePlanLabel: '' });
+  });
+
+  document.getElementById('planPickerCreateNewBtn')?.addEventListener('click', () => {
+    pickerModalInstance?.hide();
+    configurePlanEditor(null, {
+      standard_item_ids: pickerState.itemIds,
+      standard_item_id: pickerState.itemIds[0] || '',
+      standard_number_snapshot: pickerState.itemIds.length > 1
+        ? `${pickerState.itemIds.length} 条已选标准项`
+        : pickerState.standardNumber,
+      item_code_snapshot: pickerState.itemIds.length > 1 ? '' : pickerState.itemCode,
+    });
+    planModalInstance?.show();
+  });
+
+  // --- Supervision policy modal (single & batch) ---
+  const policyModeSelect = document.getElementById('policyModeSelect');
+  const policyReasonInput = document.getElementById('policyExemptionReason');
+  function syncPolicyReasonRequired() {
+    if (!policyModeSelect || !policyReasonInput) return;
+    policyReasonInput.required = policyModeSelect.value === 'exempt';
+  }
+  policyModeSelect?.addEventListener('change', syncPolicyReasonRequired);
+
+  window.openPolicyModalForItem = button => {
+    const form = document.getElementById('supervisionPolicyForm');
+    if (!form) return;
+    form.action = `/standard-joint-check/${encodeURIComponent(standardVersionId)}/items/${encodeURIComponent(button.dataset.itemId)}/policy`;
+    document.getElementById('policyBatchAction').value = '';
+    document.getElementById('policyBatchItemIds').value = '';
+    document.getElementById('supervisionPolicyModalLabel').textContent = '设置条款监督策略';
+    document.getElementById('supervisionPolicyContext').textContent = `标准项：${button.dataset.standardNumber || ''}`;
+    policyModeSelect.value = button.dataset.supervisionMode || 'required';
+    policyReasonInput.value = button.dataset.exemptionReason || '';
+    syncPolicyReasonRequired();
+    policyModalInstance?.show();
+  };
+
+  document.getElementById('batchPolicyBtn')?.addEventListener('click', () => {
+    const ids = getSelectedItemIds();
+    const form = document.getElementById('supervisionPolicyForm');
+    if (!ids.length || !form) return;
+    form.action = `/standard-joint-check/${encodeURIComponent(standardVersionId)}/batch-links`;
+    document.getElementById('policyBatchAction').value = 'set_policy';
+    document.getElementById('policyBatchItemIds').value = ids.join(',');
+    document.getElementById('supervisionPolicyModalLabel').textContent = `批量设置监督策略（${ids.length} 条）`;
+    document.getElementById('supervisionPolicyContext').textContent = `将为选中的 ${ids.length} 条标准项统一更新监督策略`;
+    policyModeSelect.value = 'exempt';
+    policyReasonInput.value = '';
+    syncPolicyReasonRequired();
+    policyModalInstance?.show();
+  });
+
+  document.getElementById('batchConfirmBtn')?.addEventListener('click', async () => {
+    const ids = getSelectedItemIds();
+    if (!ids.length) return;
+    const response = await fetch(`/standard-joint-check/${encodeURIComponent(standardVersionId)}/batch-links`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'x-csrf-token': csrfToken,
+        'x-requested-with': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({ action: 'set_policy', confirmOnly: true, standardItemIds: ids, returnTo }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      window.showAppNotice(data.message || '批量确认失败', '提示');
+      return;
+    }
+    const next = new URL(returnTo, window.location.origin);
+    next.searchParams.set('notice', data.message || '已批量确认有效');
+    next.searchParams.set('noticeKind', 'toast');
+    window.location.href = next.pathname + next.search;
+  });
+
+  // --- Plan create / edit modal + pre-creation similarity guard ---
+  let similarCheckTimer = null;
+  let lastSimilarState = { requiresConfirmation: false, matches: [] };
+
+  function renderSimilarGuard(data) {
+    const panel = document.getElementById('matrixSimilarGuardPanel');
+    const box = document.getElementById('matrixSimilarGuardBox');
+    const title = document.getElementById('matrixSimilarGuardTitle');
+    const list = document.getElementById('matrixSimilarMatchList');
+    const reasonWrap = document.getElementById('matrixConfirmNewReasonWrap');
+    const reasonInput = document.getElementById('matrixConfirmNewReason');
+    if (!panel || !box || !list) return;
+    const matches = data?.matches || [];
+    lastSimilarState = { requiresConfirmation: Boolean(data?.requiresConfirmation), matches };
+    if (!matches.length || planForm.dataset.definitionId) {
+      panel.classList.add('d-none');
+      if (reasonInput) reasonInput.required = false;
+      return;
+    }
+    panel.classList.remove('d-none');
+    box.classList.toggle('is-advisory', !data.requiresConfirmation);
+    title.textContent = data.requiresConfirmation
+      ? '检测到高度相似的现有方案！请优先直接复用，避免重复膨胀：'
+      : `该对象下已有 ${data.sameObjectCount || matches.length} 条现有方案，请先确认能否直接复用：`;
+    list.replaceChildren();
+    for (const match of matches.slice(0, 4)) {
+      const row = document.createElement('div');
+      row.className = 'd-flex flex-wrap align-items-center gap-2 py-1 border-bottom';
+      const textWrap = document.createElement('div');
+      textWrap.className = 'flex-grow-1';
+      const head = document.createElement('div');
+      const badge = document.createElement('span');
+      badge.className = 'badge text-bg-primary me-1';
+      badge.textContent = '#' + String(match.planNumber || '').padStart(3, '0');
+      const obj = document.createElement('strong');
+      obj.textContent = match.masterObjectName || match.objectName || '';
+      head.append(badge, obj);
+      for (const reason of match.reasons || []) {
+        const rb = document.createElement('span');
+        rb.className = 'badge text-bg-warning ms-1';
+        rb.textContent = reason;
+        head.appendChild(rb);
+      }
+      const desc = document.createElement('div');
+      desc.className = 'text-secondary';
+      desc.textContent = [ match.checkMethod, match.frequency, (match.description || '').slice(0, 90) ].filter(Boolean).join(' · ');
+      textWrap.append(head, desc);
+
+      const reuseBtn = document.createElement('button');
+      reuseBtn.type = 'button';
+      reuseBtn.className = 'btn btn-sm btn-outline-primary text-nowrap';
+      reuseBtn.textContent = '改为直接复用';
+      reuseBtn.addEventListener('click', () => {
+        const ids = document.getElementById('matrixPlanStandardItems').value.split(',').map(v => v.trim()).filter(Boolean);
+        pickerState = {
+          mode: ids.length > 1 ? 'batch_link' : 'link',
+          itemIds: ids,
+          standardNumber: '',
+          itemCode: '',
+          replacePlanId: '',
+          replacePlanLabel: '',
+        };
+        reuseBtn.disabled = true;
+        reuseBtn.textContent = '关联中…';
+        submitLinkAction(match.id).catch(() => {
+          reuseBtn.disabled = false;
+          reuseBtn.textContent = '改为直接复用';
+        });
+      });
+
+      row.append(textWrap, reuseBtn);
+      list.appendChild(row);
+    }
+    if (reasonWrap && reasonInput) {
+      reasonWrap.classList.toggle('d-none', !data.requiresConfirmation);
+      reasonInput.required = Boolean(data.requiresConfirmation);
+    }
+  }
+
+  async function runSimilarCheck() {
+    if (!planForm || planForm.dataset.definitionId) return;
+    const objectName = document.getElementById('matrixObjectName')?.value.trim() || '';
+    const description = document.getElementById('matrixDescription')?.value.trim() || '';
+    if (!objectName && description.length < 6) {
+      renderSimilarGuard({ matches: [], requiresConfirmation: false });
+      return;
+    }
+    const selectedMethods = [...document.querySelectorAll('#matrixCheckMethods input:checked')].map(input => input.value);
+    const response = await fetch(`/api/standard-joint-check/${encodeURIComponent(standardVersionId)}/similar-check`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'x-csrf-token': csrfToken,
+        'x-requested-with': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        objectName,
+        objectCategory: document.getElementById('matrixObjectCategory')?.value.trim() || '',
+        checkLayer: document.getElementById('matrixCheckLayer')?.value.trim() || '',
+        checkMethod: selectedMethods.join('、'),
+        description,
+        steps: document.getElementById('matrixSteps')?.value.trim() || '',
+        frequency: document.getElementById('matrixFrequency')?.value.trim() || '',
+      }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (response.ok) renderSimilarGuard(body.data || { matches: [], requiresConfirmation: false });
+  }
+
+  function scheduleSimilarCheck() {
+    if (!planForm || planForm.dataset.definitionId) return;
+    clearTimeout(similarCheckTimer);
+    similarCheckTimer = setTimeout(() => { runSimilarCheck().catch(() => {}); }, 350);
+  }
 
   function setCategorySuggestions(query = '') {
     const menu = document.getElementById('matrixObjectCategoryMenu');
@@ -92,9 +1120,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function syncObject() {
-    const value = document.getElementById('matrixObjectName')?.value.trim() || '';
-    const option = planObjectOptions.find(item => item.canonical_name === value);
-    if (option?.object_category) document.getElementById('matrixObjectCategory').value = option.object_category;
+    const input = document.getElementById('matrixObjectName');
+    const option = findCanonicalObject(input?.value || '');
+    if (option) {
+      input.value = option.canonical_name;
+      if (option.object_category) document.getElementById('matrixObjectCategory').value = option.object_category;
+    }
+    scheduleSimilarCheck();
     return option || null;
   }
 
@@ -110,11 +1142,13 @@ document.addEventListener('DOMContentLoaded', () => {
   function configurePlanEditor(plan, standardItem) {
     if (!planForm) return;
     const editing = Boolean(plan?.id);
-    document.getElementById('matrixPlanModalLabel').textContent = editing ? '编辑检查方案' : '新增检查方案';
-    document.getElementById('matrixPlanContext').textContent = plan ? `方案 ${String(plan.planNumber || '').padStart(3, '0')} · ${plan.objectName}` : '检查将关联当前标准项';
+    document.getElementById('matrixPlanModalLabel').textContent = editing ? '编辑检查方案' : '新建检查方案（请先确认无法复用）';
+    document.getElementById('matrixPlanContext').textContent = plan
+      ? `方案 #${String(plan.planNumber || '').padStart(3, '0')} · ${plan.objectName}`
+      : '新建方案将自动关联所选标准项';
     planForm.action = `/standard-joint-check/${encodeURIComponent(standardVersionId)}/plans`;
     planForm.dataset.definitionId = editing ? plan.id : '';
-    planForm.querySelector('[name="_csrf"]').value = <%- JSON.stringify(csrfValue).replace(/</g, '\\u003c') %>;
+    planForm.querySelector('[name="_csrf"]').value = csrfToken;
     document.getElementById('matrixObjectName').value = plan?.objectName || '';
     document.getElementById('matrixObjectCategory').value = plan?.objectCategory || '';
     document.getElementById('matrixCheckLayer').value = plan?.checkLayer || '';
@@ -132,13 +1166,37 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('matrixReferenceResult').value = plan?.referenceResult || '';
     document.getElementById('matrixReferenceMaterials').value = plan?.referenceMaterials || '';
     planForm.querySelector('[name="scope"]').value = plan?.scope || '';
+    const reasonInput = document.getElementById('matrixConfirmNewReason');
+    if (reasonInput) {
+      reasonInput.value = '';
+      reasonInput.required = false;
+    }
+    renderSimilarGuard({ matches: [], requiresConfirmation: false });
+
+    const sharedBanner = document.getElementById('matrixSharedPlanBanner');
+    const sharedText = document.getElementById('matrixSharedPlanBannerText');
+    const linkedCount = Number(plan?.linkedItemCount || (plan?.standardItemIds || []).length || 0);
+    if (sharedBanner && sharedText) {
+      if (editing && linkedCount > 1) {
+        sharedBanner.classList.remove('d-none');
+        sharedText.textContent = `注意：该检查方案当前被 ${linkedCount} 条标准项共享。在此修改方案内容将同步影响所有关联条款；如仅需调整本条款的监督策略，请关闭弹窗并使用“替换”或“解除”。`;
+      } else {
+        sharedBanner.classList.add('d-none');
+      }
+    }
+
     document.querySelectorAll('#matrixCenters input[type="checkbox"]').forEach(input => {
       if (!editing && input.value === '总部') input.checked = true;
     });
-    const ids = editing ? (plan.standardItemIds || []) : [ standardItem.standard_item_id ];
-    document.getElementById('matrixPlanStandardItems').value = ids.join(',');
+    const ids = editing
+      ? (plan.standardItemIds || [])
+      : (Array.isArray(standardItem.standard_item_ids) && standardItem.standard_item_ids.length
+        ? standardItem.standard_item_ids
+        : [ standardItem.standard_item_id ]);
+    const standardItemsInput = document.getElementById('matrixPlanStandardItems');
+    standardItemsInput.value = ids.join(',');
     const extraItemCount = Math.max(0, ids.length - 1);
-    document.getElementById('matrixPlanStandardLabel').textContent = `关联标准项：${standardItem.standard_number_snapshot || ids[0] || ''} ${standardItem.item_code_snapshot || ''}${extraItemCount ? `（另 ${extraItemCount} 项）` : ''}`;
+    document.getElementById('matrixPlanStandardLabel').textContent = `关联标准项：${standardItem.standard_number_snapshot || ids[0] || ''} ${standardItem.item_code_snapshot || ''}${extraItemCount ? `（共 ${ids.length} 项）` : ''}`;
     planForm.dataset.returnTo = returnTo;
   }
 
@@ -153,16 +1211,13 @@ document.addEventListener('DOMContentLoaded', () => {
     planModalInstance?.show();
   };
 
-  window.openMatrixNewPlan = button => {
-    configurePlanEditor(null, {
-      standard_item_id: button.dataset.itemId,
-      standard_number_snapshot: button.dataset.standardNumber || '',
-      item_code_snapshot: button.dataset.itemCode || '',
-    });
-    planModalInstance?.show();
-  };
-
   document.getElementById('matrixObjectName')?.addEventListener('change', syncObject);
+  document.getElementById('matrixObjectName')?.addEventListener('blur', syncObject);
+  document.getElementById('matrixDescription')?.addEventListener('input', scheduleSimilarCheck);
+  document.getElementById('matrixSteps')?.addEventListener('input', scheduleSimilarCheck);
+  document.querySelectorAll('#matrixCheckMethods input[type="checkbox"]').forEach(cb => {
+    cb.addEventListener('change', scheduleSimilarCheck);
+  });
   document.getElementById('matrixObjectCategory')?.addEventListener('focus', () => setCategorySuggestions(document.getElementById('matrixObjectCategory').value));
   document.getElementById('matrixObjectCategory')?.addEventListener('input', event => setCategorySuggestions(event.target.value));
   document.getElementById('matrixObjectCategoryToggle')?.addEventListener('click', () => {
@@ -172,6 +1227,26 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   planForm?.addEventListener('submit', event => {
+    const objectInput = document.getElementById('matrixObjectName');
+    const matchedObject = findCanonicalObject(objectInput?.value || '');
+    if (matchedObject) {
+      objectInput.value = matchedObject.canonical_name;
+    } else if (!allowCreateNewObject && planObjectOptions.length > 0) {
+      event.preventDefault();
+      window.showAppNotice('检查对象必须从“检查对象”规范主数据中选择；如确需新增规范对象，请联系管理员在“检查对象”中维护。', '检查对象需归口');
+      objectInput?.focus();
+      return;
+    }
+    if (!planForm.dataset.definitionId && lastSimilarState.requiresConfirmation) {
+      const reason = document.getElementById('matrixConfirmNewReason')?.value.trim() || '';
+      if (!reason) {
+        event.preventDefault();
+        window.showAppNotice('检测到高度相似的现有检查方案，请优先直接复用；如确认无法复用，请填写新建理由后再提交。', '防重复膨胀提醒');
+        document.getElementById('matrixConfirmNewReason')?.focus();
+        return;
+      }
+    }
+
     const selectedMethods = [...document.querySelectorAll('#matrixCheckMethods input:checked')].map(input => input.value);
     const extra = document.getElementById('matrixPlanMethod').value;
     document.getElementById('matrixPlanMethod').value = [...new Set([ ...selectedMethods, ...String(extra || '').split('、').filter(Boolean) ])].join('、');

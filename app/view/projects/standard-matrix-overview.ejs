@@ -1,5 +1,57 @@
-<div class="d-flex flex-wrap align-items-center gap-2 mb-3"><span class="text-secondary">当前项目：<strong><%= project.name %></strong></span><a class="btn btn-sm btn-outline-secondary ms-auto" href="/project-overview">返回项目总览</a></div>
-<div class="alert alert-info">进入标准后，可按标准项并列查看项目应答、检查方案和检查对象，直接补充专家核对备注；应答与检查编辑均在核对页完成。</div>
-<div class="card"><div class="card-header"><h2 class="card-title h6 mb-0">选择标准</h2></div><div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead><tr><th>标准</th><th>版本</th><th>标准项</th><th>已应答</th><th>检查方案</th><th class="text-end">操作</th></tr></thead><tbody>
-<% (standards || []).forEach(standard => { const required = Number(standard.response_required_count ?? standard.item_count ?? 0); %><tr><td><strong><%= standard.standard_code %></strong><div class="small text-secondary"><%= standard.standard_name %></div></td><td><%= standard.version %></td><td><%= standard.item_count %></td><td><%= standard.answered_count %> / <%= required %>（<%= required ? Math.round(standard.answered_count * 100 / required) : 0 %>%）</td><td class="text-secondary">进入后按标准项查看</td><td class="text-end"><a class="btn btn-sm btn-primary" href="/standard-joint-check/<%= standard.standard_version_id %>">进入核对</a></td></tr><% }) %>
-<% if (!(standards || []).length) { %><tr><td colspan="6" class="text-center text-secondary py-5">当前项目尚未纳入规范版本。</td></tr><% } %></tbody></table></div></div>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <span class="text-secondary">当前项目：<strong><%= project.name %></strong></span>
+  <a class="btn btn-sm btn-outline-secondary ms-auto" href="/project-overview">返回项目总览</a>
+</div>
+<div class="alert alert-info mb-3">
+  进入规范的<strong>监督设计</strong>后，可对照章节应答快速调整与持续监督方案的关联关系：优先复用已有检查方案、批量收敛多条应答，并对一次性/无需持续监督条款显式标记豁免，防止检查方案无序膨胀。
+</div>
+<div class="card">
+  <div class="card-header"><h2 class="card-title h6 mb-0">选择规范进入监督设计</h2></div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>标准</th>
+          <th>版本</th>
+          <th>标准项</th>
+          <th>已应答</th>
+          <th>监督覆盖与收敛</th>
+          <th class="text-end">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% (standards || []).forEach(standard => {
+          const required = Number(standard.response_required_count ?? standard.item_count ?? 0);
+          const covered = Number(standard.supervision_covered_count ?? 0);
+          const exempt = Number(standard.supervision_exempt_count ?? 0);
+          const uncovered = Number(standard.supervision_uncovered_count ?? 0);
+          const activePlans = Number(standard.supervision_active_plan_count ?? 0);
+          const ratio = Number(standard.supervision_convergence_ratio ?? 0);
+        %>
+          <tr>
+            <td><strong><%= standard.standard_code %></strong><div class="small text-secondary"><%= standard.standard_name %></div></td>
+            <td><%= standard.version %></td>
+            <td><%= standard.item_count %></td>
+            <td><%= standard.answered_count %> / <%= required %>（<%= required ? Math.round(standard.answered_count * 100 / required) : 0 %>%）</td>
+            <td>
+              <% if (activePlans > 0 || exempt > 0 || uncovered > 0) { %>
+                <div class="d-flex flex-wrap gap-1 align-items-center">
+                  <span class="badge text-bg-success">已覆盖 <%= covered %> 条</span>
+                  <span class="badge text-bg-primary"><%= activePlans %> 条方案<% if (ratio > 0) { %>（均覆 <%= ratio %> 条）<% } %></span>
+                  <% if (exempt > 0) { %><span class="badge text-bg-light border">豁免 <%= exempt %></span><% } %>
+                  <% if (uncovered > 0) { %><span class="badge text-bg-warning">待设计 <%= uncovered %></span><% } %>
+                </div>
+              <% } else { %>
+                <span class="text-secondary small">进入后查看并设计监督方案</span>
+              <% } %>
+            </td>
+            <td class="text-end"><a class="btn btn-sm btn-primary" href="/standard-joint-check/<%= standard.standard_version_id %>">进入监督设计</a></td>
+          </tr>
+        <% }) %>
+        <% if (!(standards || []).length) { %>
+          <tr><td colspan="6" class="text-center text-secondary py-5">当前项目尚未纳入规范版本。</td></tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
