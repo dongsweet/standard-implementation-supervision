@@ -10,7 +10,7 @@ const {
 } = require('../app/lib/supervisionDesign');
 const JointReviewRepository = require('../app/repository/jointReview');
 
-test('evaluateItemDesignSignals flags uncovered, multi-plan, stale answers, and actionability issues', () => {
+test('evaluateItemDesignSignals tracks coverage state without emitting heuristic warning chips', () => {
   const uncovered = evaluateItemDesignSignals({
     response_requirement: 'required',
     applicability: 'applicable',
@@ -18,6 +18,7 @@ test('evaluateItemDesignSignals flags uncovered, multi-plan, stale answers, and 
     supervision_plans: [],
   });
   assert.equal(uncovered.coverageState, 'uncovered');
+  assert.deepEqual(uncovered.warnings, []);
 
   const exempt = evaluateItemDesignSignals({
     response_requirement: 'required',
@@ -26,6 +27,7 @@ test('evaluateItemDesignSignals flags uncovered, multi-plan, stale answers, and 
     supervision_plans: [],
   });
   assert.equal(exempt.coverageState, 'exempt');
+  assert.deepEqual(exempt.warnings, []);
 
   const notApplicableWithPlans = evaluateItemDesignSignals({
     response_requirement: 'required',
@@ -33,7 +35,7 @@ test('evaluateItemDesignSignals flags uncovered, multi-plan, stale answers, and 
     supervision_plans: [ { id: 'p1', objectName: '堡垒机', frequency: '每季度', accessMode: '远程', centers: [ '总部' ], steps: '核查' } ],
   });
   assert.equal(notApplicableWithPlans.coverageState, 'not_applicable_with_plans');
-  assert.ok(notApplicableWithPlans.warnings.some(w => w.code === 'not_applicable_with_plans'));
+  assert.deepEqual(notApplicableWithPlans.warnings, []);
 
   const multiAndStale = evaluateItemDesignSignals({
     response_requirement: 'required',
@@ -49,11 +51,7 @@ test('evaluateItemDesignSignals flags uncovered, multi-plan, stale answers, and 
   });
   assert.equal(multiAndStale.coverageState, 'multi_plan');
   assert.equal(multiAndStale.answerChangedAfterConfirm, true);
-  assert.ok(multiAndStale.warnings.some(w => w.code === 'multi_plan'));
-  assert.ok(multiAndStale.warnings.some(w => w.code === 'answer_stale'));
-  assert.ok(multiAndStale.warnings.some(w => w.code === 'frequency_mismatch'));
-  assert.ok(multiAndStale.warnings.some(w => w.code === 'missing_actionability'));
-  assert.ok(multiAndStale.warnings.some(w => w.code === 'object_evidence_mix'));
+  assert.deepEqual(multiAndStale.warnings, []);
 });
 
 test('rankPlanCandidatesForItem favors same-chapter converged plans and pushes already-linked plans last', () => {

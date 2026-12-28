@@ -1,14 +1,7 @@
 'use strict';
 
 const { normalizeDefinition, normalizeText, scoreDefinition, similarity } = require('./dedupe');
-const {
-  answerFrequency,
-  evidenceCategory,
-  frequenciesIn,
-  standardFrequencies,
-} = require('./jointReviewRules');
 
-const EVIDENCE_TERMS = /记录|报告|清单|列表|台账|日志|截图|文档|材料|通知|邮件|合同|协议|规程|计划|方案|工单|凭证|审批表|登记表/;
 const SUPERVISION_MODES = new Set([ 'required', 'exempt', 'deferred' ]);
 const DESIGN_FILTERS = new Set([
   '', 'uncovered', 'covered', 'multi_plan', 'exempt', 'not_applicable_with_plans', 'stale',
@@ -91,99 +84,11 @@ function evaluateItemDesignSignals(item = {}) {
     coverageState = 'multi_plan';
   }
 
-  const warnings = [];
-  if (coverageState === 'not_applicable_with_plans') {
-    warnings.push({
-      code: 'not_applicable_with_plans',
-      severity: 'warning',
-      message: `应答已标记不适用，但仍关联 ${plans.length} 条检查方案，建议解除关联`,
-    });
-  }
-  if (mode === 'exempt' && plans.length > 0) {
-    warnings.push({
-      code: 'exempt_with_plans',
-      severity: 'info',
-      message: `已标记“无需持续监督”，但仍挂有 ${plans.length} 条方案，可按需解除`,
-    });
-  }
-  if (coverageState === 'multi_plan') {
-    warnings.push({
-      code: 'multi_plan',
-      severity: 'info',
-      message: `当前关联 ${plans.length} 条检查方案，建议核查能否合并收敛`,
-    });
-  }
-  if (answerChangedAfterConfirm) {
-    warnings.push({
-      code: 'answer_stale',
-      severity: 'warning',
-      message: '项目应答在最近一次监督确认后有更新，请复核当前监督策略',
-    });
-  }
-
-  const requiredFreqs = new Set([
-    ...standardFrequencies([ {
-      title: item.title,
-      content: item.content_snapshot,
-      explanation: item.explanation_snapshot,
-    } ]),
-    ...answerFrequency({
-      clause_assignment: item.clause_assignment,
-      compliance_description: item.compliance_description,
-      assignment_details: item.assignment_details,
-    }),
-  ]);
-
-  let missingActionabilityCount = 0;
-  let frequencyMismatchCount = 0;
-  let objectEvidenceMixCount = 0;
-
-  for (const plan of plans) {
-    const missingFields = [];
-    if (!String(plan.frequency || '').trim()) missingFields.push('执行频率');
-    if (!String(plan.accessMode || '').trim()) missingFields.push('远程/现场');
-    if (!Array.isArray(plan.centers) || !plan.centers.length) missingFields.push('适用机构');
-    if (!String(plan.steps || '').trim()) missingFields.push('检查步骤');
-    if (missingFields.length >= 2) missingActionabilityCount += 1;
-
-    const plannedFreqs = frequenciesIn(plan.frequency);
-    if (plannedFreqs.length && requiredFreqs.size && !plannedFreqs.some(value => requiredFreqs.has(value))) {
-      frequencyMismatchCount += 1;
-    }
-
-    if (evidenceCategory(plan.objectCategory || plan.masterCategory)
-      || (EVIDENCE_TERMS.test(String(plan.objectName || '')) && EVIDENCE_TERMS.test(String(plan.description || '')))) {
-      objectEvidenceMixCount += 1;
-    }
-  }
-
-  if (missingActionabilityCount > 0) {
-    warnings.push({
-      code: 'missing_actionability',
-      severity: 'info',
-      message: `${missingActionabilityCount} 条关联方案缺少频率/方式/步骤等落地要素`,
-    });
-  }
-  if (frequencyMismatchCount > 0) {
-    warnings.push({
-      code: 'frequency_mismatch',
-      severity: 'warning',
-      message: `方案频率与应答/条款周期（${Array.from(requiredFreqs).join('、')}）不一致，请确认抽查口径`,
-    });
-  }
-  if (objectEvidenceMixCount > 0) {
-    warnings.push({
-      code: 'object_evidence_mix',
-      severity: 'info',
-      message: '检查对象疑似混入记录/文档/台账词，建议挂到规范系统/组件对象上',
-    });
-  }
-
   return {
     coverageState,
     supervisionMode: mode,
     answerChangedAfterConfirm,
-    warnings,
+    warnings: [],
   };
 }
 

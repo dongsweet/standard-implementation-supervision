@@ -327,22 +327,6 @@ const formatPlanNo = value => value ? String(value).padStart(3, '0') : '未编�
             <% } else if (item.applicability === 'not_applicable') { %>
               <span class="matrix-empty">不适用条款，无需监督方案。</span>
             <% } %>
-
-            <% if (signals.warnings && signals.warnings.length) { %>
-              <div class="design-signal-list">
-                <% signals.warnings.forEach(warning => { %>
-                  <span class="badge design-signal-badge <%= warning.severity === 'warning' ? 'text-bg-warning' : 'text-bg-light border text-secondary' %>"><%= warning.message %></span>
-                <% }) %>
-                <% if (signals.answerChangedAfterConfirm && canDesignItem) { %>
-                  <form method="post" class="d-inline" action="/standard-joint-check/<%= project.standard_version_id %>/items/<%= item.standard_item_id %>/policy">
-                    <input type="hidden" name="_csrf" value="<%= csrfValue %>">
-                    <input type="hidden" name="returnTo" value="<%= returnTo %>">
-                    <input type="hidden" name="confirmOnly" value="true">
-                    <button class="btn btn-sm btn-outline-success py-0 px-2" style="font-size:.82rem" type="submit">确认当前监督有效</button>
-                  </form>
-                <% } %>
-              </div>
-            <% } %>
           </td>
           <td>
             <% if (item.review_note) { %>
