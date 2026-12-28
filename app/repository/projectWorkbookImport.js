@@ -60,12 +60,11 @@ function validateMatchedAnswerRow(row, currentItem, sourceItem, { branchImport =
   const targetItem = sourceItem || currentItem;
   if (!branchImport
     && row.assignmentText
-    && (!Array.isArray(row.assignmentDetails) || !row.assignmentDetails.length)
-    && hasAssignmentPlaceholder(targetItem)) {
+    && (!Array.isArray(row.assignmentDetails) || !row.assignmentDetails.length)) {
     const check = validateSubmittedAssignmentText(standardContentForComparison(targetItem), row.assignmentText);
     if (!check.valid) {
       errors.push({
-        code: 'INVALID_ASSIGNMENT_FORMAT',
+        code: hasAssignmentPlaceholder(targetItem) ? 'INVALID_ASSIGNMENT_FORMAT' : 'UNEXPECTED_ASSIGNMENT',
         sourceSheet: row.sourceSheet,
         sourceRow: row.sourceRow,
         branchName: row.branchName || null,
@@ -73,6 +72,7 @@ function validateMatchedAnswerRow(row, currentItem, sourceItem, { branchImport =
         clauseNumber: row.clauseNumber || currentItem.item_code_snapshot,
         expectedClauseNumber: currentItem.item_code_snapshot,
         reason: check.errors.join('；'),
+        example: check.example || null,
       });
     }
   }

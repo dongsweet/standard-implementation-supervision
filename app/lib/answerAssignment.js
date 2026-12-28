@@ -466,41 +466,205 @@ function validationKey(value) {
     .toLowerCase();
 }
 
+function cleanDisplayLabel(value) {
+  return compact(value).replace(/([\u4e00-\u9fff])\s+([\u4e00-\u9fff])/g, '$1$2');
+}
+
+function looksLikePlaceholderKey(label) {
+  const cleaned = compact(label).normalize('NFKC');
+  if (!cleaned || cleaned.length > 100) return false;
+  return /^(?:赋值\s*\d*|选择项?|云服务商定义|组织定义|机构定义|系统定义|自行定义)/i.test(cleaned)
+    || /定义的/.test(cleaned);
+}
+
+function hasRawPlaceholderSyntax(value) {
+  return /[\[［【]\s*(?:赋值|选择)\s*[:：;；]/.test(text(value));
+}
+
+function buildAssignmentExample(form) {
+  if (!form || !form.hasStructuredControls) {
+    return {
+      mode: 'none',
+      exampleLines: [],
+      exampleText: '',
+      expectedExamples: [],
+    };
+  }
+  const singlePlain = form.controls.length === 1 && form.controls[0].kind === 'assignment';
+  if (singlePlain) {
+    const label = cleanDisplayLabel(form.controls[0].label);
+    return {
+      mode: 'single',
+      exampleLines: [ `${label}：具体内容` ],
+      exampleText: `可直接填写具体值（例如：具体内容），或写为：\n${label}：具体内容`,
+      expectedExamples: [ `${label}：具体内容` ],
+    };
+  }
+  const exampleLines = [];
+  const optionNotes = [];
+  const expectedExamples = [];
+  for (const control of form.controls) {
+    if (control.kind === 'assignment') {
+      const label = cleanDisplayLabel(control.label);
+      exampleLines.push(`${label}：具体内容`);
+      expectedExamples.push(`${label}：具体内容`);
+      continue;
+    }
+    const options = Array.isArray(control.options) ? control.options : [];
+    const firstOption = options[0] || null;
+    const firstLabel = firstOption ? cleanDisplayLabel(firstOption.label) : '选项名称';
+    exampleLines.push(`选择：${firstLabel}`);
+    expectedExamples.push(`选择：${firstLabel}`);
+    if (firstOption?.assignmentLabel) {
+      const childLabel = cleanDisplayLabel(firstOption.assignmentLabel);
+      exampleLines.push(`${childLabel}：具体内容`);
+    }
+    for (const option of options) {
+      if (option.assignmentLabel) {
+        expectedExamples.push(`${cleanDisplayLabel(option.assignmentLabel)}：具体内容`);
+      }
+    }
+    if (options.length) {
+      optionNotes.push(`可选项：${options.map(option => cleanDisplayLabel(option.label)).join(' / ')}`);
+    }
+  }
+  const exampleText = [
+    '参考写法（每行一项，使用中文冒号“：”）：',
+    ...exampleLines,
+    ...optionNotes.map(note => `（${note}）`),
+  ].join('\n');
+  return {
+    mode: 'structured',
+    exampleLines,
+    exampleText,
+    expectedExamples: [ ...new Set(expectedExamples) ],
+  };
+}
+
 function validateSubmittedAssignmentText(sourceText, submittedText) {
   const source = text(sourceText);
   const submission = text(submittedText);
   const form = buildAssignmentForm(source);
-  if (!form.hasStructuredControls || !submission) {
-    return { valid: true, errors: [], expectedExamples: [] };
+  const guide = buildAssignmentExample(form);
+
+  if (!submission) {
+    return { valid: true, errors: [], expectedExamples: guide.expectedExamples, example: '' };
   }
 
+  // 1. Clause has no placeholders at all -> reject any non-empty assignment text
+  if (!form.hasStructuredControls) {
+    return {
+      valid: false,
+      errors: [ '本条款不包含赋值或选择占位符，不应填写“应答赋值”，请清空该单元格（若本应填在相邻行，请检查是否整列错位粘贴）' ],
+      expectedExamples: [],
+      example: '本条款无需赋值，请将“应答赋值”单元格留空。',
+    };
+  }
+
+  const errors = [];
+  if (hasRawPlaceholderSyntax(submission)) {
+    errors.push('应答赋值中残留未替换的原文占位符（如 [赋值：...] 或 [选择：...]），请填写实际内容');
+  }
+
+  // 2. Single plain assignment -> bare value allowed, key:value also allowed, catch wrong keys/empty values
+  if (guide.mode === 'single') {
+    const control = form.controls[0];
+    const expectedKey = validationKey(control.label);
+    const displayLabel = cleanDisplayLabel(control.label);
+    const rawLines = submission.split('\n');
+    let matchedCount = 0;
+    let currentMatchedEntry = null;
+
+    for (const rawLine of rawLines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      const chineseColonIdx = line.indexOf('：');
+      const asciiColonIdx = line.indexOf(':');
+
+      if (asciiColonIdx > 0 && (chineseColonIdx < 0 || asciiColonIdx < chineseColonIdx)) {
+        const candidateKey = line.slice(0, asciiColonIdx).trim();
+        const candidateKeyId = validationKey(candidateKey);
+        if (candidateKeyId === expectedKey) {
+          errors.push(`请使用中文冒号“：”分隔赋值键与赋值值（检测到英文冒号“${candidateKey}:”），或直接填写值`);
+          matchedCount += 1;
+          currentMatchedEntry = { value: line.slice(asciiColonIdx + 1).trim() };
+          continue;
+        }
+        if (looksLikePlaceholderKey(candidateKey)) {
+          errors.push(`赋值键“${candidateKey}”与本条款占位符不匹配（本条款为“${displayLabel}”）`);
+          continue;
+        }
+      }
+
+      if (chineseColonIdx > 0 && chineseColonIdx <= 100) {
+        const label = line.slice(0, chineseColonIdx).trim();
+        const value = line.slice(chineseColonIdx + 1).trim();
+        const key = validationKey(label);
+        if (key === expectedKey) {
+          matchedCount += 1;
+          currentMatchedEntry = { value };
+          continue;
+        }
+        if (looksLikePlaceholderKey(label)) {
+          errors.push(`赋值键“${label}”与本条款占位符不匹配（本条款为“${displayLabel}”）`);
+          continue;
+        }
+      }
+
+      if (currentMatchedEntry) {
+        currentMatchedEntry.value = [ currentMatchedEntry.value, line ].filter(Boolean).join('\n');
+      }
+    }
+
+    if (matchedCount > 1) {
+      errors.push(`赋值键“${displayLabel}”重复填写，请仅保留一项`);
+    }
+    if (currentMatchedEntry && !text(currentMatchedEntry.value)) {
+      errors.push(`赋值键“${displayLabel}”后面缺少赋值内容`);
+    }
+
+    return {
+      valid: errors.length === 0,
+      errors: [ ...new Set(errors) ],
+      expectedExamples: guide.expectedExamples,
+      example: errors.length ? guide.exampleText : '',
+    };
+  }
+
+  // 3. Multiple placeholders or selection/nested -> require explicit key：value lines
   const expectedKeys = new Map();
-  const expectedExamples = [];
+  const topAssignmentControls = [];
+  const selectionControls = [];
+  const nestedOptionByKey = new Map();
+
   for (const control of form.controls) {
     if (control.kind === 'assignment') {
       const key = validationKey(control.label);
-      if (key) expectedKeys.set(key, control.label);
-      expectedExamples.push(`${control.label}：赋值内容`);
+      if (key) {
+        expectedKeys.set(key, cleanDisplayLabel(control.label));
+        topAssignmentControls.push({ key, label: cleanDisplayLabel(control.label), control });
+      }
       continue;
     }
+    selectionControls.push(control);
     expectedKeys.set(validationKey('选择'), '选择');
-    expectedExamples.push('选择：选项名称');
     for (const option of control.options || []) {
       if (option.assignmentLabel) {
         const key = validationKey(option.assignmentLabel);
-        if (key) expectedKeys.set(key, option.assignmentLabel);
-        expectedExamples.push(`${option.assignmentLabel}：赋值内容`);
+        if (key) {
+          expectedKeys.set(key, cleanDisplayLabel(option.assignmentLabel));
+          nestedOptionByKey.set(key, { control, option, label: cleanDisplayLabel(option.assignmentLabel) });
+        }
       }
     }
   }
 
   const rawLines = submission.split('\n');
   const entries = [];
-  const errors = [];
   let current = null;
 
-  for (let index = 0; index < rawLines.length; index += 1) {
-    const line = rawLines[index].trim();
+  for (const rawLine of rawLines) {
+    const line = rawLine.trim();
     if (!line) continue;
     const chineseColonIdx = line.indexOf('：');
     const asciiColonIdx = line.indexOf(':');
@@ -508,9 +672,10 @@ function validateSubmittedAssignmentText(sourceText, submittedText) {
     if (asciiColonIdx > 0 && (chineseColonIdx < 0 || asciiColonIdx < chineseColonIdx)) {
       const candidateKey = line.slice(0, asciiColonIdx).trim();
       const candidateKeyId = validationKey(candidateKey);
-      if (candidateKey && candidateKey.length <= 100 && (!current || expectedKeys.has(candidateKeyId))) {
+      if (candidateKey && candidateKey.length <= 100
+        && (!current || expectedKeys.has(candidateKeyId) || looksLikePlaceholderKey(candidateKey))) {
         errors.push(`请使用中文冒号“：”分隔赋值键与赋值值（检测到英文冒号“${candidateKey}:”）`);
-        current = { label: candidateKey, value: line.slice(asciiColonIdx + 1).trim() };
+        current = { label: candidateKey, key: candidateKeyId, value: line.slice(asciiColonIdx + 1).trim() };
         entries.push(current);
         continue;
       }
@@ -520,8 +685,8 @@ function validateSubmittedAssignmentText(sourceText, submittedText) {
       const label = line.slice(0, chineseColonIdx).trim();
       const value = line.slice(chineseColonIdx + 1).trim();
       const key = validationKey(label);
-      if (expectedKeys.has(key) || !current) {
-        current = { label, value };
+      if (expectedKeys.has(key) || !current || looksLikePlaceholderKey(label)) {
+        current = { label, key, value };
         entries.push(current);
         continue;
       }
@@ -530,28 +695,76 @@ function validateSubmittedAssignmentText(sourceText, submittedText) {
     if (current) {
       current.value = [ current.value, line ].filter(Boolean).join('\n');
     } else {
-      errors.push(`应答赋值缺少“赋值键：赋值内容”格式（需以中文冒号“：”分隔，例如：${expectedExamples[0] || '赋值键：赋值内容'}）`);
+      errors.push('本条款含多个或选择/嵌套占位符，必须逐行按“赋值键：赋值内容”格式填写（使用中文冒号“：”）');
       break;
     }
   }
 
   if (!errors.length && !entries.length) {
-    errors.push(`应答赋值需按“赋值键：赋值内容”格式填写（使用中文冒号“：”，例如：${expectedExamples[0] || '赋值键：赋值内容'}）`);
+    errors.push('本条款含多个或选择/嵌套占位符，必须逐行按“赋值键：赋值内容”格式填写（使用中文冒号“：”）');
   }
 
+  const seenKeys = new Map();
   for (const entry of entries) {
-    const key = validationKey(entry.label);
-    if (!expectedKeys.has(key)) {
-      errors.push(`赋值键“${entry.label}”与本条款占位符不匹配；应使用：${expectedExamples.join('；')}`);
-    } else if (!text(entry.value)) {
-      errors.push(`赋值键“${entry.label}”后面缺少赋值内容`);
+    if (!expectedKeys.has(entry.key)) {
+      errors.push(`赋值键“${entry.label}”与本条款占位符不匹配`);
+      continue;
+    }
+    if (seenKeys.has(entry.key)) {
+      errors.push(`赋值键“${expectedKeys.get(entry.key)}”重复填写`);
+    } else {
+      seenKeys.set(entry.key, entry);
+    }
+    if (!text(entry.value)) {
+      errors.push(`赋值键“${expectedKeys.get(entry.key)}”后面缺少赋值内容`);
+    }
+  }
+
+  if (entries.length) {
+    for (const req of topAssignmentControls) {
+      if (!seenKeys.has(req.key)) {
+        errors.push(`缺少必填赋值项“${req.label}”`);
+      }
+    }
+
+    for (const control of selectionControls) {
+      const selectionKey = validationKey('选择');
+      const selectionEntry = seenKeys.get(selectionKey);
+      if (!selectionEntry) {
+        errors.push('缺少选择项“选择：...”');
+        continue;
+      }
+      if (!text(selectionEntry.value)) continue;
+      const options = Array.isArray(control.options) ? control.options : [];
+      const chosenTokens = splitOptions(selectionEntry.value);
+      if (!chosenTokens.length) chosenTokens.push(text(selectionEntry.value));
+      for (const token of chosenTokens) {
+        const matchedAny = options.some(option => optionSelectedByText(option, token));
+        if (!matchedAny) {
+          errors.push(`选择项“${token}”不在本条款可选范围内`);
+        }
+      }
+      const selectedOptions = options.filter(option => optionSelectedByText(option, selectionEntry.value));
+      for (const option of options) {
+        if (!option.assignmentLabel) continue;
+        const childKey = validationKey(option.assignmentLabel);
+        const childLabel = cleanDisplayLabel(option.assignmentLabel);
+        const isSelected = selectedOptions.includes(option);
+        const childEntry = seenKeys.get(childKey);
+        if (isSelected && !childEntry) {
+          errors.push(`已选择“${cleanDisplayLabel(option.label)}”，缺少对应赋值项“${childLabel}”`);
+        } else if (!isSelected && childEntry && selectedOptions.length) {
+          errors.push(`未选择“${cleanDisplayLabel(option.label)}”，不应填写其子赋值项“${childLabel}”`);
+        }
+      }
     }
   }
 
   return {
     valid: errors.length === 0,
     errors: [ ...new Set(errors) ],
-    expectedExamples,
+    expectedExamples: guide.expectedExamples,
+    example: errors.length ? guide.exampleText : '',
   };
 }
 

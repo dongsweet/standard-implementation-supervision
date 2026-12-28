@@ -187,8 +187,17 @@ test('does not create child assignment details for an unselected option', () => 
   ]);
 });
 
-test('validateSubmittedAssignmentText enforces Chinese colon key:value assignment format', () => {
+test('validateSubmittedAssignmentText handles no-placeholder, single, multi, and nested clauses with per-clause examples', () => {
+  // 1. No placeholder clause -> non-empty assignment is rejected
+  const noPlaceholder = validateSubmittedAssignmentText('在进行计算机机房设计时，满足GB 50174 的相关规定。', '火灾');
+  assert.equal(noPlaceholder.valid, false);
+  assert.match(noPlaceholder.errors[0], /不包含赋值或选择占位符/);
+  assert.match(noPlaceholder.example, /留空/);
+
+  // 2. Single plain assignment -> bare value and key:value both allowed
   const threatClause = '识别[赋值：云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）]并采取防护措施。';
+  assert.equal(validateSubmittedAssignmentText(threatClause, '火灾').valid, true);
+  assert.equal(validateSubmittedAssignmentText(threatClause, '自建机房：火灾；租赁机房：火灾与水灾\n每日 08:00 巡检').valid, true);
   assert.equal(
     validateSubmittedAssignmentText(
       threatClause,
@@ -197,42 +206,56 @@ test('validateSubmittedAssignmentText enforces Chinese colon key:value assignmen
     true,
   );
 
-  // Multi-line values containing times or Chinese colons remain valid under an open key
-  assert.equal(
-    validateSubmittedAssignmentText(
-      threatClause,
-      '云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）：火灾、水灾\n每日 08:00 自动巡检\n其中：重点机房每小时复查'
-    ).valid,
-    true,
-  );
+  // Single assignment rejects wrong placeholder key, English colon on key, empty value, or raw placeholder
+  const singleWrongKey = validateSubmittedAssignmentText(threatClause, '云服务商定义的物理威胁：火灾');
+  assert.equal(singleWrongKey.valid, false);
+  assert.match(singleWrongKey.errors[0], /不匹配/);
+  assert.match(singleWrongKey.example, /云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）：具体内容/);
 
-  // Bare value without key
-  const bare = validateSubmittedAssignmentText(threatClause, '火灾');
-  assert.equal(bare.valid, false);
-  assert.match(bare.errors[0], /赋值键：赋值内容/);
+  const singleGenericKey = validateSubmittedAssignmentText(threatClause, '赋值：火灾');
+  assert.equal(singleGenericKey.valid, false);
+  assert.match(singleGenericKey.errors[0], /不匹配/);
 
-  // English colon instead of Chinese colon
-  const asciiColon = validateSubmittedAssignmentText(
+  const singleAsciiColon = validateSubmittedAssignmentText(
     threatClause,
     '云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）:火灾'
   );
-  assert.equal(asciiColon.valid, false);
-  assert.match(asciiColon.errors[0], /中文冒号/);
+  assert.equal(singleAsciiColon.valid, false);
+  assert.match(singleAsciiColon.errors[0], /中文冒号/);
 
-  // Mismatched key or generic 赋值 key
-  const wrongKey = validateSubmittedAssignmentText(threatClause, '赋值：火灾');
-  assert.equal(wrongKey.valid, false);
-  assert.match(wrongKey.errors[0], /不匹配/);
-
-  // Empty value after Chinese colon
-  const emptyValue = validateSubmittedAssignmentText(
+  const singleEmptyValue = validateSubmittedAssignmentText(
     threatClause,
     '云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）：'
   );
-  assert.equal(emptyValue.valid, false);
-  assert.match(emptyValue.errors[0], /缺少赋值内容/);
+  assert.equal(singleEmptyValue.valid, false);
+  assert.match(singleEmptyValue.errors[0], /缺少赋值内容/);
 
-  // Selection + nested assignment with valid Chinese colon
+  const rawPlaceholder = validateSubmittedAssignmentText(
+    threatClause,
+    '[赋值：云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）]'
+  );
+  assert.equal(rawPlaceholder.valid, false);
+  assert.match(rawPlaceholder.errors[0], /原文占位符/);
+
+  // 3. Multiple plain assignments -> require explicit Chinese colon key:value for every placeholder
+  const multiClause = '按照[赋值：云服务商定义的频率]对[赋值：云服务商定义的物理访问设备]进行盘点。';
+  assert.equal(
+    validateSubmittedAssignmentText(
+      multiClause,
+      '云服务商定义的频率：每季度\n云服务商定义的物理访问设备：钥匙、门禁卡'
+    ).valid,
+    true,
+  );
+  const multiBare = validateSubmittedAssignmentText(multiClause, '季度\n钥匙、门禁卡');
+  assert.equal(multiBare.valid, false);
+  assert.match(multiBare.example, /云服务商定义的频率：具体内容\n云服务商定义的物理访问设备：具体内容/);
+
+  const multiMissingOne = validateSubmittedAssignmentText(multiClause, '云服务商定义的频率：每季度');
+  assert.equal(multiMissingOne.valid, false);
+  assert.match(multiMissingOne.errors[0], /缺少必填赋值项“云服务商定义的物理访问设备”/);
+  assert.match(multiMissingOne.example, /云服务商定义的物理访问设备：具体内容/);
+
+  // 4. Selection + nested assignment
   assert.equal(
     validateSubmittedAssignmentText(
       standardText,
@@ -240,6 +263,30 @@ test('validateSubmittedAssignmentText enforces Chinese colon key:value assignmen
     ).valid,
     true,
   );
+  assert.equal(
+    validateSubmittedAssignmentText(standardText, '选择：交付时').valid,
+    true,
+  );
+
+  // Selection with missing nested assignment
+  const missingNested = validateSubmittedAssignmentText(standardText, '选择：云服务商定义的频率');
+  assert.equal(missingNested.valid, false);
+  assert.match(missingNested.errors[0], /缺少对应赋值项“云服务商定义的频率”/);
+  assert.match(missingNested.example, /选择：云服务商定义的频率\n云服务商定义的频率：具体内容/);
+
+  // Selection with unselected nested assignment filled
+  const unselectedNested = validateSubmittedAssignmentText(
+    standardText,
+    '选择：交付时\n云服务商定义的频率：每年一次'
+  );
+  assert.equal(unselectedNested.valid, false);
+  assert.match(unselectedNested.errors[0], /未选择/);
+
+  // Selection with invalid option
+  const invalidOption = validateSubmittedAssignmentText(standardText, '选择：不存在的选项');
+  assert.equal(invalidOption.valid, false);
+  assert.match(invalidOption.errors[0], /不在本条款可选范围内/);
+  assert.match(invalidOption.example, /可选项：/);
 
   // Selection + nested assignment where second key uses English colon
   const secondLineAscii = validateSubmittedAssignmentText(

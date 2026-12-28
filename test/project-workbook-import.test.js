@@ -1156,7 +1156,19 @@ test('getReview and apply block clause mismatch, not_required items, and invalid
       },
       {
         sourceKind: 'answer', sourceSheet: '标准甲', sourceRow: 5,
-        standardNumber: '31168-2023-16003', clauseNumber: '16.1.2 a)',
+        standardNumber: '31168-2023-16007', clauseNumber: '16.2.1 a)',
+        assignmentText: '火灾',
+        assignmentDetails: [], cloudCenters: {}, supervision: [],
+      },
+      {
+        sourceKind: 'answer', sourceSheet: '标准甲', sourceRow: 6,
+        standardNumber: '31168-2023-16030', clauseNumber: '16.4.1 f)',
+        assignmentText: '季度\n钥匙、门禁卡',
+        assignmentDetails: [], cloudCenters: {}, supervision: [],
+      },
+      {
+        sourceKind: 'answer', sourceSheet: '标准甲', sourceRow: 7,
+        standardNumber: '31168-2023-16008', clauseNumber: '16.2.1 b)',
         assignmentText: '火灾',
         assignmentDetails: [], cloudCenters: {}, supervision: [],
       },
@@ -1180,12 +1192,31 @@ test('getReview and apply block clause mismatch, not_required items, and invalid
       explanation: null, content: '说明项16.1.1', snapshot_missing: false,
     },
     {
-      standard_item_id: 'item-16003', source_item_id: 'item-16003',
-      item_code_snapshot: '16.1.2 a)', standard_number_snapshot: '31168-2023-16003',
+      standard_item_id: 'item-16007', source_item_id: 'item-16007',
+      item_code_snapshot: '16.2.1 a)', standard_number_snapshot: '31168-2023-16007',
+      explanation_snapshot: null, content_snapshot: '在进行计算机机房设计时，满足GB 50174 的相关规定。',
+      response_requirement_snapshot: 'required',
+      item_code: '16.2.1 a)', standard_number: '31168-2023-16007',
+      explanation: null, content: '在进行计算机机房设计时，满足GB 50174 的相关规定。', snapshot_missing: false,
+    },
+    {
+      standard_item_id: 'item-16030', source_item_id: 'item-16030',
+      item_code_snapshot: '16.4.1 f)', standard_number_snapshot: '31168-2023-16030',
+      explanation_snapshot: null,
+      content_snapshot: '按照[赋值：云服务商定义的频率]对[赋值：云服务商定义的物理访问设备]进行盘点。',
+      response_requirement_snapshot: 'required',
+      item_code: '16.4.1 f)', standard_number: '31168-2023-16030',
+      explanation: null,
+      content: '按照[赋值：云服务商定义的频率]对[赋值：云服务商定义的物理访问设备]进行盘点。',
+      snapshot_missing: false,
+    },
+    {
+      standard_item_id: 'item-16008', source_item_id: 'item-16008',
+      item_code_snapshot: '16.2.1 b)', standard_number_snapshot: '31168-2023-16008',
       explanation_snapshot: null,
       content_snapshot: '应对[赋值：云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）]进行防护。',
       response_requirement_snapshot: 'required',
-      item_code: '16.1.2 a)', standard_number: '31168-2023-16003',
+      item_code: '16.2.1 b)', standard_number: '31168-2023-16008',
       explanation: null,
       content: '应对[赋值：云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）]进行防护。',
       snapshot_missing: false,
@@ -1198,12 +1229,14 @@ test('getReview and apply block clause mismatch, not_required items, and invalid
   reviewRepo.listProjectSourceItems = async () => items.map(item => ({ ...item, id: item.standard_item_id }));
 
   const review = await reviewRepo.getReview('project-1', 'job-1');
-  assert.equal(review.summary.validationErrorCount, 3);
+  assert.equal(review.summary.validationErrorCount, 4);
   assert.deepEqual(review.validationErrors.map(error => error.code), [
     'CLAUSE_MISMATCH',
     'NOT_REQUIRED_ITEM',
+    'UNEXPECTED_ASSIGNMENT',
     'INVALID_ASSIGNMENT_FORMAT',
   ]);
+  assert.match(review.validationErrors[3].example, /云服务商定义的频率：具体内容\n云服务商定义的物理访问设备：具体内容/);
 
   const calls = [];
   const client = {
@@ -1330,12 +1363,13 @@ test('data-import-review view renders validation errors and disables submit butt
       previewChangedOnly: false,
       previewPagination: { page: 1, pageSize: 20, total: 0, pageCount: 1, first: 0, last: 0 },
       validationErrors: [ {
-        code: 'CLAUSE_MISMATCH',
+        code: 'INVALID_ASSIGNMENT_FORMAT',
         sourceSheet: '标准甲',
         sourceRow: 3,
-        standardNumber: '31168-2023-16002',
-        clauseNumber: '16.1.1 b)',
-        reason: '条款号与标准化编号不匹配',
+        standardNumber: '31168-2023-16030',
+        clauseNumber: '16.4.1 f)',
+        reason: '本条款含多个或选择/嵌套占位符，必须逐行按“赋值键：赋值内容”格式填写',
+        example: '参考写法（每行一项，使用中文冒号“：”）：\n云服务商定义的频率：具体内容\n云服务商定义的物理访问设备：具体内容',
       } ],
       unmatched: [],
       contentDifferences: [],
@@ -1361,6 +1395,6 @@ test('data-import-review view renders validation errors and disables submit butt
     { async: true },
   );
   assert.match(html, /导入校验未通过/);
-  assert.match(html, /条款号与标准化编号不匹配/);
+  assert.match(html, /云服务商定义的物理访问设备：具体内容/);
   assert.match(html, /disabled\s+id="applyImportButton"/);
 });
