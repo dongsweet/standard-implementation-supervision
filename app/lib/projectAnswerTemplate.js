@@ -5,7 +5,6 @@ const ExcelJS = require('exceljs');
 const SUMMARY_HEADERS = [
   '标准化编号',
   '条款号',
-  '是否重点项',
   '应答赋值',
   '制度符合性描述',
   '实际证据',
@@ -79,17 +78,16 @@ function addInstructionSheet(workbook, { branchWorkbook = false } = {}) {
     [ '标准化编号', '按当前项目预填，用于精确匹配标准项，请勿删除或修改。' ],
   ] : [
     [ '工作表', '说明' ],
+    [ '官方模板要求', '仅支持使用本系统下载的官方标准化导入模板，不支持非官方格式工作簿导入。' ],
     [ '标准工作表', '每个标准单独一个工作表，工作表名称就是可读的标准名称。' ],
-    [ '条款号', '已按当前项目标准快照预填，用于定位条款，请勿修改。' ],
-    [ '部分导入', '只填写本次需要修改的单元格即可；留空字段保持项目中的现有值。' ],
+    [ '定位列防呆', '“标准化编号”与“条款号”已按当前项目标准快照预填，导入时会交叉核验两者必须一一对应，请勿修改、删除或下拉填充。' ],
+    [ '部分导入', '只填写本次需要修改的单元格即可；留空字段（含适用性标记、符合性标记、备注等）均保持项目中的现有值。' ],
     [ '空白应答', '模板不导出项目中的现有应答；所有应答相关列均为空白。' ],
-    [ '应答赋值', '直接填写人可阅读的最终应答，不需要填写占位符 ID、父子关系或内部映射。' ],
-    [ '赋值示例', '单选题可填写“选择：选项名称”；赋值题可填写“提示名称：赋值内容”，多项时每行一项。' ],
+    [ '应答赋值', '必须按“赋值键：赋值内容”格式填写（使用中文冒号“：”，每行一项），不需要填写占位符 ID、父子关系或内部映射。' ],
+    [ '赋值示例', '赋值题示例：“云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）：火灾”；单选题示例：“选择：选项名称”。' ],
     [ '适用性标记', '可填：未标记、适用、不适用。留空保持现有值；填写“未标记”才会清空。' ],
     [ '符合性标记', '可填：未标记、符合、部分符合、不符合。留空保持现有值；填写“未标记”才会清空。' ],
-    [ '是否重点项', '可填：是、否。留空保持现有值。' ],
     [ '空白行', '未填写任何应答字段的条款会被忽略，不会清空项目中的现有值。' ],
-    [ '标准化编号', '按当前项目预填，用于精确匹配标准项，请勿删除或修改。' ],
   ];
   rows.forEach((values, index) => {
     const row = sheet.addRow(values);
@@ -166,22 +164,25 @@ function addStandardSheet(workbook, rows, sheetName, {
   }
   const dataEnd = Math.max(3, sheet.rowCount);
   for (let rowNumber = 3; rowNumber <= dataEnd; rowNumber += 1) {
-    sheet.getRow(rowNumber).alignment = { vertical: 'top', wrapText: true };
+    const excelRow = sheet.getRow(rowNumber);
+    excelRow.alignment = { vertical: 'top', wrapText: true };
+    for (const lockedCol of [ 1, 2 ]) {
+      excelRow.getCell(lockedCol).fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFF3F4F6' },
+      };
+    }
   }
   setColumns(
     sheet,
     branchFormat
       ? [ 23, 16, 58, 38, 13, 13, 32 ]
-      : [ 23, 16, 12, 42, 58, 38, 13, 13, 32 ],
+      : [ 23, 16, 44, 58, 38, 13, 13, 32 ],
   );
   sheet.autoFilter = `A2:${lastColumnLetter}2`;
-  if (!branchFormat) {
-    sheet.dataValidations.add(`C3:C${dataEnd}`, {
-      type: 'list', allowBlank: true, formulae: [ '"是,否"' ],
-    });
-  }
-  const applicabilityColumn = branchFormat ? 'E' : 'G';
-  const statusColumn = branchFormat ? 'F' : 'H';
+  const applicabilityColumn = branchFormat ? 'E' : 'F';
+  const statusColumn = branchFormat ? 'F' : 'G';
   sheet.dataValidations.add(`${applicabilityColumn}3:${applicabilityColumn}${dataEnd}`, {
     type: 'list', allowBlank: true, formulae: [ '"未标记,适用,不适用"' ],
   });

@@ -2,7 +2,11 @@
 
 const crypto = require('node:crypto');
 const { formatAnswerAssignments, normalizeKey, splitEvidence } = require('../lib/projectWorkbookImport');
-const { normalizeDetails, parseSubmittedAssignmentText } = require('../lib/answerAssignment');
+const {
+  normalizeDetails,
+  parseSubmittedAssignmentText,
+  validateSubmittedAssignmentText,
+} = require('../lib/answerAssignment');
 const { normalizeDefinition } = require('../lib/dedupe');
 const { compareText } = require('../lib/textComparison');
 const SupervisionObjectRepository = require('./supervisionObject');
@@ -23,6 +27,56 @@ function standardContentForComparison(item) {
 function hasAssignmentPlaceholder(item) {
   const text = standardContentForComparison(item);
   return /[\[［【]\s*(?:[赋賦]值|[选選]择)/u.test(String(text || ''));
+}
+
+function validateMatchedAnswerRow(row, currentItem, sourceItem, { branchImport = false } = {}) {
+  const errors = [];
+  if (row.sourceKind !== 'answer') return errors;
+  if (row.clauseNumber && currentItem.item_code_snapshot
+    && normalizeKey(row.clauseNumber) !== normalizeKey(currentItem.item_code_snapshot)) {
+    errors.push({
+      code: 'CLAUSE_MISMATCH',
+      sourceSheet: row.sourceSheet,
+      sourceRow: row.sourceRow,
+      branchName: row.branchName || null,
+      standardNumber: row.standardNumber,
+      clauseNumber: row.clauseNumber,
+      expectedClauseNumber: currentItem.item_code_snapshot,
+      reason: `标准化编号“${row.standardNumber}”在系统中对应条款“${currentItem.item_code_snapshot}”，但表格条款号列为“${row.clauseNumber}”，请检查是否修改或下拉填充了标准化编号列`,
+    });
+  }
+  if (currentItem.response_requirement_snapshot === 'not_required') {
+    errors.push({
+      code: 'NOT_REQUIRED_ITEM',
+      sourceSheet: row.sourceSheet,
+      sourceRow: row.sourceRow,
+      branchName: row.branchName || null,
+      standardNumber: row.standardNumber,
+      clauseNumber: row.clauseNumber || currentItem.item_code_snapshot,
+      expectedClauseNumber: currentItem.item_code_snapshot,
+      reason: `标准化编号“${row.standardNumber}”（${currentItem.item_code_snapshot}）在规范库中标记为“无需应答（说明项）”，不允许导入应答`,
+    });
+  }
+  const targetItem = sourceItem || currentItem;
+  if (!branchImport
+    && row.assignmentText
+    && (!Array.isArray(row.assignmentDetails) || !row.assignmentDetails.length)
+    && hasAssignmentPlaceholder(targetItem)) {
+    const check = validateSubmittedAssignmentText(standardContentForComparison(targetItem), row.assignmentText);
+    if (!check.valid) {
+      errors.push({
+        code: 'INVALID_ASSIGNMENT_FORMAT',
+        sourceSheet: row.sourceSheet,
+        sourceRow: row.sourceRow,
+        branchName: row.branchName || null,
+        standardNumber: row.standardNumber,
+        clauseNumber: row.clauseNumber || currentItem.item_code_snapshot,
+        expectedClauseNumber: currentItem.item_code_snapshot,
+        reason: check.errors.join('；'),
+      });
+    }
+  }
+  return errors;
 }
 
 function normalizeAnswerRow(row, item) {
@@ -266,6 +320,7 @@ class ProjectWorkbookImportRepository {
     const result = await this.pool.query(`
       SELECT psi.standard_item_id, psi.item_code_snapshot, psi.standard_number_snapshot,
              psi.explanation_snapshot, psi.content_snapshot,
+             psi.response_requirement_snapshot,
              psa.clause_assignment AS current_clause_assignment,
              COALESCE(psa.assignment_details, '[]'::jsonb) AS current_assignment_details,
              psa.compliance_description AS current_compliance_description,
@@ -402,6 +457,7 @@ class ProjectWorkbookImportRepository {
     }
     const matches = [];
     const unmatched = [];
+    const validationErrors = [];
     const contentDifferences = [];
     for (const row of job.payload.rows || []) {
       const lookupValue = row.sourceKind === 'answer' ? row.standardNumber : row.clauseNumber;
@@ -418,6 +474,8 @@ class ProjectWorkbookImportRepository {
         continue;
       }
       const currentSource = sourceById.get(unique[0].standard_item_id);
+      const rowValidationErrors = validateMatchedAnswerRow(row, unique[0], currentSource, { branchImport });
+      if (rowValidationErrors.length) validationErrors.push(...rowValidationErrors);
       const state = branchSheetImport
         ? branchStateByKey.get([ unique[0].standard_item_id, row.branchId ].join('|'))
         : null;
@@ -480,11 +538,13 @@ class ProjectWorkbookImportRepository {
       branchSheetImport,
       matches,
       unmatched,
+      validationErrors,
       contentDifferences,
       summary: {
         rowCount,
         matchedCount: matches.length,
         unmatchedCount: unmatched.length,
+        validationErrorCount: validationErrors.length,
         contentDifferenceCount: contentDifferences.length,
         importedSheetCount: job.payload.importedSheetCount || 0,
         skippedSheetCount: job.payload.skippedSheetCount || 0,
@@ -586,7 +646,7 @@ class ProjectWorkbookImportRepository {
       const itemResult = await client.query(`
         WITH project_items AS (
           SELECT psi.standard_item_id, psi.item_code_snapshot, psi.standard_number_snapshot,
-                 psi.explanation_snapshot, psi.content_snapshot
+                 psi.explanation_snapshot, psi.content_snapshot, psi.response_requirement_snapshot
           FROM project_standard_items psi
           WHERE psi.project_id = $1
         )
@@ -595,6 +655,7 @@ class ProjectWorkbookImportRepository {
                CASE WHEN psi.standard_item_id IS NULL THEN si.standard_number ELSE psi.standard_number_snapshot END AS standard_number_snapshot,
                CASE WHEN psi.standard_item_id IS NULL THEN si.explanation ELSE psi.explanation_snapshot END AS explanation_snapshot,
                CASE WHEN psi.standard_item_id IS NULL THEN si.content ELSE psi.content_snapshot END AS content_snapshot,
+               CASE WHEN psi.standard_item_id IS NULL THEN si.response_requirement ELSE psi.response_requirement_snapshot END AS response_requirement_snapshot,
                si.id AS source_item_id, si.item_code, si.standard_number, si.standard_version_id,
                si.explanation, si.content, si.heading_path, si.title, sc.code AS chapter_code,
                (psi.standard_item_id IS NULL) AS snapshot_missing
@@ -647,6 +708,7 @@ class ProjectWorkbookImportRepository {
       }
       const matches = [];
       const unmatched = [];
+      const validationErrors = [];
       const contentDifferences = [];
       for (const row of job.payload.rows || []) {
         const lookupValue = row.sourceKind === 'answer' ? row.standardNumber : row.clauseNumber;
@@ -662,6 +724,8 @@ class ProjectWorkbookImportRepository {
           continue;
         }
         const currentSource = sourceById.get(candidates[0].standard_item_id);
+        const rowValidationErrors = validateMatchedAnswerRow(row, candidates[0], currentSource, { branchImport });
+        if (rowValidationErrors.length) validationErrors.push(...rowValidationErrors);
         const match = normalizeAnswerRow(
           { ...row, standardItemId: candidates[0].standard_item_id },
           currentSource || candidates[0]
@@ -669,6 +733,12 @@ class ProjectWorkbookImportRepository {
         match.branchId = branchSheetImport ? String(row.branchId || '') : targetBranchId || '';
         matches.push(match);
         if (row.sourceKind !== 'answer' && row.content && normalizedContent(row.content) !== normalizedContent(standardContentForComparison(candidates[0]))) contentDifferences.push(row);
+      }
+      if (validationErrors.length) {
+        const firstError = validationErrors[0];
+        const error = new Error(`导入校验未通过（共 ${validationErrors.length} 项错误）：第 ${firstError.sourceRow || '?'} 行 ${firstError.reason}；请修正工作簿后重新上传`);
+        error.code = 'PROJECT_IMPORT_VALIDATION_FAILED';
+        throw error;
       }
       if (unmatched.length && !acknowledgeUnmatched) {
         const error = new Error(`有${unmatched.length}條未匹配條款；请确认后勾选“仅导入已匹配条款”`);
@@ -738,6 +808,7 @@ class ProjectWorkbookImportRepository {
       const { AnswerEvidenceDescriptorRepository } = require('./answerEvidenceDescriptors');
       const descriptors = new AnswerEvidenceDescriptorRepository(this.pool);
       const addEvidence = async (answerId, value, metadata) => {
+        if (!String(value || '').trim()) return;
         const count = await descriptors.syncForAnswer(client, {
           answerId,
           projectId,
@@ -762,7 +833,7 @@ class ProjectWorkbookImportRepository {
               (project_id, standard_item_id, is_key, clause_assignment,
                assignment_details, compliance_description, actual_evidence,
                applicability, status, answer_notes, pending_evidence, responsible_text)
-            VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12)
+            VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, COALESCE($8, 'unspecified'), COALESCE($9, 'unassessed'), $10, $11, $12)
             ON CONFLICT (project_id, standard_item_id) WHERE cloud_center_id IS NULL
             DO UPDATE SET
               is_key = CASE WHEN $13 THEN EXCLUDED.is_key ELSE project_standard_answers.is_key END,
@@ -770,8 +841,8 @@ class ProjectWorkbookImportRepository {
               assignment_details = CASE WHEN jsonb_array_length(EXCLUDED.assignment_details) > 0 THEN EXCLUDED.assignment_details ELSE project_standard_answers.assignment_details END,
               compliance_description = COALESCE(EXCLUDED.compliance_description, project_standard_answers.compliance_description),
               actual_evidence = COALESCE(EXCLUDED.actual_evidence, project_standard_answers.actual_evidence),
-              applicability = COALESCE(EXCLUDED.applicability, project_standard_answers.applicability),
-              status = COALESCE(EXCLUDED.status, project_standard_answers.status),
+              applicability = COALESCE($8, project_standard_answers.applicability),
+              status = COALESCE($9, project_standard_answers.status),
               answer_notes = COALESCE(EXCLUDED.answer_notes, project_standard_answers.answer_notes),
               pending_evidence = COALESCE(EXCLUDED.pending_evidence, project_standard_answers.pending_evidence),
               responsible_text = COALESCE(EXCLUDED.responsible_text, project_standard_answers.responsible_text),
@@ -779,7 +850,7 @@ class ProjectWorkbookImportRepository {
             RETURNING id`, [
             projectId, row.standardItemId, Boolean(row.isKey), row.providerAssignment || row.assignmentText || null,
             JSON.stringify(row.assignmentDetails || []), row.complianceDescription || null,
-            row.actualEvidence || null, row.applicability ?? 'unspecified', row.answerStatus ?? 'unassessed',
+            row.actualEvidence || null, row.applicability ?? null, row.answerStatus ?? null,
             row.answerNotes || null, row.pendingEvidence || null, row.responsible || null,
             row.isKey !== null && row.isKey !== undefined,
           ]);
@@ -800,19 +871,19 @@ class ProjectWorkbookImportRepository {
               INSERT INTO project_standard_answers
                 (project_id, standard_item_id, cloud_center_id, compliance_description,
                  actual_evidence, applicability, status, answer_notes)
-              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+              VALUES ($1, $2, $3, $4, $5, COALESCE($6, 'unspecified'), COALESCE($7, 'unassessed'), $8)
               ON CONFLICT (project_id, standard_item_id, cloud_center_id) WHERE cloud_center_id IS NOT NULL
               DO UPDATE SET
                 compliance_description = COALESCE(EXCLUDED.compliance_description, project_standard_answers.compliance_description),
                 actual_evidence = COALESCE(EXCLUDED.actual_evidence, project_standard_answers.actual_evidence),
-                applicability = COALESCE(EXCLUDED.applicability, project_standard_answers.applicability),
-                status = COALESCE(EXCLUDED.status, project_standard_answers.status),
+                applicability = COALESCE($6, project_standard_answers.applicability),
+                status = COALESCE($7, project_standard_answers.status),
                 answer_notes = COALESCE(EXCLUDED.answer_notes, project_standard_answers.answer_notes),
                 updated_at = now()
               RETURNING id`, [
               projectId, row.standardItemId, branchId,
               row.complianceDescription || null, row.actualEvidence || null,
-              row.applicability ?? 'unspecified', row.answerStatus ?? 'unassessed', row.answerNotes || null,
+              row.applicability ?? null, row.answerStatus ?? null, row.answerNotes || null,
             ]);
             cloudAnswerCount += 1;
             await addEvidence(cloudAnswer.rows[0].id, row.actualEvidence, {

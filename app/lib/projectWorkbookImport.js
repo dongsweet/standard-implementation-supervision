@@ -420,8 +420,9 @@ function parseBranchAnswerWorkbookRows(sheets) {
     const parsed = parseAnswerWorkbookRows([ sheet ], {
       allowEmpty: true,
       rejectDuplicateRows: true,
+      strictOfficialTemplate: true,
     });
-    if (!parsed) throw importError(`分支机构工作表“${sheet.name}”缺少“标准化编号”或应答列`);
+    if (!parsed) throw importError(`分支机构工作表“${sheet.name}”缺少官方模板必需列（标准化编号、条款号、安全措施运行情况描述）`);
     if (!parsed.rows.length) continue;
     branchSheets.push({
       ...context,
@@ -452,13 +453,27 @@ function parseBranchAnswerWorkbookRows(sheets) {
   };
 }
 
-function parseAnswerWorkbookRows(sheets, { allowEmpty = false, rejectDuplicateRows = false } = {}) {
-  const detailSheet = sheets.find(sheet => findHeaderRow(sheet.rows || [], [ '标准化编号', '原文占位符' ]));
-  const summarySheets = sheets.filter(sheet => sheet !== detailSheet
-    && findHeaderRow(sheet.rows || [], [ '标准化编号' ])
-    && (findHeaderRow(sheet.rows || [], [ '标准化编号', '制度符合性描述' ])
-      || findHeaderRow(sheet.rows || [], [ '标准化编号', '安全措施运行情况描述' ])
-      || findHeaderRow(sheet.rows || [], [ '标准化编号', '实际证据' ])));
+function parseAnswerWorkbookRows(sheets, {
+  allowEmpty = false,
+  rejectDuplicateRows = false,
+  strictOfficialTemplate = false,
+} = {}) {
+  const detailSheet = strictOfficialTemplate
+    ? null
+    : sheets.find(sheet => findHeaderRow(sheet.rows || [], [ '标准化编号', '原文占位符' ]));
+  const summarySheets = sheets.filter(sheet => {
+    if (sheet === detailSheet) return false;
+    if (strictOfficialTemplate) {
+      return Boolean(
+        findHeaderRow(sheet.rows || [], [ '标准化编号', '条款号', '制度符合性描述' ])
+        || findHeaderRow(sheet.rows || [], [ '标准化编号', '条款号', '安全措施运行情况描述' ])
+      );
+    }
+    return findHeaderRow(sheet.rows || [], [ '标准化编号' ])
+      && (findHeaderRow(sheet.rows || [], [ '标准化编号', '制度符合性描述' ])
+        || findHeaderRow(sheet.rows || [], [ '标准化编号', '安全措施运行情况描述' ])
+        || findHeaderRow(sheet.rows || [], [ '标准化编号', '实际证据' ]));
+  });
   const onlyDetailSheet = !summarySheets.length && detailSheet ? detailSheet : null;
   if (!summarySheets.length && !detailSheet) return null;
 
@@ -520,12 +535,12 @@ function parseAnswerWorkbookRows(sheets, { allowEmpty = false, rejectDuplicateRo
       if (!rawNumber) continue;
       const hasProjectSequence = Boolean(cellText(source[map.projectSequence]).trim());
       const projectSequence = answerField(source[map.projectSequence], { hasProjectSequence });
-      if (rejectDuplicateRows) {
+      if (rejectDuplicateRows || strictOfficialTemplate) {
         const identifier = normalizeIdentifier(rawNumber);
         if (branchIdentifierRows.has(identifier)) {
           const previous = branchIdentifierRows.get(identifier);
           throw importError(
-            `标准化编号“${rawNumber}”在分支机构工作表“${summarySheet.name}”中重复`
+            `标准化编号“${rawNumber}”在工作表“${summarySheet.name}”中重复`
               + `（第${previous.sourceRow}行、第${rowIndex + 1}行）`,
           );
         }
@@ -540,7 +555,18 @@ function parseAnswerWorkbookRows(sheets, { allowEmpty = false, rejectDuplicateRo
       row.applicability = parseApplicability(source[map.applicability]) ?? row.applicability;
       row.answerStatus = parseAnswerStatus(source[map.answerStatus]) ?? row.answerStatus;
       row.answerNotes = answerField(source[map.answerNotes], { hasProjectSequence });
-      row.isKey = parseBooleanFlag(source[map.isKey]);
+      row.isKey = strictOfficialTemplate ? null : parseBooleanFlag(source[map.isKey]);
+      if (strictOfficialTemplate) {
+        const hasAnyAnswerValue = Boolean(
+          row.assignmentText || row.complianceDescription || row.actualEvidence
+          || row.answerNotes || row.applicability !== null || row.answerStatus !== null
+        );
+        if (hasAnyAnswerValue && !row.clauseNumber) {
+          throw importError(
+            `工作表“${summarySheet.name}”第${rowIndex + 1}行缺少“条款号”，请使用官方标准化模板且勿清空定位列`,
+          );
+        }
+      }
     }
   }
 
@@ -807,9 +833,9 @@ async function parseProjectWorkbookFile(filePath, fileName) {
   });
   const branchPayload = parseBranchAnswerWorkbookRows(sheets);
   if (branchPayload) return branchPayload;
-  const answerPayload = parseAnswerWorkbookRows(sheets);
+  const answerPayload = parseAnswerWorkbookRows(sheets, { strictOfficialTemplate: true });
   if (answerPayload) return answerPayload;
-  return parseProjectRows(sheets);
+  throw importError('请使用系统下载的官方标准化导入模板（需包含“标准化编号”“条款号”及官方应答列），不支持非官方格式表格导入');
 }
 
 module.exports = {

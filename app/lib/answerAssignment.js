@@ -457,6 +457,104 @@ function formatSubmittedDetails(details) {
   return { clauseAssignment: lines.join('\n') };
 }
 
+function validationKey(value) {
+  return compact(value)
+    .normalize('NFKC')
+    .replace(/^[\[［【]\s*/, '')
+    .replace(/[\]］】]\s*$/, '')
+    .replace(/[^\p{L}\p{N}]/gu, '')
+    .toLowerCase();
+}
+
+function validateSubmittedAssignmentText(sourceText, submittedText) {
+  const source = text(sourceText);
+  const submission = text(submittedText);
+  const form = buildAssignmentForm(source);
+  if (!form.hasStructuredControls || !submission) {
+    return { valid: true, errors: [], expectedExamples: [] };
+  }
+
+  const expectedKeys = new Map();
+  const expectedExamples = [];
+  for (const control of form.controls) {
+    if (control.kind === 'assignment') {
+      const key = validationKey(control.label);
+      if (key) expectedKeys.set(key, control.label);
+      expectedExamples.push(`${control.label}：赋值内容`);
+      continue;
+    }
+    expectedKeys.set(validationKey('选择'), '选择');
+    expectedExamples.push('选择：选项名称');
+    for (const option of control.options || []) {
+      if (option.assignmentLabel) {
+        const key = validationKey(option.assignmentLabel);
+        if (key) expectedKeys.set(key, option.assignmentLabel);
+        expectedExamples.push(`${option.assignmentLabel}：赋值内容`);
+      }
+    }
+  }
+
+  const rawLines = submission.split('\n');
+  const entries = [];
+  const errors = [];
+  let current = null;
+
+  for (let index = 0; index < rawLines.length; index += 1) {
+    const line = rawLines[index].trim();
+    if (!line) continue;
+    const chineseColonIdx = line.indexOf('：');
+    const asciiColonIdx = line.indexOf(':');
+
+    if (asciiColonIdx > 0 && (chineseColonIdx < 0 || asciiColonIdx < chineseColonIdx)) {
+      const candidateKey = line.slice(0, asciiColonIdx).trim();
+      const candidateKeyId = validationKey(candidateKey);
+      if (candidateKey && candidateKey.length <= 100 && (!current || expectedKeys.has(candidateKeyId))) {
+        errors.push(`请使用中文冒号“：”分隔赋值键与赋值值（检测到英文冒号“${candidateKey}:”）`);
+        current = { label: candidateKey, value: line.slice(asciiColonIdx + 1).trim() };
+        entries.push(current);
+        continue;
+      }
+    }
+
+    if (chineseColonIdx > 0 && chineseColonIdx <= 100) {
+      const label = line.slice(0, chineseColonIdx).trim();
+      const value = line.slice(chineseColonIdx + 1).trim();
+      const key = validationKey(label);
+      if (expectedKeys.has(key) || !current) {
+        current = { label, value };
+        entries.push(current);
+        continue;
+      }
+    }
+
+    if (current) {
+      current.value = [ current.value, line ].filter(Boolean).join('\n');
+    } else {
+      errors.push(`应答赋值缺少“赋值键：赋值内容”格式（需以中文冒号“：”分隔，例如：${expectedExamples[0] || '赋值键：赋值内容'}）`);
+      break;
+    }
+  }
+
+  if (!errors.length && !entries.length) {
+    errors.push(`应答赋值需按“赋值键：赋值内容”格式填写（使用中文冒号“：”，例如：${expectedExamples[0] || '赋值键：赋值内容'}）`);
+  }
+
+  for (const entry of entries) {
+    const key = validationKey(entry.label);
+    if (!expectedKeys.has(key)) {
+      errors.push(`赋值键“${entry.label}”与本条款占位符不匹配；应使用：${expectedExamples.join('；')}`);
+    } else if (!text(entry.value)) {
+      errors.push(`赋值键“${entry.label}”后面缺少赋值内容`);
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors: [ ...new Set(errors) ],
+    expectedExamples,
+  };
+}
+
 module.exports = {
   assignmentLabel,
   buildAssignmentForm,
@@ -465,4 +563,5 @@ module.exports = {
   parseSubmittedAssignmentText,
   placeholderTokens,
   splitOptions,
+  validateSubmittedAssignmentText,
 };

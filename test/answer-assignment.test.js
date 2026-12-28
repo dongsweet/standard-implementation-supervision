@@ -7,6 +7,7 @@ const {
   normalizeDetails,
   placeholderTokens,
   splitOptions,
+  validateSubmittedAssignmentText,
 } = require('../app/lib/answerAssignment');
 
 const standardText = '要求信息系统、组件或服务的开发商在开发过程的初始阶段定义质量度量标准，并以[选择：[赋值：云服务商定义的频率]；[赋值：云服务商定义的项目审查里程碑]；交付时]为节点，检查质量度量标准的落实情况；';
@@ -184,4 +185,67 @@ test('does not create child assignment details for an unselected option', () => 
     '[选择：[赋值：云服务商定义的频率]；[赋值：云服务商定义的项目审查里程碑]；交付时]',
     '[赋值：云服务商定义的频率]',
   ]);
+});
+
+test('validateSubmittedAssignmentText enforces Chinese colon key:value assignment format', () => {
+  const threatClause = '识别[赋值：云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）]并采取防护措施。';
+  assert.equal(
+    validateSubmittedAssignmentText(
+      threatClause,
+      '云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）：火灾'
+    ).valid,
+    true,
+  );
+
+  // Multi-line values containing times or Chinese colons remain valid under an open key
+  assert.equal(
+    validateSubmittedAssignmentText(
+      threatClause,
+      '云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）：火灾、水灾\n每日 08:00 自动巡检\n其中：重点机房每小时复查'
+    ).valid,
+    true,
+  );
+
+  // Bare value without key
+  const bare = validateSubmittedAssignmentText(threatClause, '火灾');
+  assert.equal(bare.valid, false);
+  assert.match(bare.errors[0], /赋值键：赋值内容/);
+
+  // English colon instead of Chinese colon
+  const asciiColon = validateSubmittedAssignmentText(
+    threatClause,
+    '云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）:火灾'
+  );
+  assert.equal(asciiColon.valid, false);
+  assert.match(asciiColon.errors[0], /中文冒号/);
+
+  // Mismatched key or generic 赋值 key
+  const wrongKey = validateSubmittedAssignmentText(threatClause, '赋值：火灾');
+  assert.equal(wrongKey.valid, false);
+  assert.match(wrongKey.errors[0], /不匹配/);
+
+  // Empty value after Chinese colon
+  const emptyValue = validateSubmittedAssignmentText(
+    threatClause,
+    '云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）：'
+  );
+  assert.equal(emptyValue.valid, false);
+  assert.match(emptyValue.errors[0], /缺少赋值内容/);
+
+  // Selection + nested assignment with valid Chinese colon
+  assert.equal(
+    validateSubmittedAssignmentText(
+      standardText,
+      '选择：云服务商定义的频率\n云服务商定义的频率：每年一次'
+    ).valid,
+    true,
+  );
+
+  // Selection + nested assignment where second key uses English colon
+  const secondLineAscii = validateSubmittedAssignmentText(
+    standardText,
+    '选择：云服务商定义的频率\n云服务商定义的频率:每年一次'
+  );
+  assert.equal(secondLineAscii.valid, false);
+  assert.match(secondLineAscii.errors[0], /中文冒号/);
 });

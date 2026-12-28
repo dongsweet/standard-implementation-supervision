@@ -6,6 +6,7 @@ const {
   parseProjectRows,
   parseAnswerWorkbookRows,
   parseBranchAnswerWorkbookRows,
+  parseProjectWorkbookFile,
   mapBranchSheetsToProjects,
   parseApplicability,
   parseAnswerStatus,
@@ -46,15 +47,17 @@ test('generates blank answer sheets grouped by readable standard name', { skip: 
   ]);
   const summary = workbook.getWorksheet('信息安全技术 云计算服务安全能力要求');
   assert.deepEqual(summary.getRow(2).values.slice(1), [
-    '标准化编号', '条款号', '是否重点项', '应答赋值',
+    '标准化编号', '条款号', '应答赋值',
     '制度符合性描述', '实际证据', '适用性标记', '符合性标记', '备注',
   ]);
   assert.equal(summary.getCell('A3').value, '31168-2023-06042');
   assert.equal(summary.getCell('B3').value, '6.8.2 b)');
+  assert.equal(summary.getCell('A3').fill?.fgColor?.argb, 'FFF3F4F6');
+  assert.equal(summary.getCell('B3').fill?.fgColor?.argb, 'FFF3F4F6');
   assert.match(workbook.getWorksheet('填写说明').getCell('B12').value, /不会清空项目中的现有值/);
   assert.deepEqual(
-    [ 3, 4, 5, 6, 7, 8, 9 ].map(column => summary.getRow(3).getCell(column).value || ''),
-    [ '', '', '', '', '', '', '' ]
+    [ 3, 4, 5, 6, 7, 8 ].map(column => summary.getRow(3).getCell(column).value || ''),
+    [ '', '', '', '', '', '' ]
   );
 
   const otherSummary = workbook.getWorksheet('其他安全规范');
@@ -403,7 +406,8 @@ test('compares imported answer fields with current project values', async () => 
   const repository = new ProjectWorkbookImportRepository({ query: async () => ({ rows: [] }) });
   repository.getJob = async () => ({ payload: { importMode: 'answer', rows: [ {
     sourceKind: 'answer', sourceSheet: 'Sheet1', sourceRow: 3, standardNumber: 'STD-1',
-    assignmentText: '每年一次', complianceDescription: '新的制度描述',
+    clauseNumber: '1.1',
+    assignmentText: '频率：每年一次', complianceDescription: '新的制度描述',
     actualEvidence: '新的实际证据', answerNotes: '原备注', applicability: null,
     answerStatus: 'partially_satisfied', isKey: true,
   } ] } });
@@ -730,13 +734,13 @@ test('writes assignment details, implementation requirements, and real evidence 
   assert.equal(JSON.parse(answerWrite.values[4])[0].selected, true);
   assert.equal(answerWrite.values[5], '制定统一要求。');
   assert.equal(answerWrite.values[6], '《采购管理规范》');
-  assert.equal(answerWrite.values[7], 'unspecified');
-  assert.equal(answerWrite.values[8], 'unassessed');
+  assert.equal(answerWrite.values[7], null);
+  assert.equal(answerWrite.values[8], null);
   assert.equal(answerWrite.values[12], false);
   assert.doesNotMatch(answerWrite.statement, /expected_evidence/);
   assert.match(answerWrite.statement, /is_key = CASE WHEN \$13 THEN EXCLUDED\.is_key ELSE project_standard_answers\.is_key END/);
-  assert.match(answerWrite.statement, /applicability = COALESCE\(EXCLUDED\.applicability, project_standard_answers\.applicability\)/);
-  assert.match(answerWrite.statement, /status = COALESCE\(EXCLUDED\.status, project_standard_answers\.status\)/);
+  assert.match(answerWrite.statement, /applicability = COALESCE\(\$8, project_standard_answers\.applicability\)/);
+  assert.match(answerWrite.statement, /status = COALESCE\(\$9, project_standard_answers\.status\)/);
   assert.equal(result.matchedCount, 1);
   assert.equal(result.evidenceCount, 1);
   assert.equal(result.cloudAnswerCount, 0);
@@ -1071,4 +1075,301 @@ test('blocks unresolved assignment links until the reviewer acknowledges them', 
     error => error.code === 'PROJECT_IMPORT_ASSIGNMENT_REVIEW',
   );
   assert.equal(calls.some(statement => statement.startsWith('INSERT INTO project_standard_answers')), false);
+});
+
+test('strict official template mode rejects non-official headers, missing clause numbers, duplicates, and ignores isKey', () => {
+  // Missing 条款号 -> returns null (non-official)
+  assert.equal(parseAnswerWorkbookRows([ {
+    name: '非官方表',
+    rows: [
+      [ '标准化编号', '制度符合性描述', '实际证据' ],
+      [ '31168-2023-16001', '制度描述', '证据A' ],
+    ],
+  } ], { strictOfficialTemplate: true }), null);
+
+  // Filled row missing 条款号 -> throws
+  assert.throws(() => parseAnswerWorkbookRows([ {
+    name: '标准甲',
+    rows: [
+      [ '标准化编号', '条款号', '应答赋值', '制度符合性描述', '实际证据', '适用性标记', '符合性标记', '备注' ],
+      [ '31168-2023-16001', '', '', '填了内容但删了条款号', '', '', '', '' ],
+    ],
+  } ], { strictOfficialTemplate: true }), /缺少“条款号”/);
+
+  // Duplicate 标准化编号 -> throws
+  assert.throws(() => parseAnswerWorkbookRows([ {
+    name: '标准甲',
+    rows: [
+      [ '标准化编号', '条款号', '应答赋值', '制度符合性描述', '实际证据', '适用性标记', '符合性标记', '备注' ],
+      [ '31168-2023-16001', '16.1.1 a)', '', '第一行', '', '', '', '' ],
+      [ '31168-2023-16001', '16.1.1 a)', '', '第二行', '', '', '', '' ],
+    ],
+  } ], { strictOfficialTemplate: true }), /标准化编号.*重复/);
+
+  // Ignores legacy 是否重点项 column when present in strict official mode
+  const parsed = parseAnswerWorkbookRows([ {
+    name: '标准甲',
+    rows: [
+      [ '标准化编号', '条款号', '是否重点项', '应答赋值', '制度符合性描述', '实际证据', '适用性标记', '符合性标记', '备注' ],
+      [ '31168-2023-16001', '16.1.1 a)', '是', '', '制度描述', '', '', '', '' ],
+    ],
+  } ], { strictOfficialTemplate: true });
+  assert.equal(parsed.rows.length, 1);
+  assert.equal(parsed.rows[0].isKey, null);
+});
+
+test('parseProjectWorkbookFile rejects non-official legacy wide workbooks', { skip: !ExcelJS }, async () => {
+  const fs = require('node:fs/promises');
+  const os = require('node:os');
+  const path = require('node:path');
+  const tmpFile = path.join(os.tmpdir(), `non-official-${Date.now()}.xlsx`);
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet('安全域');
+  sheet.addRow([ '标准项编号', '条款号', '标准内容', '制度符合性描述' ]);
+  sheet.addRow([ 16001, '16.1.1 a)', '标准正文', '制度描述' ]);
+  await workbook.xlsx.writeFile(tmpFile);
+  try {
+    await assert.rejects(
+      parseProjectWorkbookFile(tmpFile, 'non-official.xlsx'),
+      error => error.status === 400 && /官方标准化导入模板/.test(error.message),
+    );
+  } finally {
+    await fs.unlink(tmpFile).catch(() => {});
+  }
+});
+
+test('getReview and apply block clause mismatch, not_required items, and invalid assignment format', async () => {
+  const payload = {
+    importMode: 'answer',
+    rows: [
+      {
+        sourceKind: 'answer', sourceSheet: '标准甲', sourceRow: 3,
+        standardNumber: '31168-2023-16002', clauseNumber: '16.1.1 b)',
+        complianceDescription: '错位导入测试',
+        assignmentDetails: [], cloudCenters: {}, supervision: [],
+      },
+      {
+        sourceKind: 'answer', sourceSheet: '标准甲', sourceRow: 4,
+        standardNumber: '31168-2023-16001', clauseNumber: '16.1.1',
+        complianceDescription: '对无需应答项强行导入',
+        assignmentDetails: [], cloudCenters: {}, supervision: [],
+      },
+      {
+        sourceKind: 'answer', sourceSheet: '标准甲', sourceRow: 5,
+        standardNumber: '31168-2023-16003', clauseNumber: '16.1.2 a)',
+        assignmentText: '火灾',
+        assignmentDetails: [], cloudCenters: {}, supervision: [],
+      },
+    ],
+  };
+  const items = [
+    {
+      standard_item_id: 'item-16002', source_item_id: 'item-16002',
+      item_code_snapshot: '16.1.1 a)', standard_number_snapshot: '31168-2023-16002',
+      explanation_snapshot: null, content_snapshot: '条款16.1.1 a)',
+      response_requirement_snapshot: 'required',
+      item_code: '16.1.1 a)', standard_number: '31168-2023-16002',
+      explanation: null, content: '条款16.1.1 a)', snapshot_missing: false,
+    },
+    {
+      standard_item_id: 'item-16001', source_item_id: 'item-16001',
+      item_code_snapshot: '16.1.1', standard_number_snapshot: '31168-2023-16001',
+      explanation_snapshot: null, content_snapshot: '说明项16.1.1',
+      response_requirement_snapshot: 'not_required',
+      item_code: '16.1.1', standard_number: '31168-2023-16001',
+      explanation: null, content: '说明项16.1.1', snapshot_missing: false,
+    },
+    {
+      standard_item_id: 'item-16003', source_item_id: 'item-16003',
+      item_code_snapshot: '16.1.2 a)', standard_number_snapshot: '31168-2023-16003',
+      explanation_snapshot: null,
+      content_snapshot: '应对[赋值：云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）]进行防护。',
+      response_requirement_snapshot: 'required',
+      item_code: '16.1.2 a)', standard_number: '31168-2023-16003',
+      explanation: null,
+      content: '应对[赋值：云服务商定义的物理和环境威胁（如火灾、电磁泄漏等）]进行防护。',
+      snapshot_missing: false,
+    },
+  ];
+  const reviewRepo = new ProjectWorkbookImportRepository({ query: async () => ({ rows: [] }) });
+  reviewRepo.getJob = async () => ({ payload });
+  reviewRepo.listProjectCloudCenters = async () => [];
+  reviewRepo.listProjectStandardItems = async () => items;
+  reviewRepo.listProjectSourceItems = async () => items.map(item => ({ ...item, id: item.standard_item_id }));
+
+  const review = await reviewRepo.getReview('project-1', 'job-1');
+  assert.equal(review.summary.validationErrorCount, 3);
+  assert.deepEqual(review.validationErrors.map(error => error.code), [
+    'CLAUSE_MISMATCH',
+    'NOT_REQUIRED_ITEM',
+    'INVALID_ASSIGNMENT_FORMAT',
+  ]);
+
+  const calls = [];
+  const client = {
+    async query(sql) {
+      const statement = sql.replace(/\s+/g, ' ').trim();
+      calls.push(statement);
+      if ([ 'BEGIN', 'ROLLBACK' ].includes(statement)) return { rowCount: 0, rows: [] };
+      if (statement.includes('FROM project_data_import_jobs') && statement.includes('FOR UPDATE')) {
+        return { rowCount: 1, rows: [ { id: 'job-1', status: 'ready', payload } ] };
+      }
+      if (statement.includes('FROM project_cloud_centers')) return { rowCount: 0, rows: [] };
+      if (statement.includes('WITH project_items AS')) return { rowCount: items.length, rows: items };
+      throw new Error(`Unexpected query: ${statement}`);
+    },
+    release() {},
+  };
+  const applyRepo = new ProjectWorkbookImportRepository({ connect: async () => client });
+  await assert.rejects(
+    applyRepo.apply({
+      projectId: 'project-1', jobId: 'job-1', cloudCenterIds: [],
+      acknowledgeUnmatched: false, acknowledgeContentDifferences: false,
+      acknowledgeAssignmentReview: false, actorId: 'user-1',
+    }),
+    error => error.code === 'PROJECT_IMPORT_VALIDATION_FAILED',
+  );
+  assert.ok(calls.includes('ROLLBACK'));
+  assert.equal(calls.some(statement => statement.startsWith('INSERT INTO project_standard_answers')), false);
+});
+
+test('branch import preserves existing applicability, status, and notes when cells are left blank', async () => {
+  const calls = [];
+  const payload = {
+    importMode: 'answer', importScope: 'branch', targetBranchId: 'branch-1',
+    standardVersionId: 'version-1',
+    rows: [ {
+      sourceKind: 'answer', standardNumber: 'STD-07002', clauseNumber: '7.1.1 a)',
+      complianceDescription: '仅更新运行描述', actualEvidence: '',
+      applicability: null, answerStatus: null, answerNotes: '',
+      assignmentDetails: [], cloudCenters: {}, supervision: [],
+    } ],
+  };
+  const previewHash = branchAnswerFingerprint([ {
+    branchId: 'branch-1', standardItemId: 'item-07002',
+    ...answerFingerprintState({
+      current_compliance_description: '旧描述', current_actual_evidence: '旧证据',
+      current_applicability: 'applicable', current_status: 'satisfied', current_answer_notes: '旧备注',
+    }),
+  } ]);
+  const client = {
+    async query(sql, values) {
+      const statement = sql.replace(/\s+/g, ' ').trim();
+      calls.push({ statement, values });
+      if ([ 'BEGIN', 'COMMIT', 'ROLLBACK' ].includes(statement)) return { rowCount: 0, rows: [] };
+      if (statement.includes('FROM project_data_import_jobs') && statement.includes('FOR UPDATE')) {
+        return { rowCount: 1, rows: [ {
+          id: 'job-1', status: 'ready', original_filename: 'branch.xlsx', payload,
+          cloud_mapping: { preview: { hash: previewHash } },
+        } ] };
+      }
+      if (statement.includes('FROM project_cloud_centers')) {
+        return { rowCount: 1, rows: [ { id: 'branch-1', code: 'BRANCH-1', name: '抚州' } ] };
+      }
+      if (statement.includes('WITH project_items AS')) return { rowCount: 1, rows: [ {
+        standard_item_id: 'item-07002', source_item_id: 'item-07002',
+        item_code_snapshot: '7.1.1 a)', standard_number_snapshot: 'STD-07002',
+        explanation_snapshot: null, content_snapshot: '条款正文。',
+        response_requirement_snapshot: 'required',
+        item_code: '7.1.1 a)', standard_number: 'STD-07002',
+        explanation: null, content: '条款正文。', snapshot_missing: false, chapter_code: '7',
+      } ] };
+      if (statement.includes('FROM project_standard_answers')) {
+        return { rowCount: 1, rows: [ {
+          standard_item_id: 'item-07002', branch_id: 'branch-1',
+          compliance_description: '旧描述', actual_evidence: '旧证据',
+          applicability: 'applicable', status: 'satisfied', answer_notes: '旧备注',
+        } ] };
+      }
+      if (statement.startsWith('INSERT INTO project_standard_answers')) return { rowCount: 1, rows: [ { id: 'answer-1' } ] };
+      if (statement.startsWith('UPDATE project_data_import_jobs')) return { rowCount: 1, rows: [] };
+      throw new Error(`Unexpected query: ${statement}`);
+    },
+    release() {},
+  };
+  const repository = new ProjectWorkbookImportRepository({ connect: async () => client });
+  await repository.apply({
+    projectId: 'project-1', jobId: 'job-1', cloudCenterIds: [],
+    acknowledgeUnmatched: false, acknowledgeContentDifferences: false,
+    acknowledgeAssignmentReview: false, actorId: 'user-1',
+  });
+  const answerWrite = calls.find(call => call.statement.startsWith('INSERT INTO project_standard_answers'));
+  assert.ok(answerWrite);
+  assert.equal(answerWrite.values[5], null);
+  assert.equal(answerWrite.values[6], null);
+  assert.equal(answerWrite.values[7], null);
+  assert.match(answerWrite.statement, /COALESCE\(\$6, 'unspecified'\)/);
+  assert.match(answerWrite.statement, /COALESCE\(\$7, 'unassessed'\)/);
+  assert.match(answerWrite.statement, /applicability = COALESCE\(\$6, project_standard_answers\.applicability\)/);
+  assert.match(answerWrite.statement, /status = COALESCE\(\$7, project_standard_answers\.status\)/);
+});
+
+test('data-import-review view renders validation errors and disables submit button', async t => {
+  let ejs;
+  try {
+    ejs = require('ejs');
+  } catch (error) {
+    if (error.code === 'MODULE_NOT_FOUND') {
+      t.skip('ejs not installed locally');
+      return;
+    }
+    throw error;
+  }
+  const path = require('node:path');
+  const html = await ejs.renderFile(
+    path.join(__dirname, '../app/view/projects/data-import-review.ejs'),
+    {
+      project: { id: 'project-1', name: '测试项目' },
+      job: { id: 'job-1', status: 'ready', original_filename: 'chapter16.xlsx', payload: { importMode: 'answer' }, result: null },
+      review: {
+        branchImport: false,
+        branchSheetImport: false,
+        branch: null,
+        branchSheets: [],
+        cloudCenters: [],
+        cloudCenterNames: [],
+        previewRows: [],
+        previewChangedOnly: false,
+        previewPagination: { page: 1, pageSize: 20, total: 0, pageCount: 1, first: 0, last: 0 },
+        validationErrors: [ {
+          code: 'CLAUSE_MISMATCH',
+          sourceSheet: '标准甲',
+          sourceRow: 3,
+          standardNumber: '31168-2023-16002',
+          clauseNumber: '16.1.1 b)',
+          reason: '条款号与标准化编号不匹配',
+        } ],
+        unmatched: [],
+        contentDifferences: [],
+        assignmentReviewRows: [],
+        summary: {
+          importMode: 'answer',
+          rowCount: 1,
+          matchedCount: 1,
+          unmatchedCount: 0,
+          validationErrorCount: 1,
+          contentDifferenceCount: 0,
+          assignmentReviewCount: 0,
+          changedMatchCount: 0,
+          changedFieldCount: 0,
+          previewMatchCount: 0,
+          previewFieldCount: 0,
+          evidenceItemCount: 0,
+          supervisionDefinitionCount: 0,
+          supervisionObservationCount: 0,
+        },
+      },
+      csrfToken: 'csrf-test',
+      activeNav: 'projects',
+      currentUser: { username: 'tester', roles: [ 'admin' ] },
+      activeProject: { id: 'project-1', name: '测试项目' },
+      projects: [],
+      flash: null,
+      title: '导入预览',
+    },
+    { async: true },
+  );
+  assert.match(html, /导入校验未通过/);
+  assert.match(html, /条款号与标准化编号不匹配/);
+  assert.match(html, /id="applyImportButton"[^>]*disabled/);
 });
