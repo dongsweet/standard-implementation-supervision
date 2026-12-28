@@ -423,18 +423,22 @@ test('compares imported answer fields with current project values', async () => 
   const review = await repository.getReview('project-1', 'job-1');
   assert.equal(review.summary.changedMatchCount, 1);
   assert.equal(review.summary.changedFieldCount, 5);
-  assert.equal(review.summary.previewFieldCount, 6);
+  assert.equal(review.summary.previewFieldCount, 7);
   assert.deepEqual(review.matches[0].importChanges.map(change => change.label), [
     '应答赋值', '制度符合性描述', '实际证据', '符合性', '重点项',
   ]);
   assert.deepEqual(review.previewRows[0].importFields.map(field => field.label), [
-    '应答赋值', '制度符合性描述', '实际证据', '符合性', '重点项', '备注',
+    '应答赋值', '制度符合性描述', '实际证据', '适用性', '符合性', '重点项', '备注',
   ]);
   assert.equal(review.previewRows[0].importFields.find(field => field.label === '备注').changed, false);
+  const applicability = review.previewRows[0].importFields.find(change => change.label === '适用性');
+  assert.equal(applicability.preservedBlank, true);
+  assert.equal(applicability.changed, false);
+  assert.equal(applicability.before, '适用');
+  assert.equal(applicability.after, '适用');
   const status = review.previewRows[0].importFields.find(change => change.label === '符合性');
   assert.equal(status.beforeSegments.map(segment => segment.text).join(''), '符合');
   assert.equal(status.afterSegments.map(segment => segment.text).join(''), '部分符合');
-  assert.equal(review.previewRows[0].importFields.some(change => change.label === '适用性'), false);
   assert.equal(review.previewRows[0].importFields.some(change => change.label === '备注' && change.changed), false);
 });
 
@@ -453,9 +457,20 @@ test('previews filled rows even when every provided value is unchanged', async (
   const review = await repository.getReview('project-1', 'job-1');
   assert.equal(review.summary.previewMatchCount, 1);
   assert.equal(review.summary.changedMatchCount, 0);
-  assert.equal(review.previewRows[0].importFields.length, 1);
-  assert.equal(review.previewRows[0].importFields[0].label, '制度符合性描述');
+  assert.deepEqual(review.previewRows[0].importFields.map(field => field.label), [
+    '制度符合性描述', '实际证据', '适用性', '符合性', '备注',
+  ]);
   assert.equal(review.previewRows[0].importFields[0].changed, false);
+  assert.equal(review.previewRows[0].importFields[0].preservedBlank, false);
+  assert.deepEqual(
+    review.previewRows[0].importFields.slice(1).map(field => ({ preservedBlank: field.preservedBlank, changed: field.changed })),
+    [
+      { preservedBlank: true, changed: false },
+      { preservedBlank: true, changed: false },
+      { preservedBlank: true, changed: false },
+      { preservedBlank: true, changed: false },
+    ]
+  );
 });
 
 test('paginates all filled preview rows on the server', async () => {
@@ -514,8 +529,11 @@ test('filters preview by rows with changes while retaining the whole row fields'
   assert.equal(onlyChanged.previewPagination.total, 1);
   assert.equal(onlyChanged.previewRows.length, 1);
   assert.equal(onlyChanged.previewRows[0].standardNumber, 'STD-CHANGED');
-  assert.equal(onlyChanged.previewRows[0].importFields.length, 2);
-  assert.deepEqual(onlyChanged.previewRows[0].importFields.map(field => field.changed), [ true, false ]);
+  assert.deepEqual(onlyChanged.previewRows[0].importFields.map(field => field.label), [
+    '制度符合性描述', '实际证据', '适用性', '符合性', '备注',
+  ]);
+  assert.deepEqual(onlyChanged.previewRows[0].importFields.map(field => field.changed), [ true, false, false, false, false ]);
+  assert.deepEqual(onlyChanged.previewRows[0].importFields.map(field => field.preservedBlank), [ false, false, true, true, true ]);
 });
 
 test('previews a branch import against the selected branch and excludes global-only fields', async () => {
@@ -1359,7 +1377,19 @@ test('data-import-review view renders validation errors and disables submit butt
       cloudGroups: [],
       cloudCenters: [],
       matches: [],
-      previewRows: [],
+      previewRows: [ {
+        standardNumber: '31168-2023-16002',
+        clauseNumber: '16.1.1 a)',
+        sourceSheet: '标准甲',
+        importFields: [ {
+          key: 'applicability',
+          label: '适用性',
+          beforeSegments: [ { text: '适用', changed: false } ],
+          afterSegments: [ { text: '适用', changed: false } ],
+          changed: false,
+          preservedBlank: true,
+        } ],
+      } ],
       previewChangedOnly: false,
       previewPagination: { page: 1, pageSize: 20, total: 0, pageCount: 1, first: 0, last: 0 },
       validationErrors: [ {
@@ -1396,5 +1426,6 @@ test('data-import-review view renders validation errors and disables submit butt
   );
   assert.match(html, /导入校验未通过/);
   assert.match(html, /云服务商定义的物理访问设备：具体内容/);
+  assert.match(html, /留空不变/);
   assert.match(html, /disabled\s+id="applyImportButton"/);
 });

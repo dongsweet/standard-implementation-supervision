@@ -201,6 +201,7 @@ function buildImportChanges(row, currentItem, { branchImport = false } = {}) {
       before: currentItem.current_actual_evidence || '',
       after: row.actualEvidence || '',
       provided: Boolean(row.actualEvidence),
+      alwaysPreview: true,
     },
     {
       key: 'applicability',
@@ -208,6 +209,7 @@ function buildImportChanges(row, currentItem, { branchImport = false } = {}) {
       before: APPLICABILITY_LABELS[currentItem.current_applicability || 'unspecified'] || '未标记',
       after: row.applicability == null ? '' : APPLICABILITY_LABELS[row.applicability] || '未标记',
       provided: row.applicability != null,
+      alwaysPreview: true,
     },
     {
       key: 'status',
@@ -215,6 +217,7 @@ function buildImportChanges(row, currentItem, { branchImport = false } = {}) {
       before: STATUS_LABELS[currentItem.current_status || 'unassessed'] || '未标记',
       after: row.answerStatus == null ? '' : STATUS_LABELS[row.answerStatus] || '未标记',
       provided: row.answerStatus != null,
+      alwaysPreview: true,
     },
     {
       key: 'is_key',
@@ -229,11 +232,29 @@ function buildImportChanges(row, currentItem, { branchImport = false } = {}) {
       before: currentItem.current_answer_notes || '',
       after: row.answerNotes || '',
       provided: Boolean(row.answerNotes),
+      alwaysPreview: true,
     },
   ];
+  if (!candidates.some(field => field.provided)) return [];
   return candidates
-    .filter(field => field.provided)
-    .map(field => ({ ...field, ...compareText(field.before, field.after) }));
+    .filter(field => field.provided || field.alwaysPreview)
+    .map(field => {
+      if (!field.provided) {
+        const preservedAfter = field.before;
+        return {
+          ...field,
+          after: preservedAfter,
+          preservedBlank: true,
+          ...compareText(field.before, preservedAfter),
+          changed: false,
+        };
+      }
+      return {
+        ...field,
+        preservedBlank: false,
+        ...compareText(field.before, field.after),
+      };
+    });
 }
 
 function sourceItemMap(items) {
