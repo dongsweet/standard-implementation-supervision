@@ -240,17 +240,21 @@ test('renders joint review page with a single optional scope filter', { skip: !e
   assert.doesNotMatch(html, /objectId is not defined/);
 });
 
-test('provides context links to the joint review workbench from plans, objects, and standard items', () => {
+test('hides joint review entry links from navigation, plans, objects, and standard items while keeping the workbench view', () => {
+  const layoutView = fs.readFileSync(path.join(viewRoot, 'layout.ejs'), 'utf8');
+  const homeView = fs.readFileSync(path.join(viewRoot, 'home/index.ejs'), 'utf8');
   const planView = fs.readFileSync(path.join(viewRoot, 'supervision-definitions/index.ejs'), 'utf8');
   const objectView = fs.readFileSync(path.join(viewRoot, 'supervision-center-objects/index.ejs'), 'utf8');
   const standardView = fs.readFileSync(path.join(viewRoot, 'standards/version.ejs'), 'utf8');
   const jointView = fs.readFileSync(path.join(viewRoot, 'joint-reviews/index.ejs'), 'utf8');
-  assert.match(planView, /detailJointReviewLink/);
-  assert.match(planView, /\/joint-reviews\?definitionId=/);
-  assert.match(objectView, /\/joint-reviews\?objectId=/);
+  assert.doesNotMatch(layoutView, /\/joint-reviews/);
+  assert.doesNotMatch(homeView, /\/joint-reviews/);
+  assert.doesNotMatch(planView, /detailJointReviewLink/);
+  assert.doesNotMatch(planView, /\/joint-reviews/);
+  assert.doesNotMatch(objectView, /\/joint-reviews/);
   assert.match(objectView, /href="\/supervision-definitions\?objectId=<%= encodeURIComponent\(row\.id\) %>"/);
   assert.doesNotMatch(objectView, /href="\/supervision-definitions\?search=<%= encodeURIComponent\(row\.canonical_name\) %>"/);
-  assert.match(standardView, /\/joint-reviews\?standardItemId=/);
+  assert.doesNotMatch(standardView, /\/joint-reviews/);
   assert.match(jointView, /规则先生成候选/);
   assert.match(jointView, /AI 提供辅助判断/);
   assert.match(jointView, /所有结论由人工确认/);

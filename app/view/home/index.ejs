@@ -32,7 +32,7 @@ const hasHomeProject = Boolean(homeCurrentProject && homeCaps.canReadCurrentProj
       <div class="card-header"><h3 class="card-title">监督定义去重复核</h3></div>
       <div class="card-body">
         <p>规则筛选和 AI 分析用于提供候选及差异说明；只有人工确认才会建立逻辑归并。</p>
-        <% if (homeCaps.globalRead) { %><a class="btn btn-primary" href="/dedupe">打开候选复核</a><% } else if (hasHomeProject) { %><a class="btn btn-primary" href="/joint-reviews?projectId=<%= encodeURIComponent(homeCurrentProject.id) %>">进入项目复核</a><% } %>
+        <% if (homeCaps.globalRead) { %><a class="btn btn-primary" href="/dedupe">打开候选复核</a><% } else if (hasHomeProject) { %><a class="btn btn-primary" href="/standard-joint-check">进入监督设计</a><% } %>
       </div>
     </div>
   </div>

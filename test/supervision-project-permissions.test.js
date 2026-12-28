@@ -109,7 +109,7 @@ test('chapter owner object list is project scoped and read-only', { skip: !ejs }
     csrf: 'test-token',
   });
   assert.match(html, /终端安全/);
-  assert.match(html, /joint-reviews\?objectId=object-1&amp;projectId=project-1/);
+  assert.doesNotMatch(html, /joint-reviews\?/);
   assert.doesNotMatch(html, /对象去重复核/);
   assert.doesNotMatch(html, /拆分草案/);
   assert.doesNotMatch(html, />整理<\//);

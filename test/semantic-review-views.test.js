@@ -22,10 +22,7 @@ test('exposes semantic review controls and chapter-level pending prompts', () =>
   const service = fs.readFileSync(path.join(__dirname, '../app/service/jointReview.js'), 'utf8');
   assert.match(service, /scan_semantic_joint_review/);
   assert.match(service, /promptVersion: 'semantic-inspection-v1'/);
-  assert.match(answers, /project\.project_id/);
-  assert.match(answers, /chapter\.semantic_pending_count && chapter\.chapter_id/);
-  assert.match(answers, /条语义判同待复核/);
-  assert.match(answers, /全项目语义判同/);
-  assert.match(answers, /扫描整个项目，不限制在当前章节/);
-  assert.match(answers, /reviewType=semantic_duplicate/);
+  assert.doesNotMatch(answers, /\/joint-reviews/);
+  assert.doesNotMatch(answers, /全项目语义判同/);
+  assert.doesNotMatch(answers, /条语义判同待复核/);
 });

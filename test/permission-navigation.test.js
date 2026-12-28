@@ -73,7 +73,7 @@ test('operator menu hides global and project-admin-only destinations', { skip: !
   assert.match(html, /href="\/branch-answers"/);
   assert.match(html, /分支应答/);
   assert.match(html, /href="\/supervision-executions"/);
-  assert.match(html, /href="\/joint-reviews\?projectId=project-1"/);
+  assert.doesNotMatch(html, /href="\/joint-reviews/);
   assert.match(html, /href="\/supervision-definitions"/);
   assert.match(html, /href="\/supervision-center-objects"/);
   assert.doesNotMatch(html, /href="\/standards"/);
