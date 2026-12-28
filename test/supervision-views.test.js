@@ -59,7 +59,7 @@ test('keeps the plan list project-neutral, compact, and filterable', () => {
   assert.match(planView, /padStart\(3, '0'\)/);
   assert.match(planView, /<td><strong><%= definition\.object_name %><\/strong><\/td>/);
   assert.doesNotMatch(planView, /<%= definition\.scope \|\| '-' %>/);
-  assert.match(planView, /<div title="<%= definition\.description %>" style="display:-webkit-box;[\s\S]*-webkit-line-clamp:4/);
+  assert.match(planView, /<div style="max-width:34rem; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1\.55"><%= definition\.description %><\/div>/);
   assert.match(planView, /definition\.scope \? \[ \[ '检查范围', definition\.scope \] \] : \[\]/);
   assert.match(planView, /\['对象分类', definition\.object_category \|\| '未指定'\]/);
   assert.match(planView, /\['检查层面', definition\.check_layer \|\| '未指定'\]/);

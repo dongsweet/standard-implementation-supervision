@@ -15,7 +15,8 @@ test('removes the empty internal scope placeholder below plan objects', () => {
   assert.doesNotMatch(planView, /<%= definition\.scope \|\| '-' %>/);
 });
 
-test('wraps plan descriptions instead of truncating them to one line', () => {
-  assert.match(planView, /title="<%= definition\.description %>"[\s\S]*white-space:normal[\s\S]*-webkit-line-clamp:4/);
+test('displays full plan descriptions with preserved line breaks instead of clamping', () => {
+  assert.match(planView, /style="max-width:34rem; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1\.55"><%= definition\.description %><\/div>/);
+  assert.doesNotMatch(planView, /-webkit-line-clamp:4/);
   assert.doesNotMatch(planView, /class="text-truncate" style="max-width:300px" title="<%= definition\.description %>"/);
 });
