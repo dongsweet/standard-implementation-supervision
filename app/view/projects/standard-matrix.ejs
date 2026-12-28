@@ -232,10 +232,10 @@ const formatPlanNo = value => value ? String(value).padStart(3, '0') : '未编�
             <% } %>
             <details class="mt-2" open>
               <summary class="small text-secondary">应答详情</summary>
-              <div class="matrix-copy small mt-2">
-                <% if (item.compliance_description) { %><div><strong>符合性：</strong><%= item.compliance_description %></div><% } %>
-                <% if (item.actual_evidence) { %><div><strong>实际证据：</strong><%= item.actual_evidence %></div><% } %>
-                <% if (item.answer_notes) { %><div><strong>应答备注：</strong><%= item.answer_notes %></div><% } %>
+              <div class="d-flex flex-column gap-1 small mt-1">
+                <% if (item.compliance_description) { %><div class="matrix-copy"><strong>符合性：</strong><%= String(item.compliance_description).trim() %></div><% } %>
+                <% if (item.actual_evidence) { %><div class="matrix-copy"><strong>实际证据：</strong><%= String(item.actual_evidence).trim() %></div><% } %>
+                <% if (item.answer_notes) { %><div class="matrix-copy"><strong>应答备注：</strong><%= String(item.answer_notes).trim() %></div><% } %>
                 <% if (!item.compliance_description && !item.actual_evidence && !item.answer_notes) { %><span class="matrix-empty">暂无应答详情</span><% } %>
               </div>
             </details>

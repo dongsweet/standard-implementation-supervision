@@ -140,6 +140,8 @@ test('renders the supervision design workbench with reuse-first linking, policy,
   assert.match(html, /id="answerEditorModal-item-1"/);
   assert.match(html, />查看证据（2）<\/button>/);
   assert.match(html, /action="\/standard-joint-check\/version-1\/projects\/project-1\/standard-items\/item-1\/review-note"/);
+  assert.doesNotMatch(html, /<summary class="small text-secondary">应答详情<\/summary>\s*<div class="matrix-copy/);
+  assert.match(html, /<div class="matrix-copy"><strong>符合性：<\/strong>制度已落实<\/div>/);
 });
 
 test('hides design and answer editing for items marked not required in the catalog', { skip: !ejs }, async () => {
