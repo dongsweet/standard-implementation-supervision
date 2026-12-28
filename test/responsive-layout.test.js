@@ -95,7 +95,7 @@ test('keeps the compact answer table inside the viewport without horizontal navi
   assert.match(view, /\.answer-page-shell, \.answer-page-shell > \.card, \.answer-items-table-wrap \{ min-width: 0; max-width: 100%; \}/);
   assert.match(view, /\.answer-items-table-wrap \{ overflow-x: auto; overscroll-behavior-inline: contain;/);
   const sharedStyle = fs.readFileSync(path.join(root, 'projects/partials/answer-table-style.ejs'), 'utf8');
-  assert.match(sharedStyle, /\.answer-shared-table \{ width:100%; min-width:0; table-layout:fixed; font-size:\.82rem; \}/);
+  assert.match(sharedStyle, /\.answer-shared-table \{ width:100%; min-width:0; table-layout:fixed; font-size:\.93rem; \}/);
   assert.match(view, /include\('\.\/partials\/answer-table-style'\)/);
   assert.doesNotMatch(view, /answer-item-row > td:last-child \{ position:sticky/);
   assert.doesNotMatch(view, /id="scrollAnswerActions"/);
@@ -129,7 +129,7 @@ test('keeps the shared answer editor compact with a fixed footer and wider descr
   assert.match(view, /<div class="col-md-4">[\s\S]*name="actualEvidence" rows="7"/);
   assert.doesNotMatch(view, /expectedEvidence|所需证据/);
   assert.match(view, /\.answer-editor-modal \.answer-editor-description \{ min-height:9rem; \}/);
-  assert.match(view, /\.answer-editor-modal \.answer-editor-summary \{[\s\S]*font-size:\.78rem/);
+  assert.match(view, /\.answer-editor-modal \.answer-editor-summary \{[\s\S]*font-size:\.89rem/);
 });
 
 test('shares one answer editor between chapter answers and chapter review', () => {
@@ -176,4 +176,14 @@ test('provides a persistent desktop sidebar collapse control and mobile drawer t
   assert.match(layout, /document\.body\.classList\.toggle\('sidebar-open'\)/);
   assert.match(layout, /\.app-content \{ min-width:0; padding:1rem 1\.5rem 1\.5rem; \}/);
   assert.match(layout, /\.app-content > \.container-fluid \{ min-width:0; width:100%; \}/);
+});
+
+test('uses a compact 14px base typography scale across layout and login views', () => {
+  const layout = fs.readFileSync(path.join(root, 'layout.ejs'), 'utf8');
+  const login = fs.readFileSync(path.join(root, 'auth/login.ejs'), 'utf8');
+  assert.match(layout, /html \{ font-size:87\.5%; \}/);
+  assert.match(layout, /--lte-sidebar-width:220px;/);
+  assert.match(layout, /\.badge \{ --bs-badge-font-size:\.84em; font-size:clamp\(11\.5px,var\(--bs-badge-font-size\),13px\); \}/);
+  assert.match(layout, /\.app-content-header h3 \{ font-size:1\.45rem; \}/);
+  assert.match(login, /html\{font-size:87\.5%;\}/);
 });
