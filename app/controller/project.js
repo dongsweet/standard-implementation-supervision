@@ -48,9 +48,23 @@ class ProjectController extends Controller {
     }
     requireProject(this.ctx, currentProject.id);
     const overview = await this.ctx.service.project.getProjectAnswerOverview(currentProject.id);
+    const exportStandards = await Promise.all((overview.standards || []).map(async standard => {
+      const chapters = await this.ctx.service.answerExport.repository.listChapters({
+        projectId: currentProject.id,
+        standardVersionId: standard.standard_version_id,
+      });
+      return {
+        standardVersionId: standard.standard_version_id,
+        scopeLabel: [ standard.standard_code, standard.standard_name, standard.version ].filter(Boolean).join(' · '),
+        actionExcel: `/chapter-answers/${standard.standard_version_id}/export/excel`,
+        actionArchive: `/chapter-answers/${standard.standard_version_id}/export/archive`,
+        chapterOptions: chapters.map(chapter => ({ code: chapter.code, name: chapter.name })),
+      };
+    }));
     await this.ctx.render('projects/answer-overview', {
       title: '章节应答',
       ...overview,
+      exportStandards,
       csrf: this.ctx.csrf,
       canImport: canWriteProject(this.ctx.state.roles || [], currentProject.id),
     });

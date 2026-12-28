@@ -1,0 +1,26 @@
+<% const importProjectId = String(projectId || ''); %>
+<div class="modal fade" id="answerImportModal" tabindex="-1" aria-labelledby="answerImportModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" action="/projects/<%= importProjectId %>/data-imports" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="answerImportModalLabel">导入应答数据</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-secondary">按单元格导入：请使用系统下载的官方标准化导入模板（.xlsx）。标准化编号与条款号仅用于定位且须一一对应；其他应答列仅更新填写的单元格，留空保持项目原值。上传后先预览校验再确认写入。</p>
+          <input class="form-control" type="file" name="file" accept=".xlsx" required>
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+            <div class="form-text m-0">应答赋值须按“赋值键：赋值内容”格式填写（中文冒号“：”）；无占位符条款不会写入赋值。</div>
+            <a class="btn btn-sm btn-outline-secondary" href="/projects/<%= importProjectId %>/answer-template">下载导入模板</a>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+          <button class="btn btn-primary" type="submit">上传并预览</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

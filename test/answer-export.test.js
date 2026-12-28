@@ -137,13 +137,72 @@ test('export routes and modal checkbox selection are wired', () => {
 test('chapter answer header exposes import and template download without chapter check', () => {
   const root = path.join(__dirname, '..');
   const chapterView = fs.readFileSync(path.join(root, 'app/view/projects/answer-standard.ejs'), 'utf8');
+  const overviewView = fs.readFileSync(path.join(root, 'app/view/projects/answer-overview.ejs'), 'utf8');
+  const importModal = fs.readFileSync(path.join(root, 'app/view/projects/partials/answer-import-modal.ejs'), 'utf8');
   const importController = fs.readFileSync(path.join(root, 'app/controller/projectWorkbookImport.js'), 'utf8');
   assert.doesNotMatch(chapterView, /href="\/standard-joint-check\//);
   assert.doesNotMatch(chapterView, />章节核对<\/a>/);
+  assert.match(chapterView, /data-bs-target="#answerExportModal">导出<\/button>/);
   assert.match(chapterView, /data-bs-target="#answerImportModal">导入<\/button>/);
-  assert.match(chapterView, /id="answerImportModal"/);
-  assert.match(chapterView, /href="\/projects\/<%= currentProject\.id %>\/answer-template">下载导入模板<\/a>/);
+  assert.match(chapterView, /include\('\.\/partials\/answer-import-modal'/);
+  assert.match(overviewView, /data-bs-target="#answerExportModal">导出<\/button>/);
+  assert.match(overviewView, /data-bs-target="#answerImportModal">导入<\/button>/);
+  assert.doesNotMatch(overviewView, />下载应答导入模板<\/a>/);
+  assert.doesNotMatch(overviewView, />导入应答数据<\/button>/);
+  assert.match(overviewView, /include\('\.\/partials\/answer-export-modal'/);
+  assert.match(overviewView, /include\('\.\/partials\/answer-import-modal'/);
+  assert.match(importModal, /id="answerImportModal"/);
+  assert.match(importModal, /href="\/projects\/<%= importProjectId %>\/answer-template">下载导入模板<\/a>/);
+  assert.match(importModal, /赋值键：赋值内容/);
   assert.match(importController, /工作簿中存在空值或无效值/);
+});
+
+test('answer-overview renders aligned export/import controls and shared modals', async t => {
+  let ejs;
+  try {
+    ejs = require('ejs');
+  } catch (error) {
+    if (error.code === 'MODULE_NOT_FOUND') {
+      t.skip('ejs not installed locally');
+      return;
+    }
+    throw error;
+  }
+  const html = await ejs.renderFile(
+    path.join(__dirname, '../app/view/projects/answer-overview.ejs'),
+    {
+      project: { id: 'proj-1', name: '多云统管' },
+      standards: [ {
+        standard_version_id: 'sv-1',
+        standard_code: 'GB/T 31168',
+        standard_name: '信息安全技术 云计算服务安全能力要求',
+        version: '2023',
+        item_count: 653,
+        response_required_count: 527,
+        answered_count: 527,
+        satisfied_count: 513,
+        partially_satisfied_count: 6,
+        not_satisfied_count: 3,
+      } ],
+      exportStandards: [ {
+        standardVersionId: 'sv-1',
+        scopeLabel: 'GB/T 31168 · 信息安全技术 云计算服务安全能力要求 · 2023',
+        actionExcel: '/chapter-answers/sv-1/export/excel',
+        actionArchive: '/chapter-answers/sv-1/export/archive',
+        chapterOptions: [ { code: '16', name: '物理与环境安全' } ],
+      } ],
+      canImport: true,
+      csrf: 'csrf-token',
+    },
+    { async: true },
+  );
+  assert.match(html, /data-bs-target="#answerExportModal">导出<\/button>/);
+  assert.match(html, /data-bs-target="#answerImportModal">导入<\/button>/);
+  assert.match(html, /id="answerExportModal"/);
+  assert.match(html, /id="answerImportModal"/);
+  assert.match(html, /action="\/projects\/proj-1\/data-imports"/);
+  assert.match(html, /href="\/projects\/proj-1\/answer-template">下载导入模板<\/a>/);
+  assert.doesNotMatch(html, /下载应答导入模板/);
 });
 
 test('export 与页面筛选互不影响', () => {

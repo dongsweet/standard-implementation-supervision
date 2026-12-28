@@ -1,16 +1,23 @@
 <%
-const exportChapters = Array.isArray(chapterOptions) ? chapterOptions : [];
+const exportStandards = Array.isArray(typeof standardOptions === 'undefined' ? null : standardOptions)
+  ? standardOptions
+  : [];
+const initialStandard = exportStandards[0] || null;
+const exportChapters = initialStandard
+  ? (Array.isArray(initialStandard.chapterOptions) ? initialStandard.chapterOptions : [])
+  : (Array.isArray(chapterOptions) ? chapterOptions : []);
 const exportDefaultCodes = new Set(
   (Array.isArray(defaultChapterCodes) ? defaultChapterCodes : [])
     .map(code => String(code || ''))
     .filter(Boolean)
 );
 if (!exportDefaultCodes.size) {
-  exportChapters.slice(0, 1).forEach(chapter => exportDefaultCodes.add(String(chapter.code)));
+  (initialStandard ? exportChapters : exportChapters.slice(0, 1))
+    .forEach(chapter => exportDefaultCodes.add(String(chapter.code)));
 }
-const exportActionExcel = String(actionExcel || '');
-const exportActionArchive = String(actionArchive || '');
-const exportScopeLabel = String(scopeLabel || '');
+const exportActionExcel = String(initialStandard ? initialStandard.actionExcel : (actionExcel || ''));
+const exportActionArchive = String(initialStandard ? initialStandard.actionArchive : (actionArchive || ''));
+const exportScopeLabel = String(initialStandard ? initialStandard.scopeLabel : (scopeLabel || ''));
 %>
 <div class="modal fade answer-export-modal" id="answerExportModal" tabindex="-1" aria-labelledby="answerExportModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
@@ -20,11 +27,21 @@ const exportScopeLabel = String(scopeLabel || '');
         <div class="modal-header">
           <div>
             <h2 class="modal-title fs-5" id="answerExportModalLabel">导出应答与证据</h2>
-            <div class="small text-secondary"><%= exportScopeLabel %></div>
+            <div class="small text-secondary" data-answer-export-scope><%= exportScopeLabel %></div>
           </div>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
         </div>
         <div class="modal-body">
+          <% if (exportStandards.length > 1) { %>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold" for="answerExportStandardSelect">选择导出规范</label>
+              <select class="form-select form-select-sm" id="answerExportStandardSelect" data-answer-export-standard>
+                <% exportStandards.forEach((standard, index) => { %>
+                  <option value="<%= index %>"><%= standard.scopeLabel %></option>
+                <% }) %>
+              </select>
+            </div>
+          <% } %>
           <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <strong class="small">选择导出章节</strong>
             <span class="small text-secondary">已选 <span data-answer-export-count>0</span> 章</span>
@@ -49,8 +66,8 @@ const exportScopeLabel = String(scopeLabel || '');
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
-          <button type="submit" class="btn btn-outline-primary" formaction="<%= exportActionExcel %>">导出应答 Excel</button>
-          <button type="submit" class="btn btn-primary" formaction="<%= exportActionArchive %>">导出应答及证据压缩包</button>
+          <button type="submit" class="btn btn-outline-primary" data-answer-export-excel formaction="<%= exportActionExcel %>">导出应答 Excel</button>
+          <button type="submit" class="btn btn-primary" data-answer-export-archive formaction="<%= exportActionArchive %>">导出应答及证据压缩包</button>
         </div>
       </form>
     </div>
@@ -66,6 +83,12 @@ const exportScopeLabel = String(scopeLabel || '');
 (() => {
   const modal = document.getElementById('answerExportModal');
   if (!modal) return;
+  const standardOptions = <%- JSON.stringify(exportStandards).replace(/</g, '\\u003c') %>;
+  const form = modal.querySelector('#answerExportForm');
+  const standardSelect = modal.querySelector('[data-answer-export-standard]');
+  const scopeEl = modal.querySelector('[data-answer-export-scope]');
+  const excelButton = modal.querySelector('[data-answer-export-excel]');
+  const archiveButton = modal.querySelector('[data-answer-export-archive]');
   const chapters = modal.querySelector('[data-answer-export-chapters]');
   const count = modal.querySelector('[data-answer-export-count]');
   const allButton = modal.querySelector('[data-answer-export-all]');
@@ -80,6 +103,37 @@ const exportScopeLabel = String(scopeLabel || '');
       button.disabled = checked === 0;
     });
   };
+  const renderStandard = index => {
+    const selected = standardOptions[Number(index)];
+    if (!selected || !chapters) return;
+    if (form) form.action = selected.actionExcel;
+    if (excelButton) excelButton.setAttribute('formaction', selected.actionExcel);
+    if (archiveButton) archiveButton.setAttribute('formaction', selected.actionArchive);
+    if (scopeEl) scopeEl.textContent = selected.scopeLabel || '';
+    chapters.innerHTML = '';
+    (selected.chapterOptions || []).forEach(chapter => {
+      const label = document.createElement('label');
+      label.className = 'answer-export-chapter';
+      const input = document.createElement('input');
+      input.className = 'form-check-input';
+      input.type = 'checkbox';
+      input.name = 'chapterCodes';
+      input.value = String(chapter.code || '');
+      input.checked = true;
+      const span = document.createElement('span');
+      const strong = document.createElement('strong');
+      strong.textContent = String(chapter.code || '');
+      span.appendChild(strong);
+      span.appendChild(document.createTextNode(` · ${String(chapter.name || '')}`));
+      label.appendChild(input);
+      label.appendChild(span);
+      chapters.appendChild(label);
+    });
+    sync();
+  };
+  standardSelect?.addEventListener('change', event => {
+    renderStandard(event.target.value);
+  });
   chapters?.addEventListener('change', event => {
     if (event.target.matches('input[name="chapterCodes"]')) sync();
   });

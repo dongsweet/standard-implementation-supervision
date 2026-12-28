@@ -32,8 +32,10 @@ test('keeps PDF review actions on one desktop row with readable button widths', 
 test('renders field-level import comparisons with partial highlighting', () => {
   const view = fs.readFileSync(path.join(root, 'projects/data-import-review.ejs'), 'utf8');
   const overviewView = fs.readFileSync(path.join(root, 'projects/answer-overview.ejs'), 'utf8');
+  const importModal = fs.readFileSync(path.join(root, 'projects/partials/answer-import-modal.ejs'), 'utf8');
   const manageView = fs.readFileSync(path.join(root, 'projects/manage.ejs'), 'utf8');
-  assert.match(overviewView, /按单元格导入/);
+  assert.match(overviewView, /include\('\.\/partials\/answer-import-modal'/);
+  assert.match(importModal, /按单元格导入/);
   assert.match(manageView, /其他应答列只有填写的单元格会更新/);
   assert.match(view, /导入内容预览/);
   assert.match(view, /isBranchImport \? '分支当前值' : '当前值'/);
