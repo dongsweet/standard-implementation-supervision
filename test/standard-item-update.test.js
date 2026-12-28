@@ -1,5 +1,7 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const StandardCatalogRepository = require('../app/repository/standardCatalog');
@@ -53,4 +55,10 @@ test('returns null without updating when the standard item does not exist', asyn
   assert.equal(result, null);
   assert.ok(calls.includes('ROLLBACK'));
   assert.ok(!calls.includes('COMMIT'));
+});
+
+test('binds camelCase responseRequirement into the catalog item edit modal payload', () => {
+  const view = fs.readFileSync(path.join(__dirname, '../app/view/standards/version.ejs'), 'utf8');
+  assert.match(view, /responseRequirement:\s*item\.responseRequirement\b/);
+  assert.doesNotMatch(view, /responseRequirement:\s*item\.response_requirement\s*\|\|\s*'required'/);
 });
