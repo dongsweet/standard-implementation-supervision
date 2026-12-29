@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const { ALLOWED_EXTENSIONS } = require('../app/lib/evidenceFile');
 
 module.exports = appInfo => {
   const config = exports;
@@ -12,10 +13,10 @@ module.exports = appInfo => {
     fileSize: '50mb',
     fields: 20,
     fieldSize: '1mb',
-    fileExtensions: [
+    fileExtensions: Array.from(new Set([
+      ...ALLOWED_EXTENSIONS,
       '.xlsx', '.tsv', '.csv', '.txt', '.pdf',
-      '.png', '.jpg', '.jpeg', '.webp', '.docx', '.pptx',
-    ],
+    ])),
   };
   // Egg checks CSRF before multipart parsing, so file uploads use the same-origin
   // referer check while regular forms continue to use the token.

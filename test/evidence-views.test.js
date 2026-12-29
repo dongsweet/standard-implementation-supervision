@@ -111,7 +111,7 @@ test('exposes the evidence library without the construction placeholder', () => 
   assert.doesNotMatch(layout, /证据材料<span class="badge[^>]*>建设中/);
   assert.match(view, /id="evidenceUploadModal"/);
   assert.match(view, /相同文件内容只保存一份/);
-  assert.match(view, /accept="\.pdf,\.png,\.jpg,\.jpeg,\.webp,\.docx,\.xlsx,\.pptx,\.txt,\.csv"/);
+  assert.match(view, /accept="[^"]*\.vsd,[^"]*\.vsdx,[^"]*\.zip/);
   assert.match(view, /历史导入的名称记录，尚无附件/);
   assert.match(view, /action="\/evidence\/<%= row\.id %>\/review"/);
   assert.match(view, /data-evidence-copy/);

@@ -8,15 +8,29 @@ const DIRECT_MIME_TYPES = Object.freeze({
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.bmp': 'image/bmp',
   '.mp4': 'video/mp4',
   '.txt': 'text/plain; charset=utf-8',
   '.csv': 'text/csv; charset=utf-8',
+  '.tsv': 'text/plain; charset=utf-8',
+  '.md': 'text/plain; charset=utf-8',
+  '.log': 'text/plain; charset=utf-8',
+  '.json': 'text/plain; charset=utf-8',
+  '.yaml': 'text/plain; charset=utf-8',
+  '.yml': 'text/plain; charset=utf-8',
+  '.conf': 'text/plain; charset=utf-8',
+  '.cfg': 'text/plain; charset=utf-8',
+  '.ini': 'text/plain; charset=utf-8',
+  '.sql': 'text/plain; charset=utf-8',
 });
 const CONVERTIBLE_EXTENSIONS = new Set([
   '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.rtf',
 ]);
 const DOWNLOAD_ONLY_EXTENSIONS = new Set([
-  '.zip', '.rar', '.7z', '.chm', '.pcapng', '.jar', '.vsdx',
+  '.zip', '.rar', '.7z', '.tar', '.gz', '.tgz', '.chm', '.pcap', '.pcapng', '.jar',
+  '.vsd', '.vsdx', '.xmind', '.emmx', '.drawio', '.wps', '.et', '.dps', '.ofd',
+  '.tif', '.tiff', '.xml', '.eml',
 ]);
 
 function evidenceExtension(filename, mimeType = '') {

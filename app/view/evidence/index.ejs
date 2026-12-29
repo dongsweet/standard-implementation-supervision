@@ -733,7 +733,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   <form method="post" action="/evidence" enctype="multipart/form-data" id="evidenceUploadForm"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>">
     <div class="modal-header"><div><h2 class="modal-title fs-5" id="evidenceUploadTitle">上传证据</h2><div class="small text-secondary">上传后进入待审核状态。相同文件内容只保存一份。</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
     <div class="modal-body"><div class="row g-3">
-      <div class="col-12"><label class="form-label" for="evidenceFile">文件</label><input class="form-control" id="evidenceFile" name="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx,.txt,.csv" required><div class="form-text">支持 PDF、PNG、JPEG、WebP、DOCX、XLSX、PPTX、TXT、CSV，最大 50 MB。</div></div>
+      <div class="col-12"><label class="form-label" for="evidenceFile">文件</label><input class="form-control" id="evidenceFile" name="file" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.rtf,.wps,.et,.dps,.ofd,.vsd,.vsdx,.xmind,.emmx,.drawio,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,.zip,.rar,.7z,.tar,.gz,.tgz,.txt,.csv,.tsv,.md,.log,.json,.xml,.yaml,.yml,.conf,.cfg,.ini,.sql,.eml,.mp4,.pcap,.pcapng,.chm" required><div class="form-text">支持常见文档（PDF/Office/WPS/OFD/RTF）、拓扑与导图（VSD/VSDX/XMind/Draw.io/EMMX）、图片（PNG/JPG/WebP/GIF/BMP/TIFF）、压缩包（ZIP/RAR/7Z/TAR/GZ/TGZ）、文本日志配置（TXT/CSV/MD/LOG/JSON/XML/YAML/CONF/SQL/EML）以及 MP4、PCAP/PCAPNG、CHM，最大 50 MB。</div></div>
       <div class="col-12"><label class="form-label" for="evidenceName">证据名称</label><input class="form-control" id="evidenceName" name="name" maxlength="500" required><div class="form-text">保存后自动生成证据编号。</div></div>
       <div class="col-12">
         <label class="form-label" for="evidenceUploadCategoryTrigger">目录</label>
@@ -785,8 +785,8 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
         <div class="modal-body">
           <div class="small text-secondary mb-2">当前文件：<span id="evidenceReplaceCurrent"></span></div>
           <label class="form-label" for="evidenceReplaceFile">新文件</label>
-          <input class="form-control" id="evidenceReplaceFile" name="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx,.txt,.csv" required>
-          <div class="form-text">支持 PDF、PNG、JPEG、WebP、DOCX、XLSX、PPTX、TXT、CSV，最大 50 MB。</div>
+          <input class="form-control" id="evidenceReplaceFile" name="file" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.rtf,.wps,.et,.dps,.ofd,.vsd,.vsdx,.xmind,.emmx,.drawio,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,.zip,.rar,.7z,.tar,.gz,.tgz,.txt,.csv,.tsv,.md,.log,.json,.xml,.yaml,.yml,.conf,.cfg,.ini,.sql,.eml,.mp4,.pcap,.pcapng,.chm" required>
+          <div class="form-text">支持常见文档（PDF/Office/WPS/OFD/RTF）、拓扑与导图（VSD/VSDX/XMind/Draw.io/EMMX）、图片（PNG/JPG/WebP/GIF/BMP/TIFF）、压缩包（ZIP/RAR/7Z/TAR/GZ/TGZ）、文本日志配置（TXT/CSV/MD/LOG/JSON/XML/YAML/CONF/SQL/EML）以及 MP4、PCAP/PCAPNG、CHM，最大 50 MB。</div>
           <div class="alert alert-warning mt-3 mb-0">
             替换后生成新的文件版本并进入待审核状态。证据名称、编号、目录、原始来源和说明保持不变；旧版本保留，已有应答和检查仍固定引用旧版本。
           </div>
