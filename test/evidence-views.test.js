@@ -315,3 +315,17 @@ test('shows original evidence sources in candidate review and keeps duplicate go
   assert.doesNotMatch(duplicateView, /method="post"/);
   assert.match(duplicateController, /requireProject\(this\.ctx, project\.id\)/);
 });
+
+test('supports dragging local files directly onto directories, folder cards, and the active directory table', () => {
+  const view = fs.readFileSync(path.join(root, 'evidence/index.ejs'), 'utf8');
+  assert.match(view, /data-file-drop-id="<%= category\.id %>"/);
+  assert.match(view, /data-evidence-drop-banner/);
+  assert.match(view, /const isExternalFileDrag = event =>/);
+  assert.match(view, /const resolveFileDropTarget = node =>/);
+  assert.match(view, /const uploadDroppedFiles = async/);
+  assert.match(view, /松开即可上传到「\$\{target\.label\}」/);
+  assert.match(view, /正在上传到「\$\{label\}」/);
+  assert.match(view, /暂不支持直接拖入文件夹/);
+  assert.match(view, /fetch\('\/evidence', \{/);
+  assert.match(view, /const nextFolderSection = documentFragment\.querySelector\('\.evidence-folder-section'\)/);
+});

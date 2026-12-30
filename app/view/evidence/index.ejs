@@ -247,6 +247,11 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   .evidence-sidebar-row:hover { background:var(--bs-tertiary-bg); }
   .evidence-sidebar-row.is-current { background:rgba(var(--bs-primary-rgb),.1); }
   .evidence-sidebar-row.is-drop-target { outline:2px solid var(--bs-primary); outline-offset:-2px; background:rgba(var(--bs-primary-rgb),.14); }
+  .evidence-sidebar-row.is-file-drop-target { outline:2px dashed var(--bs-primary); outline-offset:-2px; background:rgba(var(--bs-primary-rgb),.14); }
+  .evidence-folder-card.is-file-drop-target { border-color:var(--bs-primary); outline:2px dashed var(--bs-primary); outline-offset:-2px; background:rgba(var(--bs-primary-rgb),.08); box-shadow:0 .25rem .9rem rgba(var(--bs-primary-rgb),.18); }
+  .evidence-table-card.is-file-drop-target { border-color:var(--bs-primary); outline:2px dashed var(--bs-primary); outline-offset:-2px; box-shadow:inset 0 0 0 9999px rgba(var(--bs-primary-rgb),.04); }
+  .evidence-drop-upload-banner { position:fixed; left:50%; bottom:1.25rem; z-index:1090; transform:translateX(-50%); display:inline-flex; align-items:center; gap:.5rem; max-width:min(92vw,42rem); padding:.55rem .95rem; border:1px solid rgba(var(--bs-primary-rgb),.35); border-radius:999px; background:var(--bs-body-bg); color:var(--bs-body-color); box-shadow:0 .5rem 1.4rem rgba(15,23,42,.18); font-size:.9rem; pointer-events:none; }
+  .evidence-drop-upload-banner[hidden] { display:none; }
   .evidence-sidebar-node-toggle { width:1.25rem; height:1.35rem; flex:0 0 auto; display:inline-grid; place-items:center; padding:0; border:0; background:transparent; color:var(--bs-secondary-color); }
   .evidence-sidebar-node-toggle.is-leaf { visibility:hidden; }
   .evidence-sidebar-node-toggle-icon { display:inline-block; transition:transform .12s ease; }
@@ -317,7 +322,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
     <div class="d-flex align-items-center gap-2 min-w-0">
       <% if (!inboxMode) { %><button class="evidence-sidebar-toggle" type="button" data-evidence-sidebar-toggle aria-expanded="true" aria-label="收起或展开证据目录" title="收起或展开目录树">☰</button><% } %>
       <span class="text-secondary"><%= inboxMode ? '集中处理新上传、范围和有效期异常的证据材料。' : (filters.scope === 'all' ? '全项目查找' : '证据目录') %></span>
-      <span class="badge text-bg-secondary"><%= total %> 项</span>
+      <span class="badge text-bg-secondary" data-evidence-total-badge><%= total %> 项</span>
       <% if (!inboxMode && !selectedCategory && filters.scope !== 'all') { %><span class="badge text-bg-light border"><%= categories.filter(category => !category.parent_id).length %> 个目录</span><% } %>
     </div>
     <div class="ms-auto d-flex flex-wrap gap-2">
@@ -339,7 +344,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
         <% } %>
       <% } %>
       <% if (inboxMode) { %><a class="btn btn-sm btn-outline-secondary" href="/evidence">证据库</a><% } %>
-      <% if (canContribute) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceUploadModal">上传证据</button><% } %>
+      <% if (canContribute) { %><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#evidenceUploadModal" title="也可直接将本地文件拖到左侧目录、目录卡片或当前文件列表上传">上传证据</button><% } %>
     </div>
   </div>
   <% if (!inboxMode) { %>
@@ -580,7 +585,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   <div class="evidence-folder-grid">
     <% if (browseMode === 'categories') { %>
       <% categories.filter(category => !category.parent_id && !category.is_virtual).forEach(category => { %>
-        <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>">
+        <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>"<% if (canContribute && !inboxMode) { %> data-file-drop-id="<%= category.id %>" data-file-drop-label="<%= categoryTrailLabel(category) %>"<% } %>>
           <div class="p-3 d-flex align-items-start gap-3">
             <span class="evidence-folder-icon" aria-hidden="true"></span>
             <div class="min-w-0 flex-grow-1 evidence-folder-content">
@@ -596,7 +601,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       <% }) %>
     <% } else { %>
       <% childCategories.forEach(category => { %>
-        <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>">
+        <a class="evidence-folder-card" href="<%= categoryUrl(category.id) %>"<% if (canContribute && !inboxMode) { %> data-file-drop-id="<%= category.id %>" data-file-drop-label="<%= categoryTrailLabel(category) %>"<% } %>>
           <div class="p-3 d-flex align-items-start gap-3">
             <span class="evidence-folder-icon <%= category.is_virtual ? 'is-transparent' : '' %>" aria-hidden="true"></span>
             <div class="min-w-0 flex-grow-1 evidence-folder-content">
@@ -728,6 +733,9 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   </div></div>
 </div>
 
+<% if (canContribute && !inboxMode) { %>
+<div class="evidence-drop-upload-banner" data-evidence-drop-banner role="status" aria-live="polite" hidden></div>
+<% } %>
 <% if (canContribute) { %>
 <div class="modal fade" id="evidenceUploadModal" tabindex="-1" aria-labelledby="evidenceUploadTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
   <form method="post" action="/evidence" enctype="multipart/form-data" id="evidenceUploadForm"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="returnTo" value="<%= returnUrl %>">
@@ -1137,6 +1145,15 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       const nextCard = documentFragment.querySelector('[data-evidence-table-card]');
       if (!nextCard) throw new Error('表格刷新结果不完整');
       card.replaceWith(nextCard);
+      const folderSection = document.querySelector('.evidence-folder-section');
+      const nextFolderSection = documentFragment.querySelector('.evidence-folder-section');
+      if (folderSection && nextFolderSection) folderSection.replaceWith(nextFolderSection);
+      const dirProps = document.querySelector('.evidence-directory-properties');
+      const nextDirProps = documentFragment.querySelector('.evidence-directory-properties');
+      if (dirProps && nextDirProps) dirProps.replaceWith(nextDirProps);
+      const totalBadge = document.querySelector('[data-evidence-total-badge]');
+      const nextTotalBadge = documentFragment.querySelector('[data-evidence-total-badge]');
+      if (totalBadge && nextTotalBadge) totalBadge.replaceWith(nextTotalBadge);
       window.history.replaceState({}, '', href);
       bindEvidenceTableActions();
       syncBatchSelection();
@@ -1589,6 +1606,8 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
   } : null).replace(/</g, '\\u003c') %>;
   const sidebarLayout = document.querySelector('[data-evidence-browser-layout]');
   const sidebarElement = document.querySelector('[data-evidence-sidebar]');
+  let sidebarDrag = null;
+  let expandSidebarCategory = null;
   if (sidebarElement) {
     const sidebarTree = sidebarElement.querySelector('[data-evidence-sidebar-tree]');
     const sidebarToggle = document.querySelector('[data-evidence-sidebar-toggle]');
@@ -1720,7 +1739,7 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       }
       event.currentTarget.textContent = expand ? '全部收起' : '全部展开';
     });
-    let sidebarDrag = null;
+    expandSidebarCategory = categoryId => sidebarExpand(categoryId, true);
     document.addEventListener('dragstart', event => {
       const handle = event.target.closest?.('[data-evidence-drag-handle]');
       if (!handle) return;
@@ -1842,6 +1861,225 @@ const usableCategoryOptions = categoryOptions.filter(categoryUsable);
       }
     };
     loadSidebarTree();
+  }
+  const canDirectDropUpload = <%= JSON.stringify(Boolean(canContribute && !inboxMode)) %>;
+  const currentDropCategoryLabel = <%- JSON.stringify(selectedCategoryLabel || selectedCategory?.name || '').replace(/</g, '\\u003c') %>;
+  const dropUploadBanner = document.querySelector('[data-evidence-drop-banner]');
+  if (canDirectDropUpload && sidebarLayout) {
+    let directDropUploading = false;
+    let activeFileDropElement = null;
+    let sidebarHoverExpandTimer = null;
+    let sidebarHoverExpandId = '';
+    const isExternalFileDrag = event => {
+      if (sidebarDrag) return false;
+      const types = event.dataTransfer?.types;
+      return Boolean(types && Array.from(types).includes('Files'));
+    };
+    const setDropBanner = (text, busy = false) => {
+      if (!dropUploadBanner) return;
+      if (!text) {
+        dropUploadBanner.hidden = true;
+        dropUploadBanner.replaceChildren();
+        return;
+      }
+      dropUploadBanner.hidden = false;
+      dropUploadBanner.replaceChildren();
+      if (busy) {
+        const spinner = document.createElement('span');
+        spinner.className = 'spinner-border spinner-border-sm text-primary';
+        spinner.setAttribute('aria-hidden', 'true');
+        dropUploadBanner.append(spinner);
+      }
+      const span = document.createElement('span');
+      span.textContent = text;
+      dropUploadBanner.append(span);
+    };
+    const clearHoverExpand = () => {
+      if (sidebarHoverExpandTimer) {
+        clearTimeout(sidebarHoverExpandTimer);
+        sidebarHoverExpandTimer = null;
+      }
+      sidebarHoverExpandId = '';
+    };
+    const clearFileDropTarget = () => {
+      clearHoverExpand();
+      if (activeFileDropElement) {
+        activeFileDropElement.classList.remove('is-file-drop-target');
+        activeFileDropElement = null;
+      }
+      if (!directDropUploading) setDropBanner('');
+    };
+    const resolveFileDropTarget = node => {
+      const sidebarRow = node?.closest?.('[data-sidebar-drop-id]');
+      if (sidebarRow && sidebarRow.dataset.sidebarDropId) {
+        return {
+          element: sidebarRow,
+          categoryId: sidebarRow.dataset.sidebarDropId,
+          label: sidebarRow.dataset.sidebarPathLabel || '目标目录',
+          isSidebar: true,
+        };
+      }
+      const folderCard = node?.closest?.('[data-file-drop-id]');
+      if (folderCard && folderCard.dataset.fileDropId) {
+        return {
+          element: folderCard,
+          categoryId: folderCard.dataset.fileDropId,
+          label: folderCard.dataset.fileDropLabel || '目标目录',
+          isSidebar: false,
+        };
+      }
+      const tableCard = node?.closest?.('[data-evidence-table-card]');
+      if (tableCard && uploadInitialCategoryId) {
+        return {
+          element: tableCard,
+          categoryId: uploadInitialCategoryId,
+          label: currentDropCategoryLabel || '当前目录',
+          isSidebar: false,
+        };
+      }
+      return null;
+    };
+    const extractDroppedFiles = dataTransfer => {
+      const files = [];
+      let skippedDirectories = 0;
+      const items = dataTransfer?.items ? Array.from(dataTransfer.items) : [];
+      if (items.length) {
+        for (const item of items) {
+          if (item.kind !== 'file') continue;
+          const entry = typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null;
+          if (entry && entry.isDirectory) {
+            skippedDirectories += 1;
+            continue;
+          }
+          const file = item.getAsFile?.();
+          if (file) files.push(file);
+        }
+      } else if (dataTransfer?.files?.length) {
+        files.push(...Array.from(dataTransfer.files));
+      }
+      return { files, skippedDirectories };
+    };
+    const uploadDroppedFiles = async ({ files, skippedDirectories, categoryId, label }) => {
+      if (directDropUploading) {
+        window.showAppToast?.('正在上传中，请稍候');
+        return;
+      }
+      if (!files.length) {
+        if (skippedDirectories > 0) {
+          window.showAppNotice?.('暂不支持直接拖入文件夹，请先选中文件或压缩为 ZIP 后拖入。', '无法直接上传文件夹');
+        }
+        return;
+      }
+      directDropUploading = true;
+      const csrfValue = uploadForm?.querySelector('input[name="_csrf"]')?.value || '';
+      const succeeded = [];
+      const failed = [];
+      if (skippedDirectories > 0) {
+        failed.push(`已跳过 ${skippedDirectories} 个文件夹（请选中具体文件或压缩为 ZIP 后上传）`);
+      }
+      try {
+        for (let index = 0; index < files.length; index += 1) {
+          const file = files[index];
+          const evidenceName = uploadNameFromFile(file).slice(0, 500) || file.name;
+          setDropBanner(`正在上传到「${label}」（${index + 1}/${files.length}）：${file.name}`, true);
+          const formData = new FormData();
+          formData.append('_csrf', csrfValue);
+          formData.append('categoryId', categoryId);
+          formData.append('name', evidenceName);
+          formData.append('file', file);
+          try {
+            const response = await fetch('/evidence', {
+              method: 'POST',
+              headers: { Accept: 'application/json' },
+              credentials: 'same-origin',
+              body: formData,
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(payload.message || '上传失败');
+            succeeded.push(payload.data?.name || evidenceName);
+          } catch (error) {
+            failed.push(`${file.name}：${error.message || '上传失败'}`);
+          }
+        }
+      } finally {
+        directDropUploading = false;
+        setDropBanner('');
+      }
+      if (succeeded.length) {
+        await reloadEvidenceTable(window.location.href);
+      }
+      if (!failed.length) {
+        const message = succeeded.length === 1
+          ? `已上传「${succeeded[0]}」到「${label}」（待审核）`
+          : `已上传 ${succeeded.length} 项证据到「${label}」（待审核）`;
+        window.showAppToast?.(message);
+      } else {
+        const lines = [];
+        if (succeeded.length) lines.push(`成功上传 ${succeeded.length} 项到「${label}」（待审核）。`);
+        lines.push('以下项目未上传：', ...failed);
+        window.showAppNotice?.(lines.join('\n'), succeeded.length ? '部分文件上传失败' : '拖拽上传失败');
+      }
+    };
+    sidebarLayout.addEventListener('dragover', event => {
+      if (!isExternalFileDrag(event)) return;
+      event.preventDefault();
+      const target = resolveFileDropTarget(event.target);
+      if (!target) {
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
+        if (activeFileDropElement) {
+          activeFileDropElement.classList.remove('is-file-drop-target');
+          activeFileDropElement = null;
+        }
+        clearHoverExpand();
+        if (!directDropUploading) {
+          const onRootTable = Boolean(event.target?.closest?.('[data-evidence-table-card]') && !uploadInitialCategoryId);
+          setDropBanner(onRootTable ? '请将文件拖到左侧目录或具体目录卡片上上传' : '');
+        }
+        return;
+      }
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+      if (activeFileDropElement !== target.element) {
+        activeFileDropElement?.classList.remove('is-file-drop-target');
+        activeFileDropElement = target.element;
+        activeFileDropElement.classList.add('is-file-drop-target');
+      }
+      if (target.isSidebar && expandSidebarCategory && sidebarHoverExpandId !== target.categoryId) {
+        clearHoverExpand();
+        sidebarHoverExpandId = target.categoryId;
+        sidebarHoverExpandTimer = setTimeout(() => {
+          expandSidebarCategory?.(target.categoryId);
+          sidebarHoverExpandTimer = null;
+        }, 550);
+      } else if (!target.isSidebar) {
+        clearHoverExpand();
+      }
+      if (!directDropUploading) setDropBanner(`松开即可上传到「${target.label}」`);
+    });
+    sidebarLayout.addEventListener('dragleave', event => {
+      if (!isExternalFileDrag(event)) return;
+      if (!event.relatedTarget || !sidebarLayout.contains(event.relatedTarget)) {
+        clearFileDropTarget();
+      }
+    });
+    sidebarLayout.addEventListener('drop', async event => {
+      if (!isExternalFileDrag(event)) return;
+      event.preventDefault();
+      const target = resolveFileDropTarget(event.target);
+      const { files, skippedDirectories } = extractDroppedFiles(event.dataTransfer);
+      clearFileDropTarget();
+      if (!target) {
+        if (event.target?.closest?.('[data-evidence-table-card]') && !uploadInitialCategoryId) {
+          window.showAppToast?.('请将文件拖到左侧目录或具体目录卡片上上传');
+        }
+        return;
+      }
+      await uploadDroppedFiles({
+        files,
+        skippedDirectories,
+        categoryId: target.categoryId,
+        label: target.label,
+      });
+    });
   }
   const moveOpen = document.querySelector('[data-evidence-move-open]');
   const moveTree = document.querySelector('[data-move-tree]');
